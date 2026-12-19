@@ -75,6 +75,7 @@ internal static unsafe class BlockTraversalLoweringTests
             var condition = new GenTreeOp(GT_EQ, TYP_INT, left, right);
             var jump = new GenTreeUnOp(GT_JTRUE, TYP_VOID, condition);
             var first = NewBlock(left, right, condition, jump);
+            first.Kind = BBJ_COND;
             compiler.compCurBB = first;
 
             LowerBlock(lowering, first);
@@ -149,6 +150,7 @@ internal static unsafe class BlockTraversalLoweringTests
             var jump = new GenTreeVal(GT_JMP, TYP_VOID, 0x1234);
             var block = NewBlock(marker, jump);
             block.Kind = BBJ_RETURN;
+            block.SetFlags(BasicBlockFlags.BBF_HAS_JMP);
             compiler.compCurBB = block;
             CurrentBlock(lowering) = block;
 

@@ -229,7 +229,10 @@ public partial struct AliasSet
 
             var location = _node.Oper.IsIndir ? _node.AsIndir().Addr : _node;
             assert(location.Oper.IsAnyLocal);
-            return visitor.Visit(new IndirectLocalDef(location.AsLclVarCommon(), ValueSize.FromJitType(_node.Type)));
+            var size = _node.Oper is GT_STORE_BLK
+                ? new ValueSize(_node.AsBlk().Layout.Size)
+                : ValueSize.FromJitType(_node.Type);
+            return visitor.Visit(new IndirectLocalDef(location.AsLclVarCommon(), size));
         }
 
         private struct LocalWriteTrackingVisitor<TVisitor>(TVisitor visitor) : ILocalDefVisitor

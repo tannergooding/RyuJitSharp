@@ -268,32 +268,41 @@ public partial class Globals
 
         while (offs < codeSize)
         {
-            var codeBytesDumped = dumpSingleInstr(codeAddr, offs, $"IL_{offs:x4} ");
+            var codeBytesDumped = dumpSingleInstr(codeAddr, codeSize, offs, $"IL_{offs:x4} ");
             offs += codeBytesDumped;
         }
     }
 
     /// <summary>Display a single IL instruction.</summary>
     /// <param name="codeAddr">Base pointer to a stream of IL instructions.</param>
+    /// <param name="codeSize">Size of the IL instruction stream, in bytes.</param>
     /// <param name="offs">Offset from codeAddr of the IL instruction to display.</param>
     /// <param name="prefix">Optional string to prefix the IL instruction with</param>
     /// <returns>Size of the displayed IL instruction in the instruction stream, in bytes. (Add this to 'offs' to get to the next instruction.)</returns>
-    public static unsafe int dumpSingleInstr(byte* codeAddr, IL_OFFSET offs, string prefix = "")
+    public static unsafe int dumpSingleInstr(byte* codeAddr, int codeSize, IL_OFFSET offs, string prefix = "")
     {
         if (!Configuration.DEBUG)
         {
             JitExceptionHelpers.ThrowInvalidOperationException(FatalJitErrorCode.ILInstructionDumpingIsOnlyAvailableInDebugBuilds);
         }
+        assert((offs >= 0) && (offs <= codeSize));
 
         // assume 3 characters * (1 byte opcode + 4 bytes data + 1 prefix byte) for most things
         const int ALIGN_WIDTH = 3 * 6;
 
         var opcodePtr = codeAddr + offs;
         var startOpcodePtr = opcodePtr;
+        var codeEnd = codeAddr + codeSize;
 
         if (prefix.Length != 0)
         {
             jitprintf(prefix);
+        }
+
+        if (!HasBytes(opcodePtr, codeEnd, 1, sizeof(byte)))
+        {
+            jitprintf("(truncated)\n");
+            return codeSize - offs;
         }
 
         OPCODE opcode = (OPCODE)(opcodePtr[0]);
@@ -301,6 +310,12 @@ public partial class Globals
 
         if (opcode == CEE_PREFIX1)
         {
+            if (!HasBytes(opcodePtr, codeEnd, 1, sizeof(byte)))
+            {
+                jitprintf("(truncated)\n");
+                return codeSize - offs;
+            }
+
             opcode = (OPCODE)(opcodePtr[0] + 0x0100);
             opcodePtr += sizeof(byte);
         }
@@ -318,6 +333,12 @@ public partial class Globals
         var name = opcode.Name;
         var baseOffs = (IL_OFFSET)(opcodePtr - codeAddr) + sz;
         var operand = "";
+
+        if (!HasBytes(opcodePtr, codeEnd, sz, sizeof(byte)))
+        {
+            jitprintf("(truncated)\n");
+            return codeSize - offs;
+        }
 
         switch (argKind)
         {
@@ -397,17 +418,41 @@ public partial class Globals
 
             case InlineSwitch:
             {
+                if (!HasBytes(opcodePtr, codeEnd, 1, sizeof(uint)))
+                {
+                    jitprintf("(truncated)\n");
+                    return codeSize - offs;
+                }
+
                 // Jump over the table
-                var cOp = BinaryPrimitives.ReadInt32LittleEndian(new ReadOnlySpan<byte>(opcodePtr, 4));
-                opcodePtr += 4 + (cOp * 4);
+                var cOp = BinaryPrimitives.ReadUInt32LittleEndian(new ReadOnlySpan<byte>(opcodePtr, 4));
+                opcodePtr += sizeof(uint);
+                if (!HasBytes(opcodePtr, codeEnd, cOp, sizeof(uint)))
+                {
+                    jitprintf("(truncated)\n");
+                    return codeSize - offs;
+                }
+                opcodePtr += checked((int)cOp * sizeof(uint));
                 break;
             }
 
             case InlinePhi:
             {
+                if (!HasBytes(opcodePtr, codeEnd, 1, sizeof(byte)))
+                {
+                    jitprintf("(truncated)\n");
+                    return codeSize - offs;
+                }
+
                 // Jump over the table
                 var cOp = opcodePtr[0];
-                opcodePtr += 1 + (cOp * 2);
+                opcodePtr += sizeof(byte);
+                if (!HasBytes(opcodePtr, codeEnd, cOp, sizeof(ushort)))
+                {
+                    jitprintf("(truncated)\n");
+                    return codeSize - offs;
+                }
+                opcodePtr += cOp * sizeof(ushort);
                 break;
             }
 
@@ -427,6 +472,9 @@ public partial class Globals
         jitprintf("\n");
         return (IL_OFFSET)(opcodePtr - startOpcodePtr);
     }
+
+    private static unsafe bool HasBytes(byte* opcodePtr, byte* codeEnd, long count, long size)
+        => (count >= 0) && (count <= (codeEnd - opcodePtr) / size);
 
     internal static string formatFloat(double value, string format)
     {

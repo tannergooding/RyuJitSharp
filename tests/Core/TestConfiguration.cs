@@ -313,6 +313,39 @@ internal static partial class TestConfiguration
         return jitTls;
     }
 
+    public static void SetBlockKindForLirTerminator(BasicBlock block)
+    {
+        var lastNode = block.LastNode;
+        if (lastNode is null)
+        {
+            return;
+        }
+
+        if (lastNode.Oper.IsConditionalJump)
+        {
+            block.Kind = RyuJitSharp.BBKinds.BBJ_COND;
+        }
+        else if (lastNode.Oper is RyuJitSharp.genTreeOps.GT_SWITCH or RyuJitSharp.genTreeOps.GT_SWITCH_TABLE)
+        {
+            block.Kind = RyuJitSharp.BBKinds.BBJ_SWITCH;
+        }
+        else if (lastNode.Oper is RyuJitSharp.genTreeOps.GT_RETURN or RyuJitSharp.genTreeOps.GT_SWIFT_ERROR_RET or
+            RyuJitSharp.genTreeOps.GT_RETURN_SUSPEND or RyuJitSharp.genTreeOps.GT_JMP ||
+            ((lastNode.Oper is RyuJitSharp.genTreeOps.GT_CALL) && lastNode.AsCall().IsFastTailCall))
+        {
+            block.Kind = RyuJitSharp.BBKinds.BBJ_RETURN;
+            if ((lastNode.Oper is RyuJitSharp.genTreeOps.GT_JMP or RyuJitSharp.genTreeOps.GT_CALL) &&
+                ((lastNode.Oper is RyuJitSharp.genTreeOps.GT_JMP) || lastNode.AsCall().IsFastTailCall))
+            {
+                block.SetFlags(RyuJitSharp.BasicBlockFlags.BBF_HAS_JMP);
+            }
+        }
+        else if (lastNode.Oper is RyuJitSharp.genTreeOps.GT_RETFILT)
+        {
+            block.Kind = RyuJitSharp.BBKinds.BBJ_EHFILTERRET;
+        }
+    }
+
     [Conditional("DEBUG")]
     public static void SetJitTlsLogCompiler(Compiler? compiler)
     {

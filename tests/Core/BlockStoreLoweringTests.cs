@@ -51,6 +51,7 @@ internal static unsafe class BlockStoreLoweringTests
             if (TestConfiguration.IsDebug)
             {
                 Assert.That(store.TreeId, Is.EqualTo(original.TreeId));
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         }, minOpts: false);
@@ -86,6 +87,7 @@ internal static unsafe class BlockStoreLoweringTests
             {
                 Assert.That(load.TreeId, Is.EqualTo(source.TreeId));
                 Assert.That(store.TreeId, Is.EqualTo(original.TreeId));
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         }, minOpts: false);
@@ -116,6 +118,7 @@ internal static unsafe class BlockStoreLoweringTests
             if (TestConfiguration.IsDebug)
             {
                 Assert.That(store.TreeId, Is.EqualTo(original.TreeId));
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         }, minOpts);
@@ -143,6 +146,7 @@ internal static unsafe class BlockStoreLoweringTests
             Assert.That(store.Oper, Is.EqualTo(GT_STORE_BLK));
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         }, minOpts: false);
@@ -428,6 +432,7 @@ internal static unsafe class BlockStoreLoweringTests
             if (TestConfiguration.IsDebug)
             {
                 Assert.That(store.TreeId, Is.EqualTo(original.TreeId));
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });

@@ -73,6 +73,7 @@ internal static unsafe class HardwareElementLoweringTests
             Assert.That(index.Next, Is.Null);
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -106,6 +107,7 @@ internal static unsafe class HardwareElementLoweringTests
             Assert.That(node.Next, Is.Null);
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -144,6 +146,7 @@ internal static unsafe class HardwareElementLoweringTests
             }
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -174,6 +177,7 @@ internal static unsafe class HardwareElementLoweringTests
             Assert.That(index.Next, Is.Null);
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -232,6 +236,7 @@ internal static unsafe class HardwareElementLoweringTests
             Assert.That(division.Next, Is.SameAs(load.Addr));
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });

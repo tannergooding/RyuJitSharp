@@ -96,6 +96,17 @@ internal static class ILDisplayTests
         Assert.That(text, Is.EqualTo(expectedText + Environment.NewLine));
     }
 
+    [TestCase("45")]
+    [TestCase("2100")]
+    [TestCase("FE")]
+    [TestCase("4501000000")]
+    public static void TruncatedInstructionsStopAtTheAvailableBytes(string instructionHex)
+    {
+        RequireDebug();
+        var text = DumpInstruction(Convert.FromHexString(instructionHex));
+        Assert.That(text, Is.EqualTo($"(truncated){Environment.NewLine}"));
+    }
+
     private static unsafe string DumpInstruction(ReadOnlySpan<byte> instruction)
     {
         RequireDebug();
@@ -112,12 +123,12 @@ internal static class ILDisplayTests
             var dumpSingleInstr = typeof(Globals).GetMethod(
                 "dumpSingleInstr", BindingFlags.Public | BindingFlags.Static)
                 ?? throw new AssertionException("Missing Debug IL disassembler.");
-            var dumpSingleInstrFunction = (delegate* managed<byte*, int, string, int>)
+            var dumpSingleInstrFunction = (delegate* managed<byte*, int, int, string, int>)
                 dumpSingleInstr.MethodHandle.GetFunctionPointer();
 
             fixed (byte* code = instruction)
             {
-                var bytesDumped = dumpSingleInstrFunction(code, 0, "");
+                var bytesDumped = dumpSingleInstrFunction(code, instruction.Length, 0, "");
                 Assert.That(bytesDumped, Is.EqualTo(instruction.Length));
             }
         }

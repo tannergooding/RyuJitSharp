@@ -153,6 +153,7 @@ internal static class IRVerificationTests
     {
         SsaLivenessTests.WithCompiler(0, compiler => {
             var block = AddBlock(compiler);
+            block.Kind = BBKinds.BBJ_EHFINALLYRET;
             compiler.fgNodeThreading = NodeThreading.None;
             var stmt = new Statement(new GenTree(GT_NO_OP, TYP_VOID), 0);
             compiler.fgInsertStmtAtEnd(block, stmt);
@@ -182,6 +183,7 @@ internal static class IRVerificationTests
         SsaLivenessTests.WithCompiler(0, compiler => {
             var block = AddBlock(compiler);
             compiler.fgNodeThreading = NodeThreading.None;
+            block.Kind = BBKinds.BBJ_EHFINALLYRET;
             var tree = new GenTree(GT_NO_OP, TYP_VOID);
             compiler.fgInsertStmtAtEnd(block, new Statement(tree, 0));
             compiler._dfsTree = compiler.fgComputeDfs();
@@ -213,6 +215,7 @@ internal static class IRVerificationTests
     {
         SsaLivenessTests.WithCompiler(0, compiler => {
             var block = AddBlock(compiler);
+            block.Kind = BBKinds.BBJ_EHFINALLYRET;
             block.MakeLir(null, null);
             var node = compiler.gtNewIconNode(TYP_INT, 9);
             block.InsertAtEnd(node);

@@ -45,6 +45,7 @@ internal static unsafe class CastRemovalTests
             if (TestConfiguration.IsDebug)
             {
                 Assert.That(owner.Op1.TreeId, Is.EqualTo(id));
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -67,6 +68,7 @@ internal static unsafe class CastRemovalTests
             Assert.That(operand.IsUnusedValue, Is.True);
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -87,6 +89,7 @@ internal static unsafe class CastRemovalTests
             Assert.That(operand.IsUnusedValue, Is.True);
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -117,6 +120,7 @@ internal static unsafe class CastRemovalTests
             Assert.That(operand.Next, Is.SameAs(cast));
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -136,6 +140,7 @@ internal static unsafe class CastRemovalTests
             Assert.That(operand.IsUnusedValue, Is.False);
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -167,6 +172,7 @@ internal static unsafe class CastRemovalTests
             if (TestConfiguration.IsDebug)
             {
                 Assert.That(folded?.TreeId, Is.EqualTo(id));
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -189,6 +195,7 @@ internal static unsafe class CastRemovalTests
             Assert.That(second.Next, Is.SameAs(binary));
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });

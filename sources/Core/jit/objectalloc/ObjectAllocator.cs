@@ -97,9 +97,12 @@ public sealed partial class ObjectAllocator : Phase
             var isValueClass = compiler.eeIsValueClass(clsHnd);
             var canBeOnStack = isValueClass || compiler.info.compCompHnd->canAllocateOnStack(clsHnd);
             allocType = canBeOnStack ? ObjectAllocationType.OAT_NEWOBJ : ObjectAllocationType.OAT_NEWOBJ_HEAP;
-            JITDUMP(canBeOnStack
-                ? $"Checking if we can stack allocate object [{TreeIdForDump(tree):D6}] ({compiler.eeGetClassName(clsHnd)})\n"
-                : $"Object [{TreeIdForDump(tree):D6}] must be allocated on the heap ({compiler.eeGetClassName(clsHnd)})\n");
+            if (compiler.verbose)
+            {
+                JITDUMP(canBeOnStack
+                    ? $"Checking if we can stack allocate object [{TreeIdForDump(tree):D6}] ({compiler.eeGetClassName(clsHnd)})\n"
+                    : $"Object [{TreeIdForDump(tree):D6}] must be allocated on the heap ({compiler.eeGetClassName(clsHnd)})\n");
+            }
         }
         else if ((tree.Oper is GT_CALL) && tree.AsCall().IsHelperCall())
         {

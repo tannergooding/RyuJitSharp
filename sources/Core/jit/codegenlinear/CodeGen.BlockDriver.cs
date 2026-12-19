@@ -330,10 +330,12 @@ public sealed partial class CodeGen
                         ilOffset.StmtLastILOffset != BAD_IL_OFFSET)
                     {
                         var debugData = Compiler.DebugData.Get(_compiler);
-                        while (debugData.CodeGenCurrentDisplayOffset <= ilOffset.StmtLastILOffset)
+                        while ((debugData.CodeGenCurrentDisplayOffset <= ilOffset.StmtLastILOffset) &&
+                            (debugData.CodeGenCurrentDisplayOffset < (uint)_compiler.info.compILCodeSize))
                         {
                             debugData.CodeGenCurrentDisplayOffset = unchecked(debugData.CodeGenCurrentDisplayOffset +
-                                (uint)dumpSingleInstr(_compiler.info.compCode, (IL_OFFSET)debugData.CodeGenCurrentDisplayOffset, ">    "));
+                                (uint)dumpSingleInstr(_compiler.info.compCode, _compiler.info.compILCodeSize,
+                                    (IL_OFFSET)debugData.CodeGenCurrentDisplayOffset, ">    "));
                         }
                     }
                 }

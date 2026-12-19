@@ -183,6 +183,7 @@ internal static unsafe class HardwareDispatchLoweringTests
             Assert.That(secondOnes.Next, Is.Null);
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });

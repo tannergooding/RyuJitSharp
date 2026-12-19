@@ -66,6 +66,7 @@ internal static unsafe class BitwiseLoweringTests
             if (TestConfiguration.IsDebug)
             {
                 Assert.That(binary.TreeId, Is.EqualTo(id));
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -213,6 +214,7 @@ internal static unsafe class BitwiseLoweringTests
             Assert.That(one.Next, Is.SameAs(index));
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -248,6 +250,7 @@ internal static unsafe class BitwiseLoweringTests
             Assert.That(and.Next, Is.Null);
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });

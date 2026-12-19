@@ -48,6 +48,7 @@ internal static unsafe class IndirectStoreCoalescingTests
             }
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -98,6 +99,7 @@ internal static unsafe class IndirectStoreCoalescingTests
             Assert.That(value.IsContained, Is.False);
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -143,6 +145,7 @@ internal static unsafe class IndirectStoreCoalescingTests
             }
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -174,6 +177,7 @@ internal static unsafe class IndirectStoreCoalescingTests
             }
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -200,6 +204,7 @@ internal static unsafe class IndirectStoreCoalescingTests
             Assert.That(second.Data.AsIntCon().IconValue, Is.EqualTo(unchecked((nint)0x3F80000080000000L)));
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -239,6 +244,7 @@ internal static unsafe class IndirectStoreCoalescingTests
             Assert.That(secondAddr.Offset, Is.EqualTo(merged ? 0 : 4));
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -269,6 +275,7 @@ internal static unsafe class IndirectStoreCoalescingTests
             Assert.That(secondAddr.Offset, Is.EqualTo(1));
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -295,6 +302,7 @@ internal static unsafe class IndirectStoreCoalescingTests
             Assert.That(second.Type, Is.EqualTo(var_types.TYP_INT));
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -326,6 +334,7 @@ internal static unsafe class IndirectStoreCoalescingTests
             Assert.That(second.Data.AsVecCon().SimdVal.u64[1], Is.EqualTo(0x0102030405060708UL));
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -358,6 +367,7 @@ internal static unsafe class IndirectStoreCoalescingTests
             Assert.That(second.Data.AsLclVar().LclNum, Is.EqualTo(first.Data.AsLclVar().LclNum));
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });
@@ -397,6 +407,7 @@ internal static unsafe class IndirectStoreCoalescingTests
                 Is.All.EqualTo((byte)0));
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         });

@@ -325,7 +325,10 @@ internal static unsafe class AddressLoweringTests
     {
         WithCompiler(compiler => {
             TestConfiguration.SetCompEnablePCRelAddr(compiler, true);
-            var block = new BasicBlock(null, null);
+            var block = new BasicBlock(null, null)
+            {
+                Kind = BBKinds.BBJ_RETURN,
+            };
             block.MakeLir(null, null);
             var lowering = new Lowering(compiler, new LinearScan(compiler));
             LoweringBlock(lowering) = block;

@@ -3,20 +3,15 @@
   "upstream": {
     "repository": "https://github.com/dotnet/runtime",
     "sourceCommit": "65b74673d27d0f35325d9b2e078d9d863fbd1f91",
-    "targetCommit": "c2e4466c30252873ebb828f1d95803d79ac8f03d",
-    "targetObservedAt": "2026-11-25",
-    "reconciledCommit": "c2e4466c30252873ebb828f1d95803d79ac8f03d"
+    "targetCommit": "7cb993bb4abd2ca26fcc02e0234a4716e7a49ece",
+    "targetObservedAt": "2026-12-18T21:24:46-08:00",
+    "reconciledCommit": "7cb993bb4abd2ca26fcc02e0234a4716e7a49ece"
   },
   "checkpoint": {
     "csharpBaselineCommit": "a305a61e3d6e9b1eabc4abcd4273b1b655979285",
     "stage": "full-runtime-parity-verification",
-    "nextAction": "Continue at src/coreclr/jit/lsra.cpp @@ -125,6 +125,11 @@. The lower.h, lowerarmarch.cpp, lowerwasm.cpp, lowerxarch.cpp, and lower.cpp groups are dispositioned and ported where needed. Relevant additions include StoreLclVars checking/lowering, x64 pointer-width compares and null probes, Wasm delegate/vtable/block-store handling, and ARM64 shifted-bitfield compare containment. Focused arithmetic, comparison, and target-specific Debug/Release tests pass. Next reconcile LSRA's StoreLclVars register assignment and reference flags, then inspect the ARM32 double-register edge-resolution change against LinearScan.EdgeResolutionParallelMoves.cs. Keep pins at c2e4466c30252873ebb828f1d95803d79ac8f03d; isolated GenerateTables reproducibility, remaining source-path reconciliation, full-analysis Debug/Release acceptance, and exact-oracle checks remain pending. Preserve D015/B322, defer B209 async-resume data emission until its target-width table/emitter closure is ported and tested, and keep dynamic TLS input ownership unresolved.",
-    "activeBatch": {
-      "scope": "Reconcile every hunk in dotnet/runtime c2e4466c30252873ebb828f1d95803d79ac8f03d..a8f588a4a559f446820db4b870dfea9d0acbd3f7 under src/coreclr/jit and src/coreclr/inc, including the new KnownBits engine and the intrinsic-table input closure.",
-      "doneWhen": "Every changed path and hunk has a safe disposition; relevant managed code, tests, generator inputs and generated outputs are reconciled; exact-oracle behavior checks and required Debug/Release/target acceptance pass; state pins are advanced and the complete update is committed once and pushed as a fast-forward to origin/main.",
-      "validation": "Run isolated GenerateTables regeneration for any affected table inputs; focused Core and target tests plus full-analysis Debug/Release builds at the integration boundary; compare changed behavior against captured oracle a8f588a4a559f446820db4b870dfea9d0acbd3f7; retain known broad win-arm64 Debug baseline of 10 failures and 2 not executed as baseline, not a pass.",
-      "deferred": "Keep D015/B322 accepted and checkpoint.dynamicTlsInputBoundary unresolved. Do not port genAsyncResumeInfo until the B209 target-width table/emitter closure is ported and tested. Do not claim full runtime parity from source-sync evidence."
-    },
+    "nextAction": "Resume full-runtime-parity verification from checkpoint.dynamicTlsInputBoundary. Oracle source reconciliation is current through 7cb993bb4abd2ca26fcc02e0234a4716e7a49ece (captured 2026-12-18T21:24:46-08:00). Baseline comparison against checkpoint fbc49f16059d7190cc24409aca50c78d453d6d2d reproduced all 21 Debug and 13 Release failing test cases; they predate this refresh. The checkpoint full Debug run aborts at an earlier EE allocation diagnostic crash, fixed here by lazy JITDUMP evaluation; applying that fix to the baseline exposes a later invalid LIR fixture. Full-analysis Core builds pass, 62 generated outputs reproduce, focused Core tests pass 348/348, and ARM32 Debug/Release focused tests pass 2/2. Keep those pre-existing suite failures as limitations, preserve D015/B322, defer genAsyncResumeInfo until the B209 target-width table/emitter closure is ported and tested, and leave dynamic TLS input ownership unresolved.",
+    "activeBatch": null,
     "unresolvedConditionalCleanup": [],
     "unresolvedQueryCacheBoundaries": [
       "E03: isIntrinsicType now uses a per-Compiler last-handle boolean cache; the pinned repeated-handle profile is under artifacts\\e03-isintrinsictype. Keep primitive mappings and nullable/enum predicates direct pending repeated-handle evidence and complete output/tri-state semantics.",
@@ -35,6 +30,21 @@
     }
   },
   "sourceMap": [
+    {
+      "area": "bounded-il-instruction-dump",
+      "native": [
+        "src\\coreclr\\jit\\codegenlinear.cpp",
+        "src\\coreclr\\jit\\jit.h",
+        "src\\coreclr\\jit\\utils.cpp"
+      ],
+      "csharp": [
+        "sources\\Core\\jit\\codegenlinear\\CodeGen.BlockDriver.cs",
+        "sources\\Core\\jit\\jit\\Globals.cs",
+        "tests\\Core\\ILDisplayTests.cs"
+      ],
+      "disposition": "The Debug IL display path bounds its instruction walk by compILCodeSize. The decoder checks opcode bytes, extended prefixes, fixed operands, switch counts/tables and phi payloads, prints the native truncated marker, and consumes the remaining stream to terminate range display. Complete-instruction output remains unchanged; truncation cases are covered by ILDisplayTests.",
+      "sourceCommit": "7cb993bb4abd2ca26fcc02e0234a4716e7a49ece"
+    },
     {
       "area": "return-address-only-funclet-frames",
       "native": [
@@ -1480,7 +1490,7 @@
       "opcode.def": "src\\coreclr\\inc\\opcode.def"
     },
     "targetInputCommit": "c2e4466c30252873ebb828f1d95803d79ac8f03d",
-    "reconciledCommit": "c2e4466c30252873ebb828f1d95803d79ac8f03d",
+    "reconciledCommit": "7cb993bb4abd2ca26fcc02e0234a4716e7a49ece",
     "managedInputExceptions": {
       "gtlist.h": "The five interlocked nodes use GenTreeIndir as their managed base; the current generator produces the checked-in generated definitions.",
       "compphases.h": "PHASE_CLR_API is unconditional in the managed generator input so the always-compiled phase metadata supports runtime JitEECallTimingInfo gating; native MEASURE_CLRAPI_CALLS remains a build-time condition.",

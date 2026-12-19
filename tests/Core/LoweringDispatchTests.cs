@@ -66,6 +66,7 @@ internal static unsafe class LoweringDispatchTests
             if (TestConfiguration.IsDebug)
             {
                 Assert.That(owner.Op1.TreeId, Is.EqualTo(id));
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         }, minOpts: false);
@@ -98,6 +99,7 @@ internal static unsafe class LoweringDispatchTests
             }
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         }, minOpts: false);
@@ -202,6 +204,7 @@ internal static unsafe class LoweringDispatchTests
             }
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         }, minOpts: false);
@@ -229,6 +232,7 @@ internal static unsafe class LoweringDispatchTests
             }
             if (TestConfiguration.IsDebug)
             {
+                TestConfiguration.SetBlockKindForLirTerminator(block);
                 Assert.That(block.CheckLir(compiler, checkUnusedValues: true), Is.True);
             }
         }, minOpts);
