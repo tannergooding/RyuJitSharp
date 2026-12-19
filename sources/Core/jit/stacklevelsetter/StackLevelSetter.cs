@@ -213,6 +213,11 @@ public sealed class StackLevelSetter : Phase
             {
                 if (node.AsIndexAddr().IsBoundsChecked)
                 {
+                    if (Configuration.TARGET_WASM)
+                    {
+                        SetThrowHelperBlock(SCK_NULL_CHECK, block);
+                    }
+
                     SetThrowHelperBlock(SCK_RNGCHK_FAIL, block);
                 }
                 break;

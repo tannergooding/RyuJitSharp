@@ -6,6 +6,7 @@ using NUnit.Framework;
 using static RyuJitSharp.Globals;
 using static RyuJitSharp.NamedIntrinsic;
 using static RyuJitSharp.RmwStatus;
+using static RyuJitSharp.VNFunc;
 using static RyuJitSharp.genTreeOps;
 using static RyuJitSharp.var_types;
 using BitOps = RyuJitSharp.BitSetOps<RyuJitSharp.BitVecTraits, RyuJitSharp.BitVecTraits>;
@@ -429,6 +430,44 @@ internal static unsafe class CompilerTargetConfigurationTests
 
             Assert.That(statement.RootNode.IsIntegralConst(6), Is.True);
             Assert.That(multiply.Oper, Is.EqualTo(GT_MUL_LONG));
+        });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public static void LongMultiplyValueNumberPreservesOperandExceptions(bool isUnsigned)
+    {
+        Assume.That(Configuration.TARGET_32BIT, "GT_MUL_LONG value numbering is a 32-bit target path.");
+
+        WithCompiler(compiler => {
+            var store = new ValueNumStore(compiler);
+            compiler.vnStore = store;
+            var leftNormal = store.VNForExpr(null, TYP_INT);
+            var rightNormal = store.VNForExpr(null, TYP_INT);
+            var leftExceptions = store.VNExcSetSingleton(
+                store.VNForFunc(TYP_REF, VNF_OverflowExc, leftNormal));
+            var rightExceptions = store.VNExcSetSingleton(
+                store.VNForFunc(TYP_REF, VNF_HelperOpaqueExc, rightNormal));
+            var left = compiler.gtNewIconNode(TYP_INT, 2);
+            left._vnPair.SetBoth(store.VNWithExc(leftNormal, leftExceptions));
+            var right = compiler.gtNewIconNode(TYP_INT, 3);
+            right._vnPair.SetBoth(store.VNWithExc(rightNormal, rightExceptions));
+            var multiply = new GenTreeMultiRegOp(GT_MUL_LONG, TYP_LONG, left, right)
+            {
+                IsUnsigned = isUnsigned,
+            };
+
+            compiler.fgValueNumberTree(multiply);
+
+            var normal = store.VNNormalValue(multiply._vnPair.Liberal);
+            var app = new VNFuncApp();
+            Assert.That(store.GetVNFunc(normal, ref app), Is.True);
+            Assert.That(app.Func, Is.EqualTo(VNF_MUL));
+            Assert.That(store.TypeOfVN(normal), Is.EqualTo(TYP_LONG));
+            Assert.That(app.GetArg(0), Is.EqualTo(store.VNForCast(leftNormal, TYP_LONG, TYP_INT, isUnsigned)));
+            Assert.That(app.GetArg(1), Is.EqualTo(store.VNForCast(rightNormal, TYP_LONG, TYP_INT, isUnsigned)));
+            Assert.That(store.VNExceptionSet(multiply._vnPair.Liberal),
+                Is.EqualTo(store.VNExcSetUnion(leftExceptions, rightExceptions)));
         });
     }
 

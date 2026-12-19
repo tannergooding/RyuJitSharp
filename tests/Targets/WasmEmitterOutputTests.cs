@@ -11,6 +11,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using NUnit.Framework;
 using static RyuJitSharp.GenTreeFlags;
+using static RyuJitSharp.SpecialCodeKind;
 using static RyuJitSharp.emitAttr;
 using static RyuJitSharp.genTreeOps;
 using static RyuJitSharp.instruction;
@@ -341,6 +342,32 @@ internal static unsafe class WasmEmitterOutputTests
 
             Assert.That(nullCheckIndex, Is.GreaterThanOrEqualTo(0));
             Assert.That(arrayLengthLoadIndex, Is.GreaterThan(nullCheckIndex));
+        });
+    }
+
+    [Test]
+    public static void BoundsCheckedIndexAddressRegistersNullAndRangeThrowHelpers()
+    {
+        WithCodeGen((compiler, codeGen) =>
+        {
+            compiler.opts.compDbgCode = false;
+            codeGen.IsFramePointerRequired = false;
+            TestConfiguration.EnableSafeBasicBlockCreation(compiler);
+            var source = BasicBlock.New(compiler, BBKinds.BBJ_RETURN);
+            compiler.fgFirstBB = source;
+            compiler.fgLastBB = source;
+            compiler.compCurBB = source;
+            compiler.fgBBcount = 1;
+            var array = compiler.gtNewIconNode(TYP_REF, 0);
+            var index = compiler.gtNewIconNode(TYP_INT, 0);
+            var indexAddress = new GenTreeIndexAddr(
+                array, index, TYP_INT, null, new ValueSize(4), 8, 16, boundsCheck: true);
+            var phase = new StackLevelSetter(compiler);
+
+            SetThrowHelperBlocks(phase, indexAddress, source);
+
+            Assert.That(compiler.fgGetExcptnTarget(SCK_NULL_CHECK, source).acdUsed, Is.True);
+            Assert.That(compiler.fgGetExcptnTarget(SCK_RNGCHK_FAIL, source).acdUsed, Is.True);
         });
     }
 
@@ -1508,6 +1535,9 @@ internal static unsafe class WasmEmitterOutputTests
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "genCodeForIndexAddrWasm")]
     private static extern void GenCodeForIndexAddrWasm(CodeGen codeGen, GenTreeIndexAddr indexAddress);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "SetThrowHelperBlocks")]
+    private static extern void SetThrowHelperBlocks(StackLevelSetter phase, GenTree node, BasicBlock block);
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "genEmitWasmEmitterTestSkipBlock")]
     private static extern void EmitWasmEmitterTestSkipBlock(CodeGen codeGen);

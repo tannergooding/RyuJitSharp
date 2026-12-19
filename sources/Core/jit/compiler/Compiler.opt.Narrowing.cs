@@ -117,6 +117,31 @@ public partial class Compiler
                 return true;
             }
 
+            case GT_MUL_LONG when !Configuration.TARGET_64BIT:
+            {
+                if (varTypeIsSmall(destinationType))
+                {
+                    noway_assert(!doIt);
+                    return false;
+                }
+
+                if (doIt)
+                {
+                    var multiply = tree.AsOp();
+                    var narrowed = gtNewBinaryNode(GT_MUL, destinationType.ActualType,
+                        multiply.Op1, multiply.Op2);
+                    narrowed.Flags = tree.Flags & ~GTF_UNSIGNED;
+                    narrowed._vnPair = narrowedValueNumbers;
+                    if (Configuration.DEBUG)
+                    {
+                        narrowed._debugFlags |= tree._debugFlags & ~GTF_DEBUG_NODE_MASK;
+                    }
+                    tree = narrowed;
+                }
+
+                return true;
+            }
+
             case GT_AND:
             case GT_ADD:
             case GT_MUL:

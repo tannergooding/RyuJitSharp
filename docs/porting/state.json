@@ -10,7 +10,7 @@
   "checkpoint": {
     "csharpBaselineCommit": "a305a61e3d6e9b1eabc4abcd4273b1b655979285",
     "stage": "full-runtime-parity-verification",
-    "nextAction": "Resume full-runtime-parity verification from checkpoint.dynamicTlsInputBoundary. Oracle source reconciliation is current through 7cb993bb4abd2ca26fcc02e0234a4716e7a49ece (captured 2026-12-18T21:24:46-08:00). Baseline comparison against checkpoint fbc49f16059d7190cc24409aca50c78d453d6d2d reproduced all 21 Debug and 13 Release failing test cases; they predate this refresh. The checkpoint full Debug run aborts at an earlier EE allocation diagnostic crash, fixed here by lazy JITDUMP evaluation; applying that fix to the baseline exposes a later invalid LIR fixture. Full-analysis Core builds pass, 62 generated outputs reproduce, focused Core tests pass 348/348, and ARM32 Debug/Release focused tests pass 2/2. Keep those pre-existing suite failures as limitations, preserve D015/B322, defer genAsyncResumeInfo until the B209 target-width table/emitter closure is ported and tested, and leave dynamic TLS input ownership unresolved.",
+    "nextAction": "Continue full-runtime-parity verification from checkpoint.dynamicTlsInputBoundary; first obtain a matched native capture with a stable TLS index and reproducible EE allocation sequence. The three tracked upstream sync commits through the existing reconciled pin 7cb993bb4abd2ca26fcc02e0234a4716e7a49ece are reconciled: single-local GT_STORE_LCL_VARS lowering (7e1cd714bbc3d1abd3aaabe78d55cb0e417b852a), 32-bit GT_MUL_LONG HIR support (f77469c49d3a061322992e11f40db336b7d10e87), and Wasm GT_INDEX_ADDR null-check ordering (d60be7daed69dc94bf30709b7af59e41b0084a8a). The newer captured runtime HEAD dcc98d89c9436450a5ae4d21207a9aa985d682fd has no changes under src/coreclr/jit or src/coreclr/inc, so keep oracle pins unchanged. Focused target validation passed for the 12 ARM32 long-multiply tests, 2 Wasm null-check/throw-helper tests, and 7 Wasm store-lowering/promotion tests. Preserve D015/B322 and unresolved dynamic TLS input ownership; defer genAsyncResumeInfo until the B209 target-width table/emitter closure is ported and tested.",
     "activeBatch": null,
     "unresolvedConditionalCleanup": [],
     "unresolvedQueryCacheBoundaries": [
@@ -1479,6 +1479,65 @@
       ],
       "disposition": "The native emitter's operand-prefix and actual/estimated-size paths are implemented across shared Emitter sizing/output and xarch prefix/output partials. Emitter self-tests route through CodeGen.EmitterTests; the debug size-mismatch toggle is kept paired with its generator input and output.",
       "sourceCommit": "c2e4466c30252873ebb828f1d95803d79ac8f03d"
+    },
+    {
+      "area": "single-register-multilocal-store-lowering",
+      "native": [
+        "src\\coreclr\\jit\\lower.cpp",
+        "src\\coreclr\\jit\\promotiondecomposition.cpp",
+        "src\\coreclr\\jit\\lsrabuild.cpp",
+        "src\\coreclr\\jit\\codegencommon.cpp",
+        "src\\coreclr\\jit\\gtlist.h"
+      ],
+      "csharp": [
+        "sources\\Core\\jit\\lower\\Lowering.StoreLclVars.cs",
+        "sources\\Core\\jit\\lsra\\LinearScan.LocalStoresAndReturns.cs",
+        "sources\\Core\\jit\\codegencommon\\CodeGen.MultiRegisterStores.cs",
+        "sources\\Core\\jit\\gentreeopsdef\\genTreeOpsExtensions.cs",
+        "tests\\Core\\BlockStoreLoweringTargetTests.cs",
+        "tests\\Core\\PhysicalPromotionTests.cs"
+      ],
+      "disposition": "Single-register sources are lowered to local stores with normalize-on-store behavior; post-lowering stores require multi-register sources. Physical promotion is enabled for Wasm, whose scalar stores fold away in lowering. Existing managed logic and target tests cover the upstream change.",
+      "sourceCommit": "7e1cd714bbc3d1abd3aaabe78d55cb0e417b852a"
+    },
+    {
+      "area": "32-bit-long-multiply-hir",
+      "native": [
+        "src\\coreclr\\jit\\morph.cpp",
+        "src\\coreclr\\jit\\decomposelongs.cpp",
+        "src\\coreclr\\jit\\valuenum.cpp",
+        "src\\coreclr\\jit\\optimizer.cpp",
+        "src\\coreclr\\jit\\gentree.cpp",
+        "src\\coreclr\\jit\\compiler.cpp",
+        "src\\coreclr\\jit\\assertionprop.cpp",
+        "src\\coreclr\\jit\\lsraxarch.cpp"
+      ],
+      "csharp": [
+        "sources\\Core\\jit\\compiler\\Compiler.LongMultiplyMorph.cs",
+        "sources\\Core\\jit\\lower\\Lowering.DecomposeLongs.cs",
+        "sources\\Core\\jit\\compiler\\Compiler.VNTree.cs",
+        "sources\\Core\\jit\\compiler\\Compiler.opt.Narrowing.cs",
+        "sources\\Core\\jit\\compiler\\Compiler.gt.cs",
+        "sources\\Core\\jit\\compiler\\Compiler.ap.VNStatement.cs",
+        "tests\\Targets\\LongMultiplyMorphAvailabilityTests.cs",
+        "tests\\Targets\\CompilerTargetConfigurationTests.cs"
+      ],
+      "disposition": "The managed HIR already represented widening multiplies as GT_MUL_LONG and had removed GTF_MUL_64RSLT. This audit added the missing 32-bit widened value-number representation with exception preservation and narrowing back to GT_MUL; narrowing replaces the node to respect the distinct managed GenTreeOp and GenTreeMultiRegOp runtime types. Focused 32-bit tests cover recognition, folding, cost, cloning, value numbering, and narrowing.",
+      "sourceCommit": "f77469c49d3a061322992e11f40db336b7d10e87"
+    },
+    {
+      "area": "wasm-index-address-null-check-order",
+      "native": [
+        "src\\coreclr\\jit\\codegenwasm.cpp",
+        "src\\coreclr\\jit\\stacklevelsetter.cpp"
+      ],
+      "csharp": [
+        "sources\\Core\\jit\\codegenwasm\\CodeGen.WasmNodeDispatch.cs",
+        "sources\\Core\\jit\\stacklevelsetter\\StackLevelSetter.cs",
+        "tests\\Targets\\WasmEmitterOutputTests.cs"
+      ],
+      "disposition": "Wasm codegen already emits the explicit null check before loading array length. This audit added the missing SCK_NULL_CHECK throw-helper registration for bounds-checked GT_INDEX_ADDR while retaining the range-check helper; focused tests verify both helper registration and emitted ordering.",
+      "sourceCommit": "d60be7daed69dc94bf30709b7af59e41b0084a8a"
     }
   ],
   "generatorInputMapping": {

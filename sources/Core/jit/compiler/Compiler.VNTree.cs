@@ -486,6 +486,17 @@ public partial class Compiler
             {
                 fgValueNumberCastTree(tree);
             }
+            else if ((oper is GT_MUL_LONG) && !Configuration.TARGET_64BIT)
+            {
+                var multiply = tree.AsOp();
+                vnStore.VNPUnpackExc(multiply.Op1._vnPair, out var left, out var leftExceptions);
+                vnStore.VNPUnpackExc(multiply.Op2._vnPair, out var right, out var rightExceptions);
+                var exceptions = vnStore.VNPExcSetUnion(leftExceptions, rightExceptions);
+                var castLeft = vnStore.VNPairForCast(left, TYP_LONG, TYP_INT, multiply.IsUnsigned);
+                var castRight = vnStore.VNPairForCast(right, TYP_LONG, TYP_INT, multiply.IsUnsigned);
+                var normal = vnStore.VNPairForFunc(TYP_LONG, (VNFunc)GT_MUL, castLeft, castRight);
+                tree._vnPair = vnStore.VNPWithExc(normal, exceptions);
+            }
             else if (oper is GT_INTRINSIC)
             {
                 fgValueNumberIntrinsic(tree);

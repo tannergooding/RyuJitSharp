@@ -144,6 +144,31 @@ internal static unsafe class LongMultiplyMorphAvailabilityTests
         });
     }
 
+    [Test]
+    public static void LongMultiplyNarrowingRestoresOrdinaryMultiply()
+    {
+        WithCompiler(compiler =>
+        {
+            var first = compiler.gtNewLclvNode(TYP_INT, 0);
+            var second = compiler.gtNewLclvNode(TYP_INT, 1);
+            GenTree tree = new GenTreeMultiRegOp(GT_MUL_LONG, TYP_LONG, first, second)
+            {
+                Flags = GTF_UNSIGNED,
+            };
+            var narrowedNumbers = new ValueNumPair(23, 24);
+
+            Assert.That(compiler.optNarrowTree(ref tree, TYP_LONG, TYP_INT, narrowedNumbers, false), Is.True);
+            Assert.That(tree.Oper, Is.EqualTo(GT_MUL_LONG));
+            Assert.That(tree.Type, Is.EqualTo(TYP_LONG));
+
+            Assert.That(compiler.optNarrowTree(ref tree, TYP_LONG, TYP_INT, narrowedNumbers, true), Is.True);
+            Assert.That(tree.Oper, Is.EqualTo(GT_MUL));
+            Assert.That(tree.Type, Is.EqualTo(TYP_INT));
+            Assert.That(tree.AsOp().IsUnsigned, Is.False);
+            Assert.That(tree._vnPair, Is.EqualTo(narrowedNumbers));
+        });
+    }
+
     private static void WithCompiler(Action<Compiler> action)
     {
         Assume.That(!Configuration.TARGET_64BIT && !Configuration.TARGET_WASM);
