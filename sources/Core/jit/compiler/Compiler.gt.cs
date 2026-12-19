@@ -214,8 +214,11 @@ public partial class Compiler
         CORINFO_CLASS_HANDLE arrayElementHandle = null;
         var arrayElemType = eeGetChildType(arrayHandle, &arrayElementHandle);
 
-        // Verify array type handle is really an array of ref type
-        assert(arrayElemType == CORINFO_TYPE_CLASS);
+        // The array may not be an array of ref type, e.g. in a mismatched GDV-guessed inlinee.
+        if ((arrayElemType != CORINFO_TYPE_CLASS) || (arrayElementHandle == NO_CLASS_HANDLE))
+        {
+            return false;
+        }
 
         // Check for exactly object[]
         if (arrayIsExact && (arrayElementHandle == impObjectClass))
@@ -226,7 +229,7 @@ public partial class Compiler
 
         var arrayTypeIsSealed = info.compCompHnd->isExactType(arrayElementHandle);
 
-        if ((!arrayIsExact && !arrayTypeIsSealed) || (arrayElementHandle == NO_CLASS_HANDLE))
+        if (!arrayIsExact && !arrayTypeIsSealed)
         {
             // Bail out if we don't know array's exact type
             return false;
@@ -516,7 +519,9 @@ public partial class Compiler
         }
         else
         {
-            intConCopy = new GenTreeIntCon(intCon.Type, intCon.IconVal, intCon.FieldSeq);
+            intConCopy = Configuration.TARGET_64BIT && (intCon.Type is TYP_LONG or TYP_ULONG)
+                ? GenTreeIntCon.CreateLongConstant(intCon.Type, intCon.IntegralValue, intCon.FieldSeq)
+                : new GenTreeIntCon(intCon.Type, intCon.IconVal, intCon.FieldSeq);
             if (Configuration.DEBUG)
             {
                 intConCopy.TargetHandle = intCon.TargetHandle;
@@ -1109,6 +1114,19 @@ public partial class Compiler
 
             switch (oper)
             {
+                case GT_STORE_LCL_VARS:
+                {
+                    var store = tree.AsStoreLclVars();
+                    var clone = compiler.gtNewStoreLclVarsNode(store.Data, store.Count);
+                    for (var index = 0; index < store.Count; index++)
+                    {
+                        clone.GetDestination(index) = store.GetDestination(index);
+                    }
+
+                    copy = clone;
+                    break;
+                }
+
                 case GT_STORE_LCL_VAR:
                 {
                     // Remember that the local node has been cloned. The flag will be set on 'copy' as well.
@@ -1552,7 +1570,7 @@ public partial class Compiler
     }
 
     [Conditional("DEBUG")]
-    public void gtDispCommonEndLine(GenTree tree)
+    public void gtDispCommonEndLine(GenTree tree, ref IndentStack indentStack)
     {
         // Utility function that prints the following node information
         //   1: The associated zero field sequence (if any)
@@ -1563,6 +1581,43 @@ public partial class Compiler
         gtDispRegVal(tree);
         gtDispVN(tree);
         jitprintf("\n");
+
+        if (tree.Oper is GT_STORE_LCL_VARS)
+        {
+            gtDispStoreLclVarsDestinations(tree.AsStoreLclVars(), ref indentStack);
+        }
+    }
+
+    [Conditional("DEBUG")]
+    private void gtDispStoreLclVarsDestinations(GenTreeStoreLclVars store, ref IndentStack indentStack)
+    {
+        for (var index = 0; index < store.Count; index++)
+        {
+            ref var destination = ref store.GetDestination(index);
+
+            jitprintf("                                                            ");
+            indentStack.Print();
+            jitprintf($"    {lvaGetDesc(destination.LclNum).Type.Name,-6} [+{destination.Offset}] -> ");
+            gtDispLclVar(destination.LclNum);
+            gtDispSsaName(destination.LclNum, destination.SsaNum, isDef: true);
+
+            if (destination.RegNum != REG_NA)
+            {
+                jitprintf($" {compRegVarName(destination.RegNum)}");
+            }
+
+            if ((destination.Flags & GTF_VAR_DEATH) is not 0)
+            {
+                jitprintf(" (last use)");
+            }
+
+            if ((destination.Flags & GTF_SPILL) is not 0)
+            {
+                jitprintf(" (spill)");
+            }
+
+            jitprintf("\n");
+        }
     }
 
     [Conditional("DEBUG")]
@@ -2459,18 +2514,6 @@ public partial class Compiler
                     goto default;
                 }
 
-                case GT_MUL:
-                case GT_MUL_LONG when !Configuration.TARGET_64BIT:
-                {
-                    if ((tree.Flags & GTF_MUL_64RSLT) is not 0)
-                    {
-                        jitprintf("L");
-                        --msgLength;
-                        break;
-                    }
-                    goto default;
-                }
-
                 case GT_LCL_FLD:
                 case GT_LCL_VAR:
                 case GT_LCL_ADDR:
@@ -2613,6 +2656,11 @@ public partial class Compiler
         }
 
         gtDispNodeName(tree);
+        if (tree.Oper is GT_STORE_LCL_VARS)
+        {
+            var count = tree.AsStoreLclVars().Count;
+            jitprintf($" ({count} dest{(count == 1 ? "" : "s")})");
+        }
 
         assert((tree is null) || (tree.Oper < GT_COUNT));
 
@@ -3312,7 +3360,7 @@ public partial class Compiler
                 var ccmp = tree.AsCCMP();
                 jitprintf($" cond={ccmp.Condition.Name} flags={InsCflagsToString(ccmp.FlagsVal)}");
             }
-            gtDispCommonEndLine(tree);
+            gtDispCommonEndLine(tree, ref indentStack);
 
             if (!topOnly && !tree.Oper.IsLeaf && (tree is GenTreeUnOp unOp))
             {
@@ -3376,7 +3424,7 @@ public partial class Compiler
         {
             case GT_FIELD_LIST:
             {
-                gtDispCommonEndLine(tree);
+                gtDispCommonEndLine(tree, ref indentStack);
 
                 if (!topOnly)
                 {
@@ -3393,7 +3441,7 @@ public partial class Compiler
 
             case GT_PHI:
             {
-                gtDispCommonEndLine(tree);
+                gtDispCommonEndLine(tree, ref indentStack);
 
                 if (!topOnly)
                 {
@@ -3457,7 +3505,7 @@ public partial class Compiler
                     }
                 }
 
-                gtDispCommonEndLine(tree);
+                gtDispCommonEndLine(tree, ref indentStack);
 
                 if (!topOnly)
                 {
@@ -3498,7 +3546,7 @@ public partial class Compiler
                 }
                 jitprintf($" {HWIntrinsicInfo.lookupName(hwintrinsic.HWIntrinsicId)}");
 
-                gtDispCommonEndLine(tree);
+                gtDispCommonEndLine(tree, ref indentStack);
 
                 if (!topOnly)
                 {
@@ -3517,7 +3565,7 @@ public partial class Compiler
 
             case GT_ARR_ELEM:
             {
-                gtDispCommonEndLine(tree);
+                gtDispCommonEndLine(tree, ref indentStack);
 
                 if (!topOnly)
                 {
@@ -3536,7 +3584,7 @@ public partial class Compiler
 
             case GT_CMPXCHG:
             {
-                gtDispCommonEndLine(tree);
+                gtDispCommonEndLine(tree, ref indentStack);
 
                 if (!topOnly)
                 {
@@ -3551,7 +3599,7 @@ public partial class Compiler
 
             case GT_SELECT:
             {
-                gtDispCommonEndLine(tree);
+                gtDispCommonEndLine(tree, ref indentStack);
 
                 if (!topOnly)
                 {
@@ -3569,7 +3617,7 @@ public partial class Compiler
                 if (tree.Oper.IsLeaf)
                 {
                     gtDispLeaf(tree, ref indentStack);
-                    gtDispCommonEndLine(tree);
+                    gtDispCommonEndLine(tree, ref indentStack);
                 }
                 else
                 {
@@ -4631,7 +4679,8 @@ public partial class Compiler
     {
         assert(tree.Oper.IsBinary && !optValnumCSE_phase && opts.Tier0OptimizationEnabled);
         assert((intCon1 == tree.Op1) && (intCon2 == tree.Op2));
-        assert((tree.Type is TYP_INT) || varTypeIsGC(tree.Type));
+        assert((tree.Type is TYP_INT) || varTypeIsGC(tree.Type) ||
+               (!Configuration.TARGET_64BIT && (tree.Oper is GT_MUL_LONG)));
         assert(!varTypeIsGC(intCon1.Type) && !varTypeIsGC(intCon2.Type));
         var oper = tree.Oper;
 
@@ -4714,6 +4763,14 @@ public partial class Compiler
 
                 value1 = unchecked(value1 * value2);
                 break;
+            }
+
+            case GT_MUL_LONG when !Configuration.TARGET_64BIT:
+            {
+                var result = tree.IsUnsigned
+                    ? unchecked((long)((ulong)(uint)value1 * (uint)value2))
+                    : unchecked((long)value1 * value2);
+                return gtBashTreeToConstLng(tree, result);
             }
 
             case GT_OR:
@@ -5080,7 +5137,7 @@ public partial class Compiler
         GenTree result;
         if (Configuration.TARGET_64BIT)
         {
-            result = new GenTreeIntCon(TYP_LONG, (nint)value, fields, tree, fgNodeThreading);
+            result = GenTreeIntCon.CreateLongConstant(TYP_LONG, value, fields, tree, fgNodeThreading);
         }
         else
         {
@@ -5186,11 +5243,13 @@ public partial class Compiler
                 var arg1 = call.Args.GetUserArgByIndex(1);
                 assert((arg0 is not null) && (arg1 is not null));
 
-                var cls0 = gtGetClassHandle(arg0.Node, out var isArg0Exact, out _);
+                var cls0 = gtGetClassHandle(arg0.Node, out var isArg0Exact, out var isArg0NonNull);
                 var cls1 = gtGetClassHandle(arg1.Node, out var isArg1Exact, out var isArg1NonNull);
 
                 if ((cls0 != cls1) || (cls0 == NO_CLASS_HANDLE) || !isArg0Exact || !isArg1Exact ||
-                    !isArg1NonNull || eeIsSharedInst(cls0))
+                    !isArg1NonNull || eeIsSharedInst(cls0) ||
+                    ((!isArg0NonNull && ((arg0.Node.Oper is not GT_BOX) || !arg0.Node.AsBox().IsBoxedValue)) &&
+                     ((arg1.Node.Flags & GTF_OBS_EFFECT) != 0)))
                 {
                     break;
                 }
@@ -8236,6 +8295,21 @@ public partial class Compiler
                 }
             }
 
+            if (Configuration.TARGET_ARM64)
+            {
+                var index = noCSE ? op2!.AsOp().Op1 : op2;
+
+                if ((index is not null) &&
+                    (index.Oper is GT_CAST) &&
+                    (index.Type == TYP_I_IMPL) &&
+                    !index.HasOverflowCheck &&
+                    genActualTypeIsInt(index.AsCast().CastOp.Type))
+                {
+                    // Preserve the cast so lowering can use an extended-register address form.
+                    index.Flags |= GTF_ADDRMODE_NO_CSE;
+                }
+            }
+
             // Finally, adjust the costs on the parenting COMMAs.
             while (addrComma != addr)
             {
@@ -8610,7 +8684,7 @@ public partial class Compiler
 
         node.ClearInlineInfo();
 
-        if (node.CallExceptions(this) != ExceptionSetFlags.None)
+        if (node.CallExceptions() != ExceptionSetFlags.None)
         {
             node.Flags |= GTF_EXCEPT;
         }
@@ -8848,7 +8922,7 @@ public partial class Compiler
     {
         var result = gtNewCallNode(type, CT_HELPER, eeFindHelper(helper));
 
-        if (!helper.NoThrowFor(this))
+        if (!helper.NoThrow)
         {
             result.Flags |= GTF_EXCEPT;
 
@@ -9232,7 +9306,7 @@ public partial class Compiler
     {
         if (Configuration.TARGET_64BIT)
         {
-            return new GenTreeIntCon(TYP_LONG, (nint)(value));
+            return GenTreeIntCon.CreateLongConstant(TYP_LONG, value);
         }
 
         return new GenTreeLngCon(value);
@@ -14242,6 +14316,7 @@ public partial class Compiler
 
     public GenTreeUnOp gtNewUnaryNode(genTreeOps oper, var_types type, GenTree? op1)
     {
+        assert((op1 is not null) || ((oper is GT_RETURN) && (type is TYP_VOID)));
         return new GenTreeUnOp(oper, type, op1);
     }
 
@@ -14351,7 +14426,7 @@ public partial class Compiler
             call.InitializeLongReturnType();
         }
 
-        if (call.CallExceptions(this) != ExceptionSetFlags.None)
+        if (call.CallExceptions() != ExceptionSetFlags.None)
         {
             call.Flags |= GTF_EXCEPT;
         }
@@ -14383,7 +14458,7 @@ public partial class Compiler
     {
         var result = gtNewCallNode(type, CT_HELPER, eeFindHelper(helper));
 
-        if (!helper.NoThrowFor(this))
+        if (!helper.NoThrow)
         {
             result.Flags |= GTF_EXCEPT;
 
@@ -16234,7 +16309,16 @@ public partial class Compiler
 
                     case GT_STORE_LCL_VAR:
                     case GT_STORE_LCL_FLD:
+                    case GT_STORE_LCL_VARS:
                     {
+                        if (oper is GT_STORE_LCL_VARS)
+                        {
+                            var count = unOp.AsStoreLclVars().Count;
+                            costEx = (byte)Math.Min(count, byte.MaxValue);
+                            costSz = (byte)Math.Min(3 * count, byte.MaxValue);
+                            return Done(unOp, costEx, costSz, level);
+                        }
+
                         if (oper is GT_STORE_LCL_FLD)
                         {
                             gtGetLclFldNodeCost(unOp.AsLclFld(), out costEx, out costSz);
@@ -16440,6 +16524,20 @@ public partial class Compiler
                                 // The 64-bit imul instruction costs more
                                 costEx += 4;
                             }
+                        }
+                        break;
+                    }
+
+                    case GT_MUL_LONG when !Configuration.TARGET_64BIT:
+                    {
+                        costEx = 4;
+                        costSz = 3;
+
+                        if (Configuration.TARGET_X86)
+                        {
+                            // Widening multiplication uses imulEAX and prefers its first operand in EAX/EDX.
+                            level += 4;
+                            costEx += 4;
                         }
                         break;
                     }
@@ -16710,7 +16808,7 @@ public partial class Compiler
                     case GT_LSH_HI when !Configuration.TARGET_64BIT:
                     case GT_RSH_LO when !Configuration.TARGET_64BIT:
                     case GT_MULHI:
-                    case GT_MUL_LONG when !Configuration.TARGET_64BIT || Configuration.TARGET_ARM64:
+                    case GT_MUL_LONG when Configuration.TARGET_ARM64:
                     case GT_AND_NOT:
                     case GT_OR_NOT:
                     case GT_XOR_NOT:
@@ -16830,6 +16928,7 @@ public partial class Compiler
 
                             case GT_ADD:
                             case GT_MUL:
+                            case GT_MUL_LONG when !Configuration.TARGET_64BIT:
                             case GT_OR:
                             case GT_XOR:
                             case GT_AND:
@@ -18464,10 +18563,16 @@ public partial class Compiler
             }
         }
 
+        var boxedValue = copySrc;
+        if (varTypeIsSmall(copy.Type) && fgCastNeeded(copySrc, copy.Type))
+        {
+            boxedValue = gtNewCastNode(TYP_INT, copySrc, false, copy.Type);
+        }
+
         // If this was a trial removal, we're done.
         if (options is BR_DONT_REMOVE)
         {
-            return copySrc;
+            return boxedValue;
         }
 
         if (options is BR_DONT_REMOVE_WANT_TYPE_HANDLE)
@@ -18522,6 +18627,7 @@ public partial class Compiler
                     copySrc = new GenTreeIndir(GT_IND, TYP_BYTE, copySrc.AsIndir().Addr, null, copySrc, fgNodeThreading) {
                         Flags = copySrc.Flags,
                     };
+                    boxedValue = copySrc;
                     copyStmt.RootNode = copySrc;
                 }
                 copySrc._vnPair.SetBoth(ValueNumStore.NoVN);
@@ -18546,7 +18652,7 @@ public partial class Compiler
         }
         else
         {
-            return copySrc;
+            return boxedValue;
         }
     }
 

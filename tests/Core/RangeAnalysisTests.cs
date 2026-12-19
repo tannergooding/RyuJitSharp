@@ -52,7 +52,8 @@ internal static unsafe class RangeAnalysisTests
     private static extern bool AddOverflows(RangeCheck analysis, Range first, Range second);
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "MergeAssertion")]
-    private static extern void MergeAssertion(RangeCheck analysis, BasicBlock block, GenTree tree, ref Range range);
+    private static extern void MergeAssertion(
+        RangeCheck analysis, BasicBlock block, GenTree tree, ref Range range, bool monotonicallyIncreasing);
 
     [Test]
     public static void AdditionOverflowChecksLowerBoundUnderflow()
@@ -269,7 +270,7 @@ internal static unsafe class RangeAnalysisTests
 
             try
             {
-                MergeAssertion(compiler.GetRangeCheck(), block, tree, ref range);
+                MergeAssertion(compiler.GetRangeCheck(), block, tree, ref range, monotonicallyIncreasing: false);
                 writer.Flush();
                 var expected = "";
 
@@ -379,10 +380,13 @@ internal static unsafe class RangeAnalysisTests
             }
 
             var range = MergeEdgeAssertionsWorker(compiler, indexVN, preferredBoundVN, active);
+            var assertionRange = RangeCheck.GetRangeFromAssertions(
+                compiler, indexVN, active, preferredBoundVN: preferredBoundVN);
 
             Assert.That(range.UpperLimit.IsBinOpArray, Is.True);
             Assert.That(range.UpperLimit.VN, Is.EqualTo(preferredBoundVN));
             Assert.That(range.UpperLimit.Constant, Is.EqualTo(-3));
+            Assert.That(assertionRange.UpperLimit, Is.EqualTo(range.UpperLimit));
         });
     }
 
@@ -423,7 +427,7 @@ internal static unsafe class RangeAnalysisTests
             bound._vnPair.SetBoth(boundVN);
             var subtraction = compiler.gtNewBinaryNode(genTreeOps.GT_SUB, TYP_INT, bound, index);
 
-            var range = GetBoundMinusXRange(compiler, subtraction, block, boundVN);
+            var range = GetBoundMinusXRange(compiler, subtraction, block, boundVN, active);
 
             Assert.That(range.LowerLimit.IsConstant, Is.True);
             Assert.That(range.LowerLimit.Constant, Is.EqualTo(2));
@@ -486,6 +490,40 @@ internal static unsafe class RangeAnalysisTests
             var analysis = compiler.GetRangeCheck();
             Assert.That(IsMonotonicallyIncreasing(analysis, addition, rejectNegativeConstant: true), Is.False);
             Assert.That(IsMonotonicallyIncreasing(analysis, addition, rejectNegativeConstant: false), Is.True);
+        });
+    }
+
+    [TestCase(false, 5)]
+    [TestCase(true, 0)]
+    public static void MonotonicRangeMergePreservesSeedLowerBound(bool monotonicallyIncreasing, int expectedLower)
+    {
+        WithCompiler((compiler, store) =>
+        {
+            var block = new BasicBlock(null, null);
+            compiler.fgFirstBB = block;
+
+            var valueVN = store.VNForExpr(null, TYP_INT);
+            var lowerAssertion = compiler.optAddAssertion(Compiler.AssertionDsc.CreateConstantBound(
+                compiler, VNF_GE, valueVN, store.VNForIntCon(5)));
+            var upperAssertion = compiler.optAddAssertion(Compiler.AssertionDsc.CreateConstantBound(
+                compiler, VNF_LE, valueVN, store.VNForIntCon(8)));
+            var traits = compiler.apTraits ?? throw new InvalidOperationException();
+            var assertions = BitOps.MakeEmpty(traits);
+            BitOps.AddElemD(traits, assertions, lowerAssertion - 1);
+            BitOps.AddElemD(traits, assertions, upperAssertion - 1);
+            block.bbAssertionIn = assertions;
+
+            ref var descriptor = ref compiler.lvaTable[0];
+            var ssaNumber = descriptor.lvPerSsaData.AllocSsaNum();
+            descriptor.GetPerSsaData(ssaNumber)._vnPair.SetBoth(valueVN);
+            var local = compiler.gtNewLclvNode(TYP_INT, 0);
+            local.SsaNum = ssaNumber;
+            local._vnPair.SetBoth(valueVN);
+            var range = new Range(new Limit(LimitType.Constant, 0), new Limit(LimitType.Constant, 10));
+
+            MergeAssertion(compiler.GetRangeCheck(), block, local, ref range, monotonicallyIncreasing);
+
+            Assert.That((range.LowerLimit.Constant, range.UpperLimit.Constant), Is.EqualTo((expectedLower, 8)));
         });
     }
 
@@ -993,12 +1031,13 @@ internal static unsafe class RangeAnalysisTests
             : throw new AssertionException("Range worker did not update its range.");
     }
 
-    private static Range GetBoundMinusXRange(Compiler compiler, GenTree tree, BasicBlock block, ValueNum boundVN)
+    private static Range GetBoundMinusXRange(
+        Compiler compiler, GenTree tree, BasicBlock block, ValueNum boundVN, nint[]? assertions)
     {
         var method = typeof(Compiler).GetMethod("GetBoundMinusXRange",
             BindingFlags.NonPublic | BindingFlags.Static) ??
             throw new AssertionException("Missing bound-minus-index range helper.");
-        return method.Invoke(null, [compiler, tree, block, boundVN]) is Range range
+        return method.Invoke(null, [compiler, tree, block, boundVN, assertions]) is Range range
             ? range
             : throw new AssertionException("Bound-minus-index helper did not return a range.");
     }

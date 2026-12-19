@@ -11,7 +11,8 @@ public partial struct GCInfo
 {
     public void gcMarkFilterVarsPinned()
     {
-        if (!Configuration.TARGET_AMD64 || !Configuration.WINDOWS_AMD64_ABI ||
+        if ((!Configuration.TARGET_WASM &&
+             (!Configuration.TARGET_AMD64 || !Configuration.WINDOWS_AMD64_ABI)) ||
             Configuration.JIT32_GCENCODER)
         {
             FatalJitException.ThrowFatalJitException(CORJIT_SKIPPED, FatalJitErrorCode.GCFilterLifetimesRequireWindowsAMD64);

@@ -12,9 +12,9 @@ public partial class Compiler
         private readonly Compiler _compiler;
         private readonly int _lclNum;
         private readonly int _ssaNum;
-        private readonly GenTreeLclVarCommon _defNode;
+        private readonly GenTree _defNode;
 
-        public CopyPropSsaDef(Compiler compiler, int lclNum, int ssaNum, GenTreeLclVarCommon defNode)
+        public CopyPropSsaDef(Compiler compiler, int lclNum, int ssaNum, GenTree defNode)
         {
             _compiler = compiler;
             _lclNum = lclNum;
@@ -26,7 +26,7 @@ public partial class Compiler
 
         public ref LclSsaVarDsc GetSsaDef() => ref _compiler.lvaGetDesc(_lclNum).GetPerSsaData(_ssaNum);
 
-        public GenTreeLclVarCommon GetDefNode()
+        public GenTree GetDefNode()
         {
             if (!Configuration.DEBUG)
             {

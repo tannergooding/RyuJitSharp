@@ -65,7 +65,7 @@ internal static unsafe class AssertionVNStatementTests
     }
 
     [Test]
-    public static void FoldingSkipsCseLocalsAndWideMultiply()
+    public static void FoldingSkipsCseLocalsButAllowsWideMultiply()
     {
         WithCompiler((compiler, store) =>
         {
@@ -80,12 +80,12 @@ internal static unsafe class AssertionVNStatementTests
 
             var multiply = compiler.gtNewBinaryNode(GT_MUL, TYP_LONG,
                 compiler.gtNewIconNode(TYP_LONG, 2), compiler.gtNewIconNode(TYP_LONG, 3));
-            multiply.Flags |= GTF_MUL_64RSLT;
             multiply._vnPair.SetBoth(store.VNForLongCon(6));
             statement = compiler.gtNewStmt(multiply);
             Assert.That(compiler.optVNBasedFoldCurStmt(block, statement, null, multiply),
                 Is.EqualTo(Compiler.WALK_CONTINUE));
-            Assert.That(statement.RootNode, Is.SameAs(multiply));
+            Assert.That(statement.RootNode.IsIntegralConst(6), Is.True);
+            Assert.That(multiply.Oper, Is.EqualTo(GT_MUL));
         });
     }
 

@@ -7,6 +7,8 @@ namespace RyuJitSharp;
 
 public sealed partial class CodeGen
 {
+    private WasmInterval? wasmPendingIf;
+
     public void genCodeForJTrueWasm(GenTreeUnOp jtrue)
     {
         var block = _compiler.compCurBB;
@@ -18,6 +20,32 @@ public sealed partial class CodeGen
         var trueTarget = block.TrueTarget;
         var falseTarget = block.FalseTarget;
         assert(trueTarget != falseTarget);
+
+        if (wasmPendingIf is not null)
+        {
+            var ifInterval = wasmPendingIf;
+            wasmPendingIf = null;
+
+            assert(ifInterval.Chain().Start() == GetWasmBlockIndex(block));
+            assert(trueTarget == block.Next);
+            assert(GetWasmBlockIndex(falseTarget) ==
+                (ifInterval.IsIfElse() ? ifInterval.ElseIndex() : ifInterval.End()));
+            assert(wasmExtraControlFlowDepth == 0);
+
+            GetEmitter().emitIns_BlockTy(INS_if);
+            wasmControlFlowStack!.Push(ifInterval);
+
+            var endBlock = _compiler.fgIndexToBlockMap![unchecked((int)ifInterval.End())];
+            assert(endBlock is not null);
+            if (!endBlock.HasFlag(BBF_HAS_LABEL))
+            {
+                endBlock.SetFlags(BBF_HAS_LABEL);
+                genDefineTempLabel(endBlock);
+            }
+
+            return;
+        }
+
         assert(trueTarget != block.Next);
 
         inst_JMP(EJ_jmpif, trueTarget);
@@ -124,6 +152,13 @@ public sealed partial class CodeGen
     private static uint GetWasmBlockIndex(BasicBlock block)
     {
         return unchecked((uint)block.bbPreorderNum);
+    }
+
+    private bool genWasmFallsIntoElse(BasicBlock block)
+    {
+        assert(block.Kind is BBJ_ALWAYS);
+        return WasmInterval.CanFallThroughElse(
+            wasmControlFlowStack!, GetWasmBlockIndex(block) + 1, GetWasmBlockIndex(block.Target));
     }
 
     private uint findTargetDepth(BasicBlock targetBlock)
@@ -259,6 +294,13 @@ public sealed partial class CodeGen
             }
         }
 
+        assert(wasmPendingIf is null);
+
+        if (!stack.Empty() && stack.Top().IsIfElse() && (stack.Top().ElseIndex() == cursor))
+        {
+            GetEmitter().emitIns(INS_else);
+        }
+
         var intervals = _compiler.fgWasmIntervals;
         assert(intervals is not null);
         if (wasmCursor < intervals.Count)
@@ -268,6 +310,27 @@ public sealed partial class CodeGen
 
             while (chain.Start() <= cursor)
             {
+                if (interval.IsIf() || interval.IsIfInner())
+                {
+                    if (interval.IsIf())
+                    {
+                        assert(wasmPendingIf is null);
+                        wasmPendingIf = interval;
+                    }
+
+                    wasmCursor = unchecked(wasmCursor + 1);
+                    if (wasmCursor >= intervals.Count)
+                    {
+                        break;
+                    }
+
+                    interval = intervals[unchecked((int)wasmCursor)];
+                    chain = interval.Chain();
+                    continue;
+                }
+
+                assert(wasmPendingIf is null);
+
                 if (interval.IsLoop())
                 {
                     Emitter.emitIns_BlockTy(INS_loop);

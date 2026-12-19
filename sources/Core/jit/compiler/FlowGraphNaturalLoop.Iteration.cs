@@ -16,9 +16,9 @@ public sealed partial class FlowGraphNaturalLoop
         public static bool DoPreOrder => true;
 
         private readonly Compiler _compiler;
-        private readonly Func<int, GenTreeLclVarCommon, bool> _visit;
+        private readonly Func<int, GenTree, bool> _visit;
 
-        public DefVisitor(Compiler compiler, Func<int, GenTreeLclVarCommon, bool> visit)
+        public DefVisitor(Compiler compiler, Func<int, GenTree, bool> visit)
         {
             _compiler = compiler;
             _visit = visit;
@@ -57,7 +57,7 @@ public sealed partial class FlowGraphNaturalLoop
         }
     }
 
-    private bool VisitDefs(Func<int, GenTreeLclVarCommon, bool> visit)
+    private bool VisitDefs(Func<int, GenTree, bool> visit)
     {
         var visitor = new DefVisitor(_dfsTree.GetCompiler(), visit);
         return VisitLoopBlocks(ref visitor) is BasicBlockVisit.Continue;
@@ -73,11 +73,11 @@ public sealed partial class FlowGraphNaturalLoop
         return !VisitDefs((number, _) => number != lclNum);
     }
 
-    private GenTreeLclVarCommon? FindDef(int localNumber)
+    private GenTree? FindDef(int localNumber)
     {
         var compiler = _dfsTree.GetCompiler();
         assert(!compiler.lvaGetDesc(localNumber).lvPromoted);
-        GenTreeLclVarCommon? result = null;
+        GenTree? result = null;
         _ = VisitDefs((number, node) => {
             if (number == localNumber)
             {

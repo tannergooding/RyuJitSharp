@@ -34,7 +34,7 @@ public partial class Compiler
                 block.dspBlockHeader();
             }
             JITDUMP("\n");
-            foreach (var statement in block.Statements)
+            for (var statement = block.FirstStmt; statement is not null;)
             {
                 replacer.StartStatement(statement);
                 DISPSTMT(statement);
@@ -56,6 +56,8 @@ public partial class Compiler
                         fgRemoveStmt(block, statement.PrevStmt!);
                     }
                 }
+
+                statement = replacer.GetNextStatement();
             }
 
             replacer.EndBlock();

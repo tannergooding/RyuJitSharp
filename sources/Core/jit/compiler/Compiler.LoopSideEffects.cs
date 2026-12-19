@@ -11,6 +11,23 @@ public partial class Compiler
 {
     private const MemoryKindSet AllLoopMemoryKinds = (1 << (int)MemoryKindCount) - 1;
 
+    private bool optVNLoopMayContainBlock(FlowGraphNaturalLoop loop, BasicBlock block)
+    {
+        assert(vnStore is not null);
+        assert(_blockToLoop is not null);
+
+        var blockToLoop = _blockToLoop!;
+        assert(blockToLoop.GetLoops() == vnStore.GetLoops());
+
+        if (!blockToLoop.IsKnownBlock(block))
+        {
+            assert(false);
+            return true;
+        }
+
+        return blockToLoop.IsInLoop(loop, block);
+    }
+
     public bool optVNIsLoopInvariant(ValueNum vn, FlowGraphNaturalLoop loop, VNSet loopVnInvariantCache)
     {
         assert(vnStore is not null);
@@ -34,6 +51,10 @@ public partial class Compiler
         VNFuncApp funcApp = default;
         VNPhiDef phiDef = default;
         VNMemoryPhiDef memoryPhiDef = default;
+        // Loop indices in memory and opaque VNs belong to the value-numbering snapshot.
+        var vnLoops = vnStore.GetLoops();
+        assert(vnLoops is not null);
+        assert(loop.DfsTree == vnLoops.DfsTree);
 
         if (vnStore.GetVNFunc(vn, ref funcApp))
         {
@@ -46,9 +67,17 @@ public partial class Compiler
                 }
                 else if (loopIndex != ValueNumStore.NoLoop)
                 {
-                    assert(_loops is not null);
-                    var otherLoop = _loops.GetLoopByIndex(loopIndex);
-                    result = !loop.ContainsLoop(otherLoop);
+                    if (unchecked((uint)loopIndex) >= unchecked((uint)vnLoops.NumLoops))
+                    {
+                        assert(false);
+                        result = false;
+                    }
+                    else
+                    {
+                        var otherLoop = vnLoops.GetLoopByIndex(loopIndex);
+                        assert(otherLoop is not null);
+                        result = !optVNLoopMayContainBlock(loop, otherLoop.Header);
+                    }
                 }
             }
             else if (funcApp.FuncIs(VNF_ByrefExposedStore))
@@ -66,11 +95,20 @@ public partial class Compiler
                         {
                             var loopIndex = funcApp.GetArg(3);
                             assert((loopIndex == ValueNumStore.NoLoop) ||
-                                ((_loops is not null) && (loopIndex >= 0) && (loopIndex < _loops.NumLoops)));
-                            if (loopIndex != ValueNumStore.NoLoop)
+                                (unchecked((uint)loopIndex) < unchecked((uint)vnLoops.NumLoops)));
+                            if (loopIndex == ValueNumStore.NoLoop)
                             {
-                                assert(_loops is not null);
-                                result = !loop.ContainsLoop(_loops.GetLoopByIndex(loopIndex));
+                                result = true;
+                            }
+                            else if (unchecked((uint)loopIndex) >= unchecked((uint)vnLoops.NumLoops))
+                            {
+                                result = false;
+                            }
+                            else
+                            {
+                                var otherLoop = vnLoops.GetLoopByIndex(loopIndex);
+                                assert(otherLoop is not null);
+                                result = !optVNLoopMayContainBlock(loop, otherLoop.Header);
                             }
                             break;
                         }
@@ -93,11 +131,11 @@ public partial class Compiler
                 return false;
             }
 
-            result = !loop.ContainsBlock(block);
+            result = !optVNLoopMayContainBlock(loop, block);
         }
         else if (vnStore.GetMemoryPhiDef(vn, ref memoryPhiDef))
         {
-            result = !loop.ContainsBlock(memoryPhiDef.Block);
+            result = !optVNLoopMayContainBlock(loop, memoryPhiDef.Block);
         }
 
         loopVnInvariantCache[vn] = result;

@@ -94,8 +94,8 @@ public enum BasicBlockFlags : long
     /// <summary>Block is a partial compilation patchpoint</summary>
     BBF_PARTIAL_COMPILATION_PATCHPOINT = 1L << 27,
 
-    /// <summary>BB contains a call needing a histogram profile</summary>
-    BBF_HAS_HISTOGRAM_PROFILE = 1L << 28,
+    /// <summary>BB may contain a call needing a histogram profile</summary>
+    BBF_MAY_HAVE_HISTOGRAM_PROFILE = 1L << 28,
 
     /// <summary>BB has pred that has potential tail call</summary>
     BBF_TAILCALL_SUCCESSOR = 1L << 29,
@@ -109,8 +109,8 @@ public enum BasicBlockFlags : long
     /// <summary>Ok to add pred edge to this block, even when "safe" edge creation disabled</summary>
     BBF_CAN_ADD_PRED = 1L << 32,
 
-    /// <summary>Block has a node that needs a value probing</summary>
-    BBF_HAS_VALUE_PROFILE = 1L << 33,
+    /// <summary>Block may have a node that needs value probing</summary>
+    BBF_MAY_HAVE_VALUE_PROFILE = 1L << 33,
 
     /// <summary>BB contains 'new' of an array type.</summary>
     BBF_HAS_NEWARR = 1L << 34,
@@ -148,7 +148,10 @@ public enum BasicBlockFlags : long
     ///   <para>Note, this is a conservative guess.</para>
     ///   <para>For example, the bottom block might or might not have BBF_HAS_NEWARR, but we assume it has BBF_HAS_NEWARR.</para>
     /// </remarks>
-    BBF_SPLIT_GAINED = BBF_DONT_REMOVE | BBF_HAS_JMP | BBF_BACKWARD_JUMP | BBF_PROF_WEIGHT | BBF_HAS_NEWARR | BBF_HAS_NEWOBJ | BBF_KEEP_BBJ_ALWAYS | BBF_CLONED_FINALLY_END | BBF_HAS_HISTOGRAM_PROFILE | BBF_HAS_VALUE_PROFILE | BBF_HAS_MDARRAYREF | BBF_NEEDS_GCPOLL | BBF_MAY_HAVE_BOUNDS_CHECKS | BBF_ASYNC_RESUMPTION,
+    BBF_SPLIT_GAINED = BBF_HAS_JMP | BBF_BACKWARD_JUMP | BBF_PROF_WEIGHT | BBF_HAS_NEWARR |
+        BBF_HAS_NEWOBJ | BBF_KEEP_BBJ_ALWAYS | BBF_CLONED_FINALLY_END | BBF_MAY_HAVE_HISTOGRAM_PROFILE |
+        BBF_MAY_HAVE_VALUE_PROFILE | BBF_HAS_MDARRAYREF | BBF_NEEDS_GCPOLL | BBF_MAY_HAVE_BOUNDS_CHECKS |
+        BBF_ASYNC_RESUMPTION,
 
     /// <summary>Flags that must be propagated to a new block if code is copied from a block to a new block.</summary>
     /// <remarks>

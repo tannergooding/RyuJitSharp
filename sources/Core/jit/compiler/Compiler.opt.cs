@@ -100,6 +100,8 @@ public partial class Compiler
 
     protected bool optAssertionPropagatedCurrentStmt;
 
+    protected bool optAssertionPropNonFaultingCurrentStmt;
+
     protected GenTree? optAssertionPropCurrentTree => GetDebugData().AssertionPropCurrentTree;
 
     protected AssertionIndex[] optComplementaryAssertionMap = [];

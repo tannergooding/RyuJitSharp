@@ -183,17 +183,22 @@ internal static unsafe class CSECandidateTests
             first.SetCosts(3, 3);
             second.SetCosts(3, 3);
             Assert.That(Index(compiler, first, compiler.gtNewStmt(first)), Is.Zero);
-            CandidateCount(compiler) = 64;
+            CandidateCount(compiler) = Globals.EXPSET_SZ;
             var statement = compiler.gtNewStmt(second);
 
             var output = CodeGenLifeTransitionTests.Capture(() =>
                 Assert.That(Index(compiler, second, statement), Is.Zero));
             var tree = CodeGenLifeTransitionTests.Capture(() => compiler.gtDispTree(second));
+            var candidate = Array.Find(Hash(compiler), descriptor => descriptor is not null);
+            var expected = $"CSE budget exhausted: repeated occurrence [{second.TreeId:D6}] in " +
+                $"{Globals.FMT_BB(compiler.compCurBB.bbNum)}, key {candidate!.csdHashKey:x}, " +
+                $"cost {second.CostEx}, weight {compiler.compCurBB.bbWeight:F6}; no candidate slot:" +
+                $"{Environment.NewLine}{tree}";
 
             Assert.That(output, Is.EqualTo(
-                verbose ? $"Exceeded the MAX_CSE_CNT, not using tree:{Environment.NewLine}{tree}" : ""));
+                verbose ? expected : ""));
             Assert.That(second._cseNum, Is.Zero);
-            Assert.That(CandidateCount(compiler), Is.EqualTo(64));
+            Assert.That(CandidateCount(compiler), Is.EqualTo(Globals.EXPSET_SZ));
         });
     }
 
@@ -381,8 +386,8 @@ internal static unsafe class CSECandidateTests
                 bucket => ReferenceEquals(bucket, descriptor));
             Assert.Multiple(() =>
             {
-                Assert.That(HashSize(compiler), Is.EqualTo((nint)128));
-                Assert.That(HashLimit(compiler), Is.EqualTo((nint)512));
+                Assert.That(HashSize(compiler), Is.EqualTo((nint)254));
+                Assert.That(HashLimit(compiler), Is.EqualTo((nint)1016));
                 Assert.That(descriptor!.csdTreeList.tslTree, Is.SameAs(first));
                 Assert.That(descriptor.csdTreeList.tslNext!.tslTree, Is.SameAs(second));
                 Assert.That(descriptor.csdTreeLast.tslTree, Is.SameAs(third));
@@ -394,7 +399,7 @@ internal static unsafe class CSECandidateTests
     }
 
     [Test]
-    public static void CandidateIndexStopsAtNativeSixtyFourCandidateLimit()
+    public static void CandidateIndexStopsAtNative127CandidateLimit()
     {
         WithCompiler(compiler =>
         {
@@ -403,7 +408,7 @@ internal static unsafe class CSECandidateTests
             compiler.vnStore = store;
             Initialize(compiler);
 
-            for (var index = 0; index <= 64; index++)
+            for (var index = 0; index <= 127; index++)
             {
                 var value = index + 1000;
                 var vn = store.VNForIntCon(value);
@@ -413,11 +418,11 @@ internal static unsafe class CSECandidateTests
                 second._vnPair.SetBoth(vn);
                 Assert.That(Index(compiler, first, compiler.gtNewStmt(first)), Is.Zero);
                 Assert.That(Index(compiler, second, compiler.gtNewStmt(second)),
-                    Is.EqualTo(index < 64 ? index + 1 : 0));
+                    Is.EqualTo(index < 127 ? index + 1 : 0));
             }
 
             Stop(compiler);
-            Assert.That(Table(compiler), Has.Length.EqualTo(64));
+            Assert.That(Table(compiler), Has.Length.EqualTo(127));
         });
     }
 

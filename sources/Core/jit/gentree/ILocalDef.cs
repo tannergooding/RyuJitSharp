@@ -7,11 +7,13 @@ namespace RyuJitSharp;
 
 public interface ILocalDef
 {
-    GenTreeLclVarCommon DefNode { get; }
+    GenTree DefNode { get; }
 
     int LclNum { get; }
 
     int MultiDefIndex { get; }
+
+    GenTreeFlags Flags { get; set; }
 
     bool IsEntire(Compiler compiler);
 
@@ -35,17 +37,32 @@ public static class LocalDefExtensions
         => def.MultiDefIndex != BAD_VAR_NUM;
 
     public static int GetSsaNum<TDef>(this TDef def, Compiler compiler) where TDef : struct, ILocalDef
-        => def.MultiDefIndex == BAD_VAR_NUM ? def.DefNode.SsaNum : def.DefNode.GetSsaNum(compiler, def.MultiDefIndex);
+    {
+        if (def.DefNode.Oper is GT_STORE_LCL_VARS)
+        {
+            return def.DefNode.AsStoreLclVars().GetDestination(def.MultiDefIndex).SsaNum;
+        }
+
+        var local = def.DefNode.AsLclVarCommon();
+        return def.MultiDefIndex == BAD_VAR_NUM ? local.SsaNum : local.GetSsaNum(compiler, def.MultiDefIndex);
+    }
 
     public static void SetSsaNum<TDef>(this TDef def, Compiler compiler, int ssaNum) where TDef : struct, ILocalDef
     {
+        if (def.DefNode.Oper is GT_STORE_LCL_VARS)
+        {
+            def.DefNode.AsStoreLclVars().GetDestination(def.MultiDefIndex).SsaNum = ssaNum;
+            return;
+        }
+
+        var local = def.DefNode.AsLclVarCommon();
         if (def.MultiDefIndex == BAD_VAR_NUM)
         {
-            def.DefNode.SsaNum = ssaNum;
+            local.SsaNum = ssaNum;
         }
         else
         {
-            def.DefNode.SetSsaNum(compiler, def.MultiDefIndex, ssaNum);
+            local.SetSsaNum(compiler, def.MultiDefIndex, ssaNum);
         }
     }
 }

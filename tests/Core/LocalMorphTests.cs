@@ -904,6 +904,41 @@ internal static unsafe class LocalMorphTests
     }
 
     [Test]
+    public static void LocalSequencerIncludesStoreLclVarsAfterItsData()
+    {
+        WithCompiler(compiler => {
+            compiler.fgNodeThreading = NodeThreading.AllLocals;
+            var data = compiler.gtNewIconNode(TYP_INT, 0);
+            var store = new GenTreeStoreLclVars(data, [new GenTreeStoreLclVars.Destination { LclNum = 0 }]);
+            var statement = compiler.gtNewStmt(store);
+            var sequencer = new LocalSequencer(compiler);
+
+            sequencer.Sequence(statement);
+
+            Assert.That(statement.TreeListBegin, Is.SameAs(store));
+            Assert.That(statement.TreeListEnd, Is.SameAs(store));
+            Assert.That(store.Prev, Is.Null);
+            Assert.That(store.Next, Is.Null);
+        });
+    }
+
+    [Test]
+    public static void StoreLclVarsDefinitionsContributeToEarlyLocalReferences()
+    {
+        WithCompiler(compiler => {
+            compiler.lvaTable[0].Type = TYP_INT;
+            var data = compiler.gtNewIconNode(TYP_INT, 0);
+            var store = new GenTreeStoreLclVars(data, [new GenTreeStoreLclVars.Destination { LclNum = 0 }]);
+            var statement = compiler.gtNewStmt(store);
+            var visitor = new LocalAddressVisitor(compiler);
+
+            visitor.VisitStmt(statement);
+
+            Assert.That(compiler.lvaTable[0].lvRefCnt(RCS_EARLY), Is.EqualTo(1));
+        });
+    }
+
+    [Test]
     public static void ReplacingTheRootLocalPreservesTheTransientSentinel()
     {
         WithCompiler(compiler => {

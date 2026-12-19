@@ -61,22 +61,36 @@ public sealed partial class IndirectCallTransformer
 
         protected void SplitCall(BasicBlock block, ref GenTree useToSpill)
         {
+            ref var noFallbackUse = ref Unsafe.NullRef<GenTree>();
+            SplitCall(block, ref useToSpill, ref noFallbackUse);
+        }
+
+        protected void SplitCall(BasicBlock block, ref GenTree useToSpill, ref GenTree fallbackUse)
+        {
             // Preserve evaluation order through the last side effect, including
             // earlier loads that a later argument could change through an alias.
             ref var lastSideEffectUse = ref Unsafe.NullRef<GenTree>();
 
             foreach (ref var use in _origCall.UseEdges)
             {
-                if ((use.Flags & GTF_SIDE_EFFECT) != 0)
+                if ((!Unsafe.IsNullRef(ref fallbackUse) && Unsafe.AreSame(ref use, ref fallbackUse)) ||
+                    ((use.Flags & GTF_SIDE_EFFECT) == 0))
                 {
-                    lastSideEffectUse = ref use;
+                    continue;
                 }
+
+                lastSideEffectUse = ref use;
             }
 
             if (!Unsafe.IsNullRef(ref lastSideEffectUse))
             {
                 foreach (ref var use in _origCall.UseEdges)
                 {
+                    if (!Unsafe.IsNullRef(ref fallbackUse) && Unsafe.AreSame(ref use, ref fallbackUse))
+                    {
+                        continue;
+                    }
+
                     var node = use;
                     if (((node.Flags & GTF_ALL_EFFECT) != 0) ||
                         (!_compiler.impIsInvariant(node) && _compiler.gtHasLocalsWithAddrOp(node)))

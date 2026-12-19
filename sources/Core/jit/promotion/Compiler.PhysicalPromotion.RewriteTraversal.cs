@@ -295,6 +295,7 @@ public partial class Compiler
                     var store = _compiler.gtNewStoreLclVarNode(_compiler.genReturnLocal, local);
                     var storeStatement = _compiler.fgNewStmtFromTree(store);
                     _compiler.fgInsertStmtAfter(CurrentBlock, CurrentStatement, storeStatement);
+                    _nextStatement = storeStatement;
                     DISPSTMT(storeStatement);
                     user.AsUnOp().Op1Ref = _compiler.gtNewLclVarNode(TYP_STRUCT, _compiler.genReturnLocal);
                     var returnStatement = _compiler.fgNewStmtFromTree(user);

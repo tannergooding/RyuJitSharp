@@ -24,7 +24,7 @@ internal static unsafe class AllocationLoweringTests
             var right = compiler.gtNewLconNode(7);
             right.Flags |= GTF_ORDER_SIDEEFF;
             var source = compiler.gtNewBinaryNode(GT_MUL, TYP_LONG, left, right);
-            source.Flags = GTF_ASG | GTF_DONT_CSE | GTF_COLON_COND | GTF_EXCEPT | GTF_MUL_64RSLT;
+            source.Flags = GTF_ASG | GTF_DONT_CSE | GTF_COLON_COND | GTF_EXCEPT;
             source._vnPair.SetBoth(42);
             var nextId = TestConfiguration.IsDebug ? compiler.compGenTreeID : 0;
             var call = compiler.gtNewHelperCallNode(source, CORINFO_HELP_LMUL, left, right);

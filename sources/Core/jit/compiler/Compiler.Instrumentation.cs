@@ -14,6 +14,16 @@ namespace RyuJitSharp;
 
 public partial class Compiler
 {
+    private bool fgR2RCastProfiling;
+
+    internal unsafe bool compR2RPgoInstrumentation()
+        => Configuration.FEATURE_R2R_PGO && IsReadyToRun && opts.IsInstrumented;
+
+    internal unsafe bool fgShouldWriteSynthesizedCounts()
+        => Configuration.DEBUG &&
+            (JitConfig.JitPropagateSynthesizedCountsToProfileData > 0) &&
+            !compR2RPgoInstrumentation();
+
     protected unsafe PhaseStatus fgPrepareToInstrumentMethod()
     {
         if (compIsForInlining && JitConfig.JitInstrumentInlinees == 0)
@@ -22,11 +32,21 @@ public partial class Compiler
             return PhaseStatus.MODIFIED_NOTHING;
         }
 
-        var edgesEnabled = JitConfig.JitEdgeProfiling > 0;
         var prejit = IsAot;
-        var useEdgeProfiles = edgesEnabled && !prejit;
-        var minimalProfiling = prejit
-            ? JitConfig.JitMinimalPrejitProfiling > 0 : JitConfig.JitMinimalJitProfiling > 0;
+        var r2rPgo = compR2RPgoInstrumentation();
+        opts.compPgoInterlocked = !r2rPgo && (JitConfig.JitInterlockedProfiling > 0);
+        opts.compPgoScalable = !r2rPgo && (JitConfig.JitScalableProfiling > 0);
+        opts.compPgoCounterSlots = r2rPgo ? 1 : Math.Max(1, JitConfig.JitCounterPadding);
+        if (opts.compPgoInterlocked && opts.compPgoScalable)
+        {
+            opts.compPgoCounterSlots = 2;
+        }
+        opts.compPgoMinimal = prejit
+            ? JitConfig.JitMinimalPrejitProfiling > 0
+            : JitConfig.JitMinimalJitProfiling > 0;
+
+        var useEdgeProfiles = (JitConfig.JitEdgeProfiling > 0) && (!prejit || r2rPgo);
+        var minimalProfiling = opts.compPgoMinimal;
 
         if (minimalProfiling && (info.compFlags & CORINFO_FLG_INTRINSIC) != 0)
         {
@@ -66,7 +86,10 @@ public partial class Compiler
         var useClassProfiles = JitConfig.JitClassProfiling > 0;
         var useDelegateProfiles = JitConfig.JitDelegateProfiling > 0;
         var useVTableProfiles = JitConfig.JitVTableProfiling > 0;
-        if (!prejit && (useClassProfiles || useDelegateProfiles || useVTableProfiles))
+        var useGvmProfiles = JitConfig.JitGenericVirtualProfiling > 0;
+        fgR2RCastProfiling = r2rPgo && useClassProfiles && (JitConfig.JitProfileCasts == 1);
+        if (((!prejit || r2rPgo) && (useClassProfiles || useDelegateProfiles)) ||
+            (!prejit && (useVTableProfiles || useGvmProfiles)))
         {
             fgHistogramInstrumentor = new HandleHistogramProbeInstrumentor(this);
         }
@@ -76,7 +99,7 @@ public partial class Compiler
             fgHistogramInstrumentor = new NonInstrumentor(this);
         }
 
-        if (!prejit && JitConfig.JitProfileValues != 0)
+        if ((!prejit || r2rPgo) && JitConfig.JitProfileValues != 0)
         {
             fgValueInstrumentor = new ValueInstrumentor(this);
         }
@@ -212,7 +235,7 @@ public partial class Compiler
 
         var anticipatoryChanges = count.ModifiedFlow || histogram.ModifiedFlow || value.ModifiedFlow;
         var earlyExit = anticipatoryChanges ? PhaseStatus.MODIFIED_EVERYTHING : PhaseStatus.MODIFIED_NOTHING;
-        var minimalMode = IsAot ? JitConfig.JitMinimalPrejitProfiling > 0 : JitConfig.JitMinimalJitProfiling > 0;
+        var minimalMode = opts.compPgoMinimal;
         if (minimalMode && count.SchemaCount == 1 && histogram.SchemaCount == 0 && value.SchemaCount == 0)
         {
             JITDUMP("Not instrumenting method: minimal probing enabled, and method has only one counter and no class and no value probes\n");

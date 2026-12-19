@@ -13,6 +13,7 @@ using static RyuJitSharp.gtCallTypes;
 using static RyuJitSharp.var_types;
 using static RyuJitSharp.VNFunc;
 using VarSetOps = RyuJitSharp.BitSetOps<RyuJitSharp.Compiler, RyuJitSharp.TrackedVarBitSetTraits>;
+using ValueNum = int;
 
 namespace RyuJitSharp.UnitTests;
 
@@ -51,8 +52,11 @@ internal static unsafe class LoopSideEffectTests
             var outer = compiler._blockToLoop.GetLoop(blocks[1])!;
             var inner = compiler._blockToLoop.GetLoop(blocks[2])!;
             var store = compiler.vnStore;
+            store.SetLoops(compiler._loops);
+            var valueNumberLoops = store.GetLoops();
             var cache = new Dictionary<int, bool>();
             var outerCache = new Dictionary<int, bool>();
+            var loopMemoryValue = store.VNForExpr(blocks[2], TYP_HEAP);
 
             Assert.That(compiler.optVNIsLoopInvariant(ValueNumStore.NoVN, inner, cache), Is.False);
             Assert.That(compiler.optVNIsLoopInvariant(ValueNumStore.VNForVoid(), inner, cache), Is.True);
@@ -81,6 +85,10 @@ internal static unsafe class LoopSideEffectTests
             Assert.That(compiler.optVNIsLoopInvariant(outsidePhi, inner, cache), Is.True);
             Assert.That(compiler.optVNIsLoopInvariant(insidePhi, outer, outerCache), Is.False);
             Assert.That(compiler.optVNIsLoopInvariant(insidePhi, inner, cache), Is.False);
+            Assert.That(IsBoundInvariantInLoopsOf(compiler, insidePhi, outsidePhi), Is.True);
+            Assert.That(IsBoundInvariantInLoopsOf(compiler, insidePhi, insidePhi), Is.False);
+            Assert.That(IsBoundInvariantInLoopsOf(
+                compiler, store.VNForFunc(TYP_INT, VNF_ADD, constant, insidePhi), insidePhi), Is.False);
 
             var outsideMemoryPhi = store.VNForMemoryPhiDef(blocks[0], []);
             var insideMemoryPhi = store.VNForMemoryPhiDef(blocks[2], []);
@@ -120,6 +128,16 @@ internal static unsafe class LoopSideEffectTests
             Assert.That(compiler.optVNIsLoopInvariant(insidePhi, inner, cache), Is.True);
             Assert.That(cache, Does.ContainKey(invariantExpr));
             Assert.That(cache, Does.ContainKey(variantExpr));
+
+            compiler._loops = null;
+            Assert.That(store.GetLoops(), Is.SameAs(valueNumberLoops));
+            Assert.That(store.LoopOfVN(loopMemoryValue), Is.SameAs(inner));
+            Assert.That(compiler.optVNIsLoopInvariant(
+                innerValue, inner, []), Is.False);
+            Assert.That(compiler.optVNIsLoopInvariant(
+                loopMemoryValue, inner, []), Is.False);
+            Assert.That(compiler.optVNIsLoopInvariant(
+                mapInside, inner, []), Is.False);
         }
         finally
         {
@@ -582,6 +600,9 @@ internal static unsafe class LoopSideEffectTests
         blocks[3].SetKindAndTargetEdge(BBJ_ALWAYS, compiler.fgAddRefPred(blocks[1], blocks[3]));
         return blocks;
     }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "optIsBoundInvariantInLoopsOf")]
+    private static extern bool IsBoundInvariantInLoopsOf(Compiler compiler, ValueNum xVN, ValueNum boundVN);
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
     private static byte IsFieldStatic(ICorJitInfo* info, CORINFO_FIELD_STRUCT_* field)

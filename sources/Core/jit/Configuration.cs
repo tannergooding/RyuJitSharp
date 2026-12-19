@@ -47,6 +47,8 @@ internal static class Configuration
 
     internal static bool TARGET_64BIT => GetFeatureSwitch(nameof(TARGET_64BIT));
 
+    internal static bool TARGET_MASKS_SHIFTS => !TARGET_ARM;
+
     internal static bool TARGET_APPLE => GetFeatureSwitch(nameof(TARGET_APPLE));
 
     internal static bool TARGET_UNIX => GetFeatureSwitch(nameof(TARGET_UNIX));
@@ -187,6 +189,9 @@ internal static class Configuration
 
     internal static bool FEATURE_READYTORUN => GetFeatureSwitch(nameof(FEATURE_READYTORUN));
 
+    internal static bool FEATURE_R2R_PGO =>
+        GetOptionalFeatureSwitch(nameof(FEATURE_R2R_PGO), defaultValue: TARGET_WASM);
+
     internal static bool FUNC_INFO_LOGGING => GetOptionalFeatureSwitch(nameof(FUNC_INFO_LOGGING));
 
     // Optional substitutions
@@ -263,6 +268,8 @@ internal static class Configuration
     internal static int TARGET_POINTER_SIZE => TARGET_64BIT ? 8 : 4;
 
     internal static int REGSIZE_BYTES => TARGET_POINTER_SIZE;
+
+    internal static int MAX_GPR_SIZE_BYTES => LOWER_DECOMPOSE_LONGS ? sizeof(int) : sizeof(long);
 
     internal static int MAX_PASS_SINGLEREG_BYTES => TargetRuntimeMetadata.Select(
         MAX_PASS_SINGLEREG_BYTES_X86,

@@ -29,7 +29,7 @@ public sealed class GenTreeLclVar : GenTreeLclVarCommon
         Flags = source.Flags;
     }
 
-    public bool IsMultiReg => (Flags & GTF_VAR_MULTIREG) != 0;
+    public bool IsMultiRegStore => (Flags & GTF_VAR_MULTIREG) != 0;
 
     /// <summary>instr offset of ref (only for JIT dumps)</summary>
     public IL_OFFSET LclIlOffs
@@ -45,7 +45,7 @@ public sealed class GenTreeLclVar : GenTreeLclVarCommon
         }
     }
 
-    public void ClearMultiReg()
+    public void ClearMultiRegStore()
     {
         Flags &= ~GTF_VAR_MULTIREG;
     }
@@ -72,27 +72,9 @@ public sealed class GenTreeLclVar : GenTreeLclVarCommon
     /// <remarks>This must be a multireg lclVar.</remarks>
     public byte GetFieldCount(Compiler compiler)
     {
-        assert(IsMultiReg);
+        assert(IsMultiRegStore);
         ref var varDsc = ref compiler.lvaGetDesc(LclNum);
         return varDsc.lvFieldCnt;
-    }
-
-    /// <summary>Get a specific register's type, based on regIndex, that is produced by this multi-reg node.</summary>
-    /// <param name="compiler">the current Compiler instance.</param>
-    /// <param name="idx">which register type to return.</param>
-    /// <returns>The register type assigned to this index for this node.</returns>
-    /// <remarks>This must be a multireg lclVar and 'regIndex' must be a valid index for this node.</remarks>
-    public var_types GetFieldTypeByIndex(Compiler compiler, int idx)
-    {
-        assert(IsMultiReg);
-
-        ref var varDsc = ref compiler.lvaGetDesc(LclNum);
-        ref var fieldVarDsc = ref compiler.lvaGetDesc(varDsc.lvFieldLclStart + idx);
-
-        // Don't expect struct fields.
-        assert(fieldVarDsc.Type is not TYP_STRUCT);
-
-        return fieldVarDsc.Type;
     }
 
     public regNumber GetRegNumByIdx(byte regIndex)
@@ -124,7 +106,7 @@ public sealed class GenTreeLclVar : GenTreeLclVarCommon
         SetDebugLocalILOffset(offs);
     }
 
-    public void SetMultiReg()
+    public void SetMultiRegStore()
     {
         Flags |= GTF_VAR_MULTIREG;
         ClearOtherRegFlags();

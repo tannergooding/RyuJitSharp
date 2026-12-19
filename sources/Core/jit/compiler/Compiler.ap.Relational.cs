@@ -3,6 +3,7 @@
 // Based on the RyuJIT compiler from dotnet/runtime, assertionprop.cpp.
 
 using System;
+using System.Collections.Generic;
 using static RyuJitSharp.Compiler.optAssertionKind;
 using static RyuJitSharp.Compiler.optOp1Kind;
 using static RyuJitSharp.Compiler.optOp2Kind;
@@ -149,7 +150,96 @@ public partial class Compiler
         return ValueNumStore.NoVN;
     }
 
-    private static Range GetBoundMinusXRange(Compiler compiler, GenTree tree, BasicBlock block, ValueNum boundVN)
+    private bool optIsBoundInvariantInLoopsOf(ValueNum xVN, ValueNum boundVN)
+    {
+        assert(vnStore is not null);
+
+        // SSA range walks can cross loop-header phis, so require the bound to be invariant in each such loop.
+        var store = vnStore!;
+        if ((store.GetLoops() is not FlowGraphNaturalLoops vnLoops) ||
+            (_blockToLoop is not BlockToNaturalLoopMap blockToLoop) ||
+            (blockToLoop.GetLoops() != vnLoops))
+        {
+            assert(false);
+            return false;
+        }
+
+        if (vnLoops.ImproperLoopHeaders > 0)
+        {
+            return false;
+        }
+
+        var toVisit = new Stack<ValueNum>();
+        var visited = new HashSet<ValueNum> { xVN };
+        toVisit.Push(xVN);
+
+        var budget = 64;
+        while (toVisit.Count > 0)
+        {
+            if (--budget < 0)
+            {
+                return false;
+            }
+
+            var vn = toVisit.Pop();
+            VNPhiDef phiDef = default;
+            VNFuncApp funcApp = default;
+            if (store.GetPhiDef(vn, ref phiDef))
+            {
+                var definitionBlock = lvaGetDesc(phiDef.LclNum).GetPerSsaData(phiDef.SsaDef).Block;
+                if (definitionBlock is not BasicBlock block || !blockToLoop.IsKnownBlock(block))
+                {
+                    assert(false);
+                    return false;
+                }
+
+                var loop = blockToLoop.GetLoop(block);
+                if ((loop is not null) && (loop.Header == block))
+                {
+                    var invariantCache = new VNSet();
+                    if (!optVNIsLoopInvariant(boundVN, loop, invariantCache))
+                    {
+                        return false;
+                    }
+                }
+
+                for (var index = 0; index < phiDef.SsaArgs.Length; index++)
+                {
+                    var argVN = store.VNPhiDefToVN(phiDef, index);
+                    if (visited.Add(argVN))
+                    {
+                        toVisit.Push(argVN);
+                    }
+                }
+            }
+            else if (store.GetVNFunc(vn, ref funcApp))
+            {
+                if (funcApp.FuncIs(VNF_MemOpaque))
+                {
+                    continue;
+                }
+
+                for (var index = 0; index < funcApp.Arity; index++)
+                {
+                    if (funcApp.FuncIs(VNF_MapStore) && (index == 3))
+                    {
+                        break;
+                    }
+
+                    var argVN = funcApp.GetArg(index);
+                    if (!store.IsVNConstant(argVN) && visited.Add(argVN))
+                    {
+                        toVisit.Push(argVN);
+                    }
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static Range GetBoundMinusXRange(Compiler compiler, GenTree tree, BasicBlock block,
+        ValueNum boundVN, ASSERT_TP? assertions)
     {
         tree = tree.EffectiveVal;
         while ((tree.Oper is GT_LCL_VAR) && tree.AsLclVar().HasSsaName)
@@ -185,13 +275,18 @@ public partial class Compiler
             return new(new(LimitType.Unknown));
         }
 
-        var xRange = RangeCheck.GetRange(
-            compiler, tree.AsOp().Op2, block, assertions: null, fast: false, preferredBoundVN: boundVN);
+        var xVN = compiler.optConservativeNormalVN(tree.AsOp().Op2);
+        var xRange = RangeCheck.GetRangeFromAssertions(
+            compiler, xVN, assertions, preferredBoundVN: boundVN);
+        if (!IsBoundedByBound(xRange, boundVN) && compiler.optIsBoundInvariantInLoopsOf(xVN, boundVN))
+        {
+            xRange = RangeCheck.GetRange(
+                compiler, tree.AsOp().Op2, block, assertions: null, fast: false, preferredBoundVN: boundVN);
+        }
+
         var xLow = xRange.LowerLimit;
         var xHigh = xRange.UpperLimit;
-        if (xLow.IsConstant && (xLow.GetConstant() >= 0) &&
-            xHigh.IsBinOpArray && (xHigh.VN == boundVN) &&
-            (xHigh.GetConstant() <= 0) && (xHigh.GetConstant() > int.MinValue))
+        if (IsBoundedByBound(xRange, boundVN))
         {
             return new(
                 new Limit(LimitType.Constant, -xHigh.GetConstant()),
@@ -199,6 +294,16 @@ public partial class Compiler
         }
 
         return new(new(LimitType.Unknown));
+
+        static bool IsBoundedByBound(Range range, ValueNum expectedBoundVN)
+        {
+            var lower = range.LowerLimit;
+            var upper = range.UpperLimit;
+            return lower.IsConstant && (lower.GetConstant() >= 0) &&
+                upper.IsBinOpArray && (upper.VN == expectedBoundVN) &&
+                (upper.GetConstant() <= 0) &&
+                (upper.GetConstant() > int.MinValue);
+        }
     }
 
     public GenTree? optAssertionPropGlobal_RelOp(ASSERT_TP assertions, GenTree tree,
@@ -330,7 +435,7 @@ public partial class Compiler
                         if (vnStore.IsVNBinFunc(op1VN, VNF_SUB, ref boundVN, ref xVN) &&
                             optIsNeverNegativeCheckedBound(boundVN, assertions))
                         {
-                            op1Range = GetBoundMinusXRange(this, op1, block, boundVN);
+                            op1Range = GetBoundMinusXRange(this, op1, block, boundVN, assertions);
                         }
 
                         if (op1Range.LowerLimit.IsUnknown)
@@ -343,13 +448,25 @@ public partial class Compiler
                         var op2Range = RangeCheck.GetRange(this, op2, block, assertions, fast: false);
                         relopRange = RangeOps.EvalRelop(tree.Oper, tree.AsOp().IsUnsigned, op1Range, op2Range);
                     }
-                    else if ((tree.Oper is GT_GT or GT_LE) && tree.AsOp().IsUnsigned &&
-                        (op2.Type is TYP_INT) && optIsNeverNegativeCheckedBound(op2VN, assertions))
+                    else if ((op2.Type is TYP_INT) &&
+                        ((tree.AsOp().IsUnsigned && (tree.Oper is GT_GT or GT_LE)) ||
+                         (!tree.AsOp().IsUnsigned && (tree.Oper is GT_GT or GT_GE))) &&
+                        optIsNeverNegativeCheckedBound(op2VN, assertions))
                     {
-                        var op1Range = RangeCheck.GetRange(
-                            this, op1, block, assertions, fast: false, preferredBoundVN: op2VN);
                         var op2Range = new Range(new Limit(LimitType.BinOpArray, op2VN, 0));
-                        relopRange = RangeOps.EvalRelop(tree.Oper, true, op1Range, op2Range);
+                        var op1Range = RangeCheck.GetRangeFromAssertions(
+                            this, op1VN, assertions, preferredBoundVN: op2VN);
+                        relopRange = RangeOps.EvalRelop(
+                            tree.Oper, tree.AsOp().IsUnsigned, op1Range, op2Range);
+
+                        if (!relopRange.IsSingleValueConstant(out _) &&
+                            optIsBoundInvariantInLoopsOf(op1VN, op2VN))
+                        {
+                            op1Range = RangeCheck.GetRange(
+                                this, op1, block, assertions, fast: false, preferredBoundVN: op2VN);
+                            relopRange = RangeOps.EvalRelop(
+                                tree.Oper, tree.AsOp().IsUnsigned, op1Range, op2Range);
+                        }
                     }
                 }
 
@@ -359,6 +476,40 @@ public partial class Compiler
                     result = gtWrapWithSideEffects(
                         relopResult == 1 ? gtNewTrue() : gtNewFalse(), tree, GTF_ALL_EFFECT);
                     return optAssertionProp_Update(result, tree, statement);
+                }
+            }
+        }
+
+        if (op2.Oper.IsIntegralConst && !op2.IsIconHandle() && varTypeIsIntegral(op1.Type))
+        {
+            var knownBitsResult = new KnownBitsAnalysis(this).EvalRelop(tree.AsOp(), assertions);
+            if (knownBitsResult is not RelopEvaluationResult.Unknown)
+            {
+                JITDUMP($"Folding relop [{tree.TreeId:D6}] based on known bits.\n");
+                result = gtWrapWithSideEffects(
+                    knownBitsResult is RelopEvaluationResult.True ? gtNewTrue() : gtNewFalse(),
+                    tree,
+                    GTF_ALL_EFFECT);
+                return optAssertionProp_Update(result, tree, statement);
+            }
+
+            if (((tree.Flags & GTF_RELOP_JMP_USED) == 0) &&
+                (tree.Oper is GT_EQ or GT_NE) &&
+                (op1.Type is TYP_INT) &&
+                (op2.IsIntegralConst(0) || op2.IsIntegralConst(1)) &&
+                new KnownBitsAnalysis(this).IsInRange(op1, 0, 1, assertions))
+            {
+                if ((tree.Oper is GT_NE) == op2.IsIntegralConst(0))
+                {
+                    JITDUMP($"Removing redundant boolean compare [{tree.TreeId:D6}] based on known bits.\n");
+                    return optAssertionProp_Update(op1, tree, statement);
+                }
+
+                if (!op1.Oper.IsCompare && (op1.Oper is not GT_AND))
+                {
+                    JITDUMP($"Simplifying negated boolean compare [{tree.TreeId:D6}] to XOR based on known bits.\n");
+                    var replacement = gtNewBinaryNode(GT_XOR, TYP_INT, op1, gtNewIconNode(TYP_INT, 1));
+                    return optAssertionProp_Update(replacement, tree, statement);
                 }
             }
         }

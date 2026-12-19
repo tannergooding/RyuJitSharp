@@ -582,6 +582,11 @@ public sealed partial class Lowering
                 return LowerStoreLocCommon(node.AsLclVarCommon());
             }
 
+            case GT_STORE_LCL_VARS:
+            {
+                return LowerStoreLclVars(node.AsStoreLclVars());
+            }
+
             case GT_STORE_LCL_FLD:
             {
                 return LowerStoreLocCommon(node.AsLclVarCommon());
@@ -600,6 +605,16 @@ public sealed partial class Lowering
             case GT_STOREIND:
             {
                 return LowerStoreIndirCommon(node.AsStoreInd());
+            }
+
+            case GT_CNS_INT:
+            {
+                if (node.Type is TYP_REF)
+                {
+                    assert(node.IsIconHandle(GTF_ICON_OBJ_HDL) || node.IsIntegralConst(0));
+                    node.ChangeType(TYP_I_IMPL);
+                }
+                break;
             }
 
             case GT_CNS_MSK:

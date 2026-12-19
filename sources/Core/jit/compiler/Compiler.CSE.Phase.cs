@@ -98,6 +98,13 @@ public partial class Compiler
             optValnumCSE_Heuristic(heuristic);
         }
 
+        if (Configuration.DEBUG && (optCSECandidateCount == MAX_CSE_CNT))
+        {
+            JITDUMP(
+                $"CSE candidate budget: {optCSECandidateCount}/{MAX_CSE_CNT} slots; " +
+                $"{Metrics.CseDeniedCount} repeated occurrences denied a slot.\n");
+        }
+
         optValnumCSE_phase = false;
         return heuristic.MadeChanges() ? PhaseStatus.MODIFIED_EVERYTHING : PhaseStatus.MODIFIED_NOTHING;
     }

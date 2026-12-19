@@ -251,6 +251,12 @@ public sealed partial class CodeGen
                     break;
                 }
 
+                case GT_STORE_LCL_VARS:
+                {
+                    genStoreLclVars(tree.AsStoreLclVars());
+                    break;
+                }
+
                 case GT_RETFILT:
                 case GT_RETURN:
                 {
@@ -958,6 +964,12 @@ public sealed partial class CodeGen
             case GT_STORE_LCL_VAR:
             {
                 genCodeForStoreLclVarXarch(tree.AsLclVar());
+                break;
+            }
+
+            case GT_STORE_LCL_VARS:
+            {
+                genStoreLclVars(tree.AsStoreLclVars());
                 break;
             }
 

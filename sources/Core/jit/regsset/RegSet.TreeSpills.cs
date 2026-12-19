@@ -37,12 +37,7 @@ public partial struct RegSet
         var isMultiRegTree = false;
         var treeType = tree.Type;
 
-        if (tree.IsMultiRegLclVar)
-        {
-            treeType = Compiler.lvaGetDesc(tree.AsLclVar().LclNum).Type;
-            isMultiRegTree = true;
-        }
-        else if (tree.IsMultiRegNode)
+        if (tree.IsMultiRegNode)
         {
             treeType = tree.GetRegTypeByIndex(regIndex);
             isMultiRegTree = true;

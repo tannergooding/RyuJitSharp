@@ -247,6 +247,104 @@ internal static unsafe class WasmEmitterOutputTests
     }
 
     [Test]
+    public static void NullCheckOfContainedZeroUsesAnUnconditionalThrow()
+    {
+        WithCodeGen((compiler, codeGen) =>
+        {
+            ICorJitInfo.Vtbl<ICorJitInfo> vtable = default;
+            vtable.Base.getWasmTypeSymbol = &GetWasmTypeSymbol;
+            var jitInfo = new ICorJitInfo { lpVtbl = &vtable };
+            compiler.info.compCompHnd = &jitInfo;
+            compiler.opts.compDbgCode = true;
+            compiler.compFuncInfos =
+            [
+                new FuncInfoDsc
+                {
+                    funKind = FuncKind.FUNC_ROOT,
+                    funStackPointerReg = regNumberExtensions.MakeWasmReg(0, WasmValueType.I32),
+                },
+            ];
+            compiler.compFuncInfoCount = 1;
+            compiler.compCurrFuncIdx = 0;
+            compiler.fgFuncletsCreated = true;
+
+            var address = compiler.gtNewIconNode(TYP_BYREF, 0);
+            address.IsContained = true;
+            var nullCheck = new GenTreeIndir(GT_NULLCHECK, TYP_INT, address);
+
+            GenCodeForNullCheckWasm(codeGen, nullCheck);
+
+            var descriptors = CurrentDescriptors(codeGen.Emitter)
+                ?? throw new AssertionException("Missing Wasm emitter instruction buffer.");
+            var actual = new instruction[descriptors.Count];
+            for (var index = 0; index < actual.Length; index++)
+            {
+                actual[index] = descriptors[index].idIns();
+            }
+
+            Assert.That(actual, Does.Not.Contain(INS_if));
+            Assert.That(actual, Does.Not.Contain(INS_end));
+            Assert.That(actual, Does.Contain(INS_call));
+        });
+    }
+
+    [Test]
+    public static void BoundsCheckedIndexAddressNullChecksBeforeLoadingItsLength()
+    {
+        WithCodeGen((compiler, codeGen) =>
+        {
+            ICorJitInfo.Vtbl<ICorJitInfo> vtable = default;
+            vtable.Base.getWasmTypeSymbol = &GetWasmTypeSymbol;
+            var jitInfo = new ICorJitInfo { lpVtbl = &vtable };
+            compiler.info.compCompHnd = &jitInfo;
+            compiler.opts.compDbgCode = true;
+            compiler.compFuncInfos =
+            [
+                new FuncInfoDsc
+                {
+                    funKind = FuncKind.FUNC_ROOT,
+                    funStackPointerReg = regNumberExtensions.MakeWasmReg(0, WasmValueType.I32),
+                },
+            ];
+            compiler.compFuncInfoCount = 1;
+            compiler.compCurrFuncIdx = 0;
+            compiler.fgFuncletsCreated = true;
+
+            var array = compiler.gtNewIconNode(TYP_REF, 0);
+            array.RegNum = regNumberExtensions.MakeWasmReg(1, WasmValueType.I32);
+            var index = compiler.gtNewIconNode(TYP_INT, 0);
+            index.RegNum = regNumberExtensions.MakeWasmReg(2, WasmValueType.I32);
+            var indexAddress = new GenTreeIndexAddr(
+                array, index, TYP_INT, null, new ValueSize(4), 8, 16, true)
+            {
+                RegNum = regNumberExtensions.MakeWasmReg(3, WasmValueType.I32),
+            };
+
+            GenCodeForIndexAddrWasm(codeGen, indexAddress);
+
+            var descriptors = CurrentDescriptors(codeGen.Emitter)
+                ?? throw new AssertionException("Missing Wasm emitter instruction buffer.");
+            var nullCheckIndex = -1;
+            var arrayLengthLoadIndex = -1;
+            for (var indexInSequence = 0; indexInSequence < descriptors.Count; indexInSequence++)
+            {
+                var instruction = descriptors[indexInSequence].idIns();
+                if ((nullCheckIndex < 0) && (instruction is INS_i32_eqz))
+                {
+                    nullCheckIndex = indexInSequence;
+                }
+                else if ((arrayLengthLoadIndex < 0) && (instruction is INS_i32_load))
+                {
+                    arrayLengthLoadIndex = indexInSequence;
+                }
+            }
+
+            Assert.That(nullCheckIndex, Is.GreaterThanOrEqualTo(0));
+            Assert.That(arrayLengthLoadIndex, Is.GreaterThan(nullCheckIndex));
+        });
+    }
+
+    [Test]
     public static void WasmSelectNodeEmitsSelectInstruction()
     {
         WithCodeGen((compiler, codeGen) =>
@@ -547,6 +645,123 @@ internal static unsafe class WasmEmitterOutputTests
         });
     }
 
+    [Test]
+    public static void PrologScalarZeroInitializationUsesMemargOffset()
+    {
+        WithCodeGen((compiler, codeGen) =>
+        {
+            SetUseBlockInit(codeGen, true);
+            compiler.compFuncInfos = [new FuncInfoDsc
+            {
+                funFramePointerReg = regNumberExtensions.MakeWasmReg(0, WasmValueType.I),
+            }];
+            compiler.compFuncInfoCount = 1;
+            compiler.compCurrFuncIdx = 0;
+
+            var group = codeGen.Emitter.emitCurIG ??
+                throw new AssertionException("Missing current instruction group.");
+            group.igFlags |= InsGroupFlags.Prolog;
+
+            var descriptors = CurrentDescriptors(codeGen.Emitter) ??
+                throw new AssertionException("Missing Wasm instruction descriptors.");
+            var initialCount = descriptors.Count;
+            var zeroed = false;
+            codeGen.genZeroInitFrame(16, 8, Globals.REG_NA, ref zeroed);
+
+            Assert.That(descriptors.Count - initialCount, Is.EqualTo(3));
+            Assert.That(descriptors[initialCount].idIns(), Is.EqualTo(INS_local_get));
+            Assert.That(descriptors[initialCount + 1].idIns(), Is.EqualTo(INS_i64_const));
+            Assert.That(descriptors[initialCount + 2].idIns(), Is.EqualTo(INS_i64_store));
+            Assert.That(descriptors[initialCount + 2].idSmallCns(), Is.EqualTo(8));
+            Assert.That(zeroed, Is.False);
+        });
+    }
+
+    [Test]
+    public static void WasmLocalMetricCountsRootAndFuncletDeclarations()
+    {
+        WithCodeGen((compiler, codeGen) =>
+        {
+            compiler.compFuncInfos =
+            [
+                new FuncInfoDsc
+                {
+                    funKind = FuncKind.FUNC_ROOT,
+                    funWasmLocalDecls =
+                    [
+                        new FuncInfoDsc.WasmLocalsDecl { Type = WasmValueType.I32, Count = 2 },
+                        new FuncInfoDsc.WasmLocalsDecl { Type = WasmValueType.I64, Count = 3 },
+                    ],
+                },
+                new FuncInfoDsc
+                {
+                    funKind = FuncKind.FUNC_HANDLER,
+                    funWasmLocalDecls =
+                    [
+                        new FuncInfoDsc.WasmLocalsDecl { Type = WasmValueType.I32, Count = 4 },
+                    ],
+                },
+            ];
+            compiler.compFuncInfoCount = 2;
+            compiler.fgFuncletsCreated = true;
+
+            var beginProlog = typeof(CodeGen).GetMethod(
+                "genBeginFnPrologWasm",
+                BindingFlags.Instance | BindingFlags.NonPublic)
+                ?? throw new AssertionException("Wasm root prolog is unavailable.");
+            _ = beginProlog.Invoke(codeGen, null);
+            Assert.That(compiler.Metrics.WasmLocals, Is.EqualTo(5));
+
+            var handler = new BasicBlock(null, null) { HndIndex = 0 };
+            compiler.compHndBBtab = [new EHblkDsc { ebdHndBeg = handler, ebdHndLast = handler }];
+            compiler.compHndBBtabCount = 1;
+            compiler.funSetCurrentFunc(1);
+            codeGen.genFuncletProlog(handler);
+
+            Assert.That(compiler.Metrics.WasmLocals, Is.EqualTo(9));
+        });
+    }
+
+    [Test]
+    public static void WasmBlockEndOmitsBranchToIfElseJoin()
+    {
+        WithCodeGen((compiler, codeGen) =>
+        {
+            TestConfiguration.EnableSafeBasicBlockCreation(compiler);
+
+            var thenBlock = BasicBlock.New(compiler, BBKinds.BBJ_ALWAYS);
+            var elseBlock = BasicBlock.New(compiler, BBKinds.BBJ_RETURN);
+            var joinBlock = BasicBlock.New(compiler, BBKinds.BBJ_RETURN);
+            thenBlock.bbPreorderNum = 1;
+            elseBlock.bbPreorderNum = 2;
+            joinBlock.bbPreorderNum = 3;
+            thenBlock.Next = elseBlock;
+            elseBlock.Prev = thenBlock;
+            elseBlock.Next = joinBlock;
+            joinBlock.Prev = elseBlock;
+            thenBlock.TargetEdge = new FlowEdge(thenBlock, joinBlock, null);
+            compiler.fgFirstBB = thenBlock;
+            compiler.fgLastBB = joinBlock;
+
+            var ifElse = new WasmInterval(0, 3, WasmInterval.Kind.Block);
+            ifElse.SetIfElse(2);
+            var activeIntervals = new ArrayStack<WasmInterval>();
+            activeIntervals.Push(ifElse);
+            var controlFlowStack = typeof(CodeGen).GetField(
+                "wasmControlFlowStack",
+                BindingFlags.Instance | BindingFlags.NonPublic)
+                ?? throw new AssertionException("Wasm control-flow stack is unavailable.");
+            controlFlowStack.SetValue(codeGen, activeIntervals);
+
+            var descriptors = CurrentDescriptors(codeGen.Emitter)
+                ?? throw new AssertionException("Missing Wasm instruction descriptors.");
+            var initialCount = descriptors.Count;
+            codeGen.genEmitEndBlock(thenBlock);
+
+            Assert.That(descriptors.Count, Is.EqualTo(initialCount));
+        });
+    }
+
     [TestCase(1, INS_i32_const, INS_i32_store8)]
     [TestCase(2, INS_i32_const, INS_i32_store16)]
     [TestCase(4, INS_i32_const, INS_i32_store)]
@@ -563,7 +778,7 @@ internal static unsafe class WasmEmitterOutputTests
             var addressInstruction = Configuration.TARGET_64BIT ? INS_i64_const : INS_i32_const;
             var pointerInstruction = Configuration.TARGET_64BIT ? INS_i64_const : INS_i32_const;
             codeGen.Emitter.emitIns_I(addressInstruction, Globals.EA_PTRSIZE, 16);
-            GenWasmZeroInit(codeGen, unchecked((nuint)size));
+            GenWasmZeroInit(codeGen, unchecked((nuint)size), 0);
 
             instruction[] expected = (storeInstruction is INS_memory_fill)
                 ? [addressInstruction, valueInstruction, pointerInstruction, INS_memory_fill]
@@ -595,7 +810,7 @@ internal static unsafe class WasmEmitterOutputTests
             var addressInstruction = Configuration.TARGET_64BIT ? INS_i64_const : INS_i32_const;
             var pointerInstruction = Configuration.TARGET_64BIT ? INS_i64_const : INS_i32_const;
             codeGen.Emitter.emitIns_I(addressInstruction, Globals.EA_PTRSIZE, 16);
-            GenWasmZeroInit(codeGen, 16);
+            GenWasmZeroInit(codeGen, 16, 0);
 
             instruction[] expected = Configuration.FEATURE_SIMD
                 ? [addressInstruction, INS_i32_const, INS_i8x16_splat, INS_v128_store]
@@ -745,6 +960,8 @@ internal static unsafe class WasmEmitterOutputTests
     [TestCase(GT_NE, TYP_INT, false, true)]
     [TestCase(GT_EQ, TYP_LONG, false, false)]
     [TestCase(GT_NE, TYP_LONG, true, true)]
+    [TestCase(GT_NE, TYP_REF, false, true)]
+    [TestCase(GT_NE, TYP_BYREF, true, true)]
     public static void ComparisonAgainstZeroUsesWasmEqz(
         genTreeOps oper, var_types type, bool zeroOnFirst, bool isBranch)
     {
@@ -754,7 +971,9 @@ internal static unsafe class WasmEmitterOutputTests
             var descriptors = CurrentDescriptors(emitter) ??
                 throw new AssertionException("Missing Wasm instruction descriptors.");
             var firstDescriptor = descriptors.Count;
-            var constantInstruction = type is TYP_INT ? INS_i32_const : INS_i64_const;
+            var wasmType = regNumberExtensions.ActualTypeToWasmValueType(type);
+            var isI32 = wasmType is WasmValueType.I32;
+            var constantInstruction = isI32 ? INS_i32_const : INS_i64_const;
             emitter.emitIns_I(constantInstruction, type.EmitSize, 1);
 
             var zero = compiler.gtNewIconNode(type, 0);
@@ -774,11 +993,11 @@ internal static unsafe class WasmEmitterOutputTests
             var expected = new List<instruction> { constantInstruction };
             if (oper is GT_EQ)
             {
-                expected.Add(type is TYP_LONG ? INS_i64_eqz : INS_i32_eqz);
+                expected.Add(isI32 ? INS_i32_eqz : INS_i64_eqz);
             }
-            else if (!isBranch || (type is not TYP_INT))
+            else if (!isBranch || !isI32)
             {
-                expected.Add(type is TYP_LONG ? INS_i64_eqz : INS_i32_eqz);
+                expected.Add(isI32 ? INS_i32_eqz : INS_i64_eqz);
                 expected.Add(INS_i32_eqz);
             }
 
@@ -789,6 +1008,51 @@ internal static unsafe class WasmEmitterOutputTests
             }
 
             Assert.That(actual, Is.EqualTo(expected));
+        });
+    }
+
+    [TestCase(INS_i32_const, INS_i32_add, INS_i32_sub)]
+    [TestCase(INS_i64_const, INS_i64_add, INS_i64_sub)]
+    public static void AddAndSubUseTheShorterSlebImmediate(
+        instruction constantInstruction, instruction addInstruction, instruction expectedInstruction)
+    {
+        WithCodeGen((compiler, codeGen) =>
+        {
+            compiler.opts.canUseAllOpts = true;
+            var emitter = codeGen.Emitter;
+            var descriptors = CurrentDescriptors(emitter)
+                ?? throw new AssertionException("Missing Wasm instruction descriptors.");
+            var firstDescriptor = descriptors.Count;
+            var constantAttribute = constantInstruction is INS_i32_const ? EA_4BYTE : EA_8BYTE;
+
+            emitter.emitIns_I(constantInstruction, constantAttribute, 64);
+            emitter.emitIns(addInstruction);
+
+            Assert.That(descriptors.Count - firstDescriptor, Is.EqualTo(2));
+            Assert.That(descriptors[firstDescriptor].idIns(), Is.EqualTo(constantInstruction));
+            Assert.That(descriptors[firstDescriptor].idSmallCns(), Is.EqualTo(-64));
+            Assert.That(descriptors[firstDescriptor].idCodeSize(), Is.EqualTo(2));
+            Assert.That(descriptors[firstDescriptor + 1].idIns(), Is.EqualTo(expectedInstruction));
+        });
+    }
+
+    [Test]
+    public static void LocalGetAndSetOfTheSameValueAreElided()
+    {
+        WithCodeGen((compiler, codeGen) =>
+        {
+            compiler.opts.canUseAllOpts = true;
+            var emitter = codeGen.Emitter;
+            var descriptors = CurrentDescriptors(emitter)
+                ?? throw new AssertionException("Missing Wasm instruction descriptors.");
+            var firstDescriptor = descriptors.Count;
+
+            emitter.emitIns_I(INS_local_get, Globals.EA_PTRSIZE, 3);
+            emitter.emitIns_I(INS_local_set, Globals.EA_PTRSIZE, 3);
+
+            Assert.That(descriptors.Count - firstDescriptor, Is.EqualTo(1));
+            Assert.That(descriptors[firstDescriptor].idIns(), Is.EqualTo(INS_nop));
+            Assert.That(descriptors[firstDescriptor].idInsFmt(), Is.EqualTo(Emitter.insFormat.IF_NONE));
         });
     }
 
@@ -827,7 +1091,7 @@ internal static unsafe class WasmEmitterOutputTests
             var expected = new List<instruction> { valueInstruction, INS_i32_const };
             if (type is TYP_LONG)
             {
-                expected.Add(INS_i64_extend_u_i32);
+                expected.Add(INS_i64_extend_i32_u);
             }
             expected.Add(expectedInstruction);
 
@@ -967,7 +1231,7 @@ internal static unsafe class WasmEmitterOutputTests
                 Assert.That(diagnostic, Does.Contain("i8x16.shuffle"));
                 Assert.That(diagnostic, Does.Contain("v128.load8_lane"));
                 Assert.That(diagnostic, Does.Contain("v128.store64_lane"));
-                Assert.That(diagnostic, Does.Contain("i32x4.trunc_sat_s_f32x4"));
+                Assert.That(diagnostic, Does.Contain("i32x4.trunc_sat_f32x4_s"));
                 Assert.That(diagnostic, Does.Contain("end"));
             }
             finally
@@ -1181,7 +1445,7 @@ internal static unsafe class WasmEmitterOutputTests
     private static extern void SetUseBlockInit(CodeGen codeGen, bool value);
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "genWasmZeroInit")]
-    private static extern void GenWasmZeroInit(CodeGen codeGen, nuint size);
+    private static extern void GenWasmZeroInit(CodeGen codeGen, nuint size, nuint offset);
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "emitIGlist")]
     private static extern ref insGroup? FirstInstructionGroup(Emitter emitter);
@@ -1238,6 +1502,12 @@ internal static unsafe class WasmEmitterOutputTests
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "genCodeForIndir")]
     private static extern void GenCodeForIndir(CodeGen codeGen, GenTreeIndir indir);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "genCodeForNullCheckWasm")]
+    private static extern void GenCodeForNullCheckWasm(CodeGen codeGen, GenTreeIndir indir);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "genCodeForIndexAddrWasm")]
+    private static extern void GenCodeForIndexAddrWasm(CodeGen codeGen, GenTreeIndexAddr indexAddress);
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "genEmitWasmEmitterTestSkipBlock")]
     private static extern void EmitWasmEmitterTestSkipBlock(CodeGen codeGen);

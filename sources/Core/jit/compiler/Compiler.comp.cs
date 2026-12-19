@@ -419,7 +419,7 @@ public partial class Compiler
     /// <returns>The type of probe to use.</returns>
     public unsafe GDVProbeType compClassifyGDVProbeType(GenTreeCall call)
     {
-        if (!opts.jitFlags->IsSet(JitFlags.JIT_FLAG_PGO_INSTR) || IsAot)
+        if (!opts.jitFlags->IsSet(JitFlags.JIT_FLAG_PGO_INSTR))
         {
             return GDVProbeType.None;
         }
@@ -428,7 +428,8 @@ public partial class Compiler
 
         if (JitConfig.JitClassProfiling > 0)
         {
-            createTypeHistogram = call.IsVirtualStub || call.IsVirtualVtable;
+            createTypeHistogram = call.IsVirtualStub || call.IsVirtualVtable ||
+                call.IsR2RInterfaceLdvirtftn || call.IsGenericVirtual(this);
 
             // Cast helpers may conditionally (depending on whether the class is
             // exact or not) have probes. For those helpers we do not use this
@@ -437,8 +438,22 @@ public partial class Compiler
             createTypeHistogram = createTypeHistogram || (impIsCastHelperEligibleForClassProbe(call) && (call._handleHistogramProfileCandidateInfo is not null));
         }
 
-        var createMethodHistogram = ((JitConfig.JitDelegateProfiling > 0) && call.IsDelegateInvoke) ||
-                                    ((JitConfig.JitVTableProfiling > 0) && call.IsVirtualVtable);
+        var createDelegateHistogram = (JitConfig.JitDelegateProfiling > 0) && call.IsDelegateInvoke;
+        if (IsAot)
+        {
+            if (!compR2RPgoInstrumentation())
+            {
+                return GDVProbeType.None;
+            }
+
+            return createDelegateHistogram ? GDVProbeType.MethodProfile
+                : createTypeHistogram ? GDVProbeType.ClassProfile : GDVProbeType.None;
+        }
+
+        var createMethodHistogram = createDelegateHistogram ||
+                                    ((JitConfig.JitVTableProfiling > 0) && call.IsVirtualVtable) ||
+                                    ((JitConfig.JitGenericVirtualProfiling > 0) && createTypeHistogram &&
+                                     call.IsGenericVirtual(this));
 
         if (createTypeHistogram)
         {
@@ -1561,6 +1576,26 @@ public partial class Compiler
         return lookup;
     }
 
+    internal unsafe void compInitCollect64BitCounts()
+    {
+        if (Configuration.TARGET_64BIT || Configuration.TARGET_WASM)
+        {
+            opts.compCollect64BitCounts = JitConfig.JitCollect64BitCounts != 0;
+
+            if (Configuration.TARGET_64BIT && Configuration.DEBUG && (JitConfig.JitRandomlyCollect64BitCounts != 0))
+            {
+                opts.compCollect64BitCounts = new Random(info.compMethodHash() ^
+                    JitConfig.JitRandomlyCollect64BitCounts ^ 0x3485E20E).Next(2) == 0;
+            }
+        }
+        else
+        {
+            opts.compCollect64BitCounts = false;
+        }
+
+        opts.compCollect64BitCounts |= compR2RPgoInstrumentation();
+    }
+
     public unsafe void compInitOptions(JitFlags* jitFlags)
     {
         opts = new Options {
@@ -1993,8 +2028,11 @@ public partial class Compiler
 
         if (compIsForInlining)
         {
+            opts.compCollect64BitCounts = impInlineRoot.opts.compCollect64BitCounts;
             return;
         }
+
+        compInitCollect64BitCounts();
 
         // The rest of the opts fields that we initialize here should only be used when we generate code for the method
         // They should not be used when importing or inlining
@@ -2476,20 +2514,6 @@ public partial class Compiler
                     compProcedureSplittingEH = false;
                 }
             }
-        }
-
-        if (Configuration.TARGET_64BIT)
-        {
-            opts.compCollect64BitCounts = JitConfig.JitCollect64BitCounts != 0;
-
-            if (Configuration.DEBUG && (JitConfig.JitRandomlyCollect64BitCounts != 0))
-            {
-                opts.compCollect64BitCounts = new Random(info.compMethodHash() ^ JitConfig.JitRandomlyCollect64BitCounts ^ 0x3485E20E).Next(2) == 0;
-            }
-        }
-        else
-        {
-            opts.compCollect64BitCounts = false;
         }
 
         if (Configuration.DEBUG)
@@ -4397,12 +4421,22 @@ public partial class Compiler
                 {
                     // Optimize redundant branches
                     DoPhase(this, PHASE_OPTIMIZE_BRANCHES, default(RedundantBranchesPhaseAction));
+
+                    // Jump threading invalidates SSA and value numbers, so rebuild them.
+                    if (optRboNeedsSsaRebuild)
+                    {
+                        DoPhase(this, PHASE_BUILD_SSA, default(SsaBuildPhaseAction));
+                        DoPhase(this, PHASE_VALUE_NUMBER, default(ValueNumberPhaseAction));
+                    }
                 }
                 else
                 {
                     // DFS tree is always invalid after this point.
                     fgInvalidateDfsTree();
                 }
+
+                // Later phases do not maintain SSA.
+                fgSsaValid = false;
 
                 if (doCse)
                 {

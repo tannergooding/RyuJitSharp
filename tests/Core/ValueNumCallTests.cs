@@ -135,6 +135,18 @@ internal static unsafe class ValueNumCallTests
         });
     }
 
+    [Test]
+    public static void ReadyToRunGenericHandleIsNonThrowing()
+    {
+        WithStore((_, _) =>
+        {
+            var call = Helper(CORINFO_HELP_READYTORUN_GENERIC_HANDLE, TYP_I_IMPL);
+
+            Assert.That(CORINFO_HELP_READYTORUN_GENERIC_HANDLE.NoThrow, Is.True);
+            Assert.That(call.CallExceptions(), Is.EqualTo(ExceptionSetFlags.None));
+        });
+    }
+
     [TestCase(false, false)]
     [TestCase(true, false)]
     [TestCase(false, true)]

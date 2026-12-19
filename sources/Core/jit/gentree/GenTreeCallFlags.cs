@@ -98,4 +98,6 @@ public enum GenTreeCallFlags
     /// <remarks>NOTE: if needed, this flag can be removed, and we can introduce new _NONNUL cast helpers</remarks>
     GTF_CALL_M_CAST_OBJ_NONNULL = 1 << 26,
 
+    /// <summary>call via ldvirtftn to a non-generic ReadyToRun interface method</summary>
+    GTF_CALL_M_R2R_INTERFACE_LDVIRTFTN = 1 << 27,
 }

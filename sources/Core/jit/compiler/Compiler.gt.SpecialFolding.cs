@@ -449,7 +449,7 @@ public partial class Compiler
 
             case GT_SUB:
             {
-                if ((op2 == constant) && (value == 0) && !op1.Oper.IsConst)
+                if ((op2 == constant) && (value == 0) && (genActualType(op1.Type) == type))
                 {
                     goto DONE_FOLD;
                 }

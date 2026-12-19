@@ -11,6 +11,7 @@ using static RyuJitSharp.Globals;
 using static RyuJitSharp.var_types;
 using LclNumToLiveDefsMap = System.Collections.Generic.Dictionary<int, System.Collections.Generic.Stack<RyuJitSharp.Compiler.CopyPropSsaDef>>;
 using VarSetOps = RyuJitSharp.BitSetOps<RyuJitSharp.Compiler, RyuJitSharp.TrackedVarBitSetTraits>;
+using VNToLiveDefCountMap = System.Collections.Generic.Dictionary<int, int>;
 
 namespace RyuJitSharp.UnitTests;
 
@@ -28,7 +29,8 @@ internal static unsafe class CopyPropagationTests
         {
             var node = NewUse(compiler, 1, store.VNForIntCon(4));
             var map = new LclNumToLiveDefsMap();
-            compiler.optCopyPropPushDef(node, 1, node.SsaNum, map);
+            var liveDefVNCounts = new VNToLiveDefCountMap();
+            compiler.optCopyPropPushDef(node, 1, node.SsaNum, map, liveDefVNCounts);
             var entry = map[1].Peek();
             var later = compiler.lvaTable[1].lvPerSsaData.AllocSsaNum();
             _ = compiler.lvaTable[1].lvPerSsaData.AllocSsaNum();
@@ -65,14 +67,15 @@ internal static unsafe class CopyPropagationTests
             var block = new BasicBlock(null, null);
             var statement = compiler.gtNewStmt(old);
             var map = new LclNumToLiveDefsMap();
-            compiler.optCopyPropPushDef(source, 1, source.SsaNum, map);
+            var liveDefVNCounts = new VNToLiveDefCountMap();
+            compiler.optCopyPropPushDef(source, 1, source.SsaNum, map, liveDefVNCounts);
             compiler.compCurLife = VarSetOps.MakeEmpty(compiler);
             if (live)
             {
                 VarSetOps.AddElemD(compiler, compiler.compCurLife, 1);
             }
 
-            Assert.That(compiler.optCopyProp(block, statement, old, 0, map), Is.EqualTo(replaced));
+            Assert.That(compiler.optCopyProp(block, statement, old, 0, map, liveDefVNCounts), Is.EqualTo(replaced));
             Assert.That(old.LclNum, Is.EqualTo(replaced ? 1 : 0));
             Assert.That(old.SsaNum, Is.EqualTo(replaced ? source.SsaNum : SsaConfig.FIRST_SSA_NUM));
             Assert.That(compiler.lvaTable[1].GetPerSsaData(source.SsaNum).NumUses,
@@ -94,7 +97,8 @@ internal static unsafe class CopyPropagationTests
             var source = NewUse(compiler, 1, exclusion == "different-vn" ? store.VNForIntCon(8) : vn);
             var block = new BasicBlock(null, null);
             var map = new LclNumToLiveDefsMap();
-            compiler.optCopyPropPushDef(source, 1, source.SsaNum, map);
+            var liveDefVNCounts = new VNToLiveDefCountMap();
+            compiler.optCopyPropPushDef(source, 1, source.SsaNum, map, liveDefVNCounts);
             compiler.compCurLife = VarSetOps.MakeSingleton(compiler, 1);
 
             switch (exclusion)
@@ -121,7 +125,7 @@ internal static unsafe class CopyPropagationTests
                 }
             }
 
-            Assert.That(compiler.optCopyProp(block, compiler.gtNewStmt(old), old, 0, map), Is.False);
+            Assert.That(compiler.optCopyProp(block, compiler.gtNewStmt(old), old, 0, map, liveDefVNCounts), Is.False);
             Assert.That(old.LclNum, Is.Zero);
             Assert.That(compiler.lvaTable[1].GetPerSsaData(source.SsaNum).NumUses, Is.Zero);
         });
@@ -141,11 +145,12 @@ internal static unsafe class CopyPropagationTests
             compiler.lvaTable[1].lvDoNotEnregister = doNotEnregister;
             compiler.lvaTable[0].lvDoNotEnregister = doNotEnregister;
             var map = new LclNumToLiveDefsMap();
-            compiler.optCopyPropPushDef(source, 1, source.SsaNum, map);
+            var liveDefVNCounts = new VNToLiveDefCountMap();
+            compiler.optCopyPropPushDef(source, 1, source.SsaNum, map, liveDefVNCounts);
             compiler.compCurLife = VarSetOps.MakeSingleton(compiler, 1);
 
             Assert.That(compiler.optCopyProp(new BasicBlock(null, null), compiler.gtNewStmt(old),
-                old, 0, map), Is.EqualTo(doNotEnregister));
+                old, 0, map, liveDefVNCounts), Is.EqualTo(doNotEnregister));
             Assert.That(old.LclNum, Is.EqualTo(doNotEnregister ? 1 : 0));
             Assert.That(compiler.lvaTable[1].lvDoNotEnregister, Is.EqualTo(doNotEnregister));
         });
@@ -163,11 +168,12 @@ internal static unsafe class CopyPropagationTests
             compiler.lvaTable[1].Type = TYP_BYTE;
             compiler.lvaTable[1].lvIsParam = parameter;
             var map = new LclNumToLiveDefsMap();
-            compiler.optCopyPropPushDef(source, 1, source.SsaNum, map);
+            var liveDefVNCounts = new VNToLiveDefCountMap();
+            compiler.optCopyPropPushDef(source, 1, source.SsaNum, map, liveDefVNCounts);
             compiler.compCurLife = VarSetOps.MakeSingleton(compiler, 1);
 
             Assert.That(compiler.optCopyProp(new BasicBlock(null, null), compiler.gtNewStmt(old),
-                old, 0, map), Is.EqualTo(replaces));
+                old, 0, map, liveDefVNCounts), Is.EqualTo(replaces));
             Assert.That(old.LclNum, Is.EqualTo(replaces ? 1 : 0));
         });
     }
@@ -184,11 +190,12 @@ internal static unsafe class CopyPropagationTests
             AddStatement(compiler, block, source);
             AddStatement(compiler, block, old);
             var map = new LclNumToLiveDefsMap();
+            var liveDefVNCounts = new VNToLiveDefCountMap();
 
-            Assert.That(compiler.optBlockCopyProp(block, map), Is.True);
+            Assert.That(compiler.optBlockCopyProp(block, map, liveDefVNCounts), Is.True);
             Assert.That(old.LclNum, Is.EqualTo(1));
             Assert.That(map[1].Peek().SsaNum, Is.EqualTo(source.SsaNum));
-            compiler.optBlockCopyPropPopStacks(block, map);
+            compiler.optBlockCopyPropPopStacks(block, map, liveDefVNCounts);
             Assert.That(map, Is.Empty);
         });
     }
@@ -210,11 +217,12 @@ internal static unsafe class CopyPropagationTests
             AddStatement(compiler, block, source);
             AddStatement(compiler, block, old);
             var map = new LclNumToLiveDefsMap();
+            var liveDefVNCounts = new VNToLiveDefCountMap();
 
-            Assert.That(compiler.optBlockCopyProp(block, map), Is.False);
+            Assert.That(compiler.optBlockCopyProp(block, map, liveDefVNCounts), Is.False);
             Assert.That(old.LclNum, Is.Zero);
             Assert.That(map.ContainsKey(1), Is.True);
-            compiler.optBlockCopyPropPopStacks(block, map);
+            compiler.optBlockCopyPropPopStacks(block, map, liveDefVNCounts);
             Assert.That(map, Is.Empty);
         });
     }
@@ -233,8 +241,9 @@ internal static unsafe class CopyPropagationTests
             ];
             var source = NewUse(compiler, 1, store.VNForIntCon(8));
             var map = new LclNumToLiveDefsMap();
+            var liveDefVNCounts = new VNToLiveDefCountMap();
 
-            compiler.optCopyPropPushDef(source, 1, source.SsaNum, map);
+            compiler.optCopyPropPushDef(source, 1, source.SsaNum, map, liveDefVNCounts);
             Assert.That(map, Is.Empty);
         });
     }
@@ -246,7 +255,8 @@ internal static unsafe class CopyPropagationTests
         {
             var node = compiler.gtNewLclvNode(TYP_INT, 1);
             var map = new LclNumToLiveDefsMap();
-            compiler.optCopyPropPushDef(node, 1, SsaConfig.RESERVED_SSA_NUM, map);
+            var liveDefVNCounts = new VNToLiveDefCountMap();
+            compiler.optCopyPropPushDef(node, 1, SsaConfig.RESERVED_SSA_NUM, map, liveDefVNCounts);
             Assert.That(map, Is.Empty);
         });
     }
@@ -350,15 +360,20 @@ internal static unsafe class CopyPropagationTests
             AddStatement(compiler, outer, outerDef);
             AddStatement(compiler, inner, innerDef);
             var map = new LclNumToLiveDefsMap();
+            var liveDefVNCounts = new VNToLiveDefCountMap();
 
-            Assert.That(compiler.optBlockCopyProp(outer, map), Is.False);
+            Assert.That(compiler.optBlockCopyProp(outer, map, liveDefVNCounts), Is.False);
             Assert.That(map[1].Peek().SsaNum, Is.EqualTo(outerDef.SsaNum));
-            Assert.That(compiler.optBlockCopyProp(inner, map), Is.False);
+            Assert.That(liveDefVNCounts[vn], Is.EqualTo(1));
+            Assert.That(compiler.optBlockCopyProp(inner, map, liveDefVNCounts), Is.False);
             Assert.That(map[1].Peek().SsaNum, Is.EqualTo(innerDef.SsaNum));
-            compiler.optBlockCopyPropPopStacks(inner, map);
+            Assert.That(liveDefVNCounts[vn], Is.EqualTo(1));
+            compiler.optBlockCopyPropPopStacks(inner, map, liveDefVNCounts);
             Assert.That(map[1].Peek().SsaNum, Is.EqualTo(outerDef.SsaNum));
-            compiler.optBlockCopyPropPopStacks(outer, map);
+            Assert.That(liveDefVNCounts[vn], Is.EqualTo(1));
+            compiler.optBlockCopyPropPopStacks(outer, map, liveDefVNCounts);
             Assert.That(map, Is.Empty);
+            Assert.That(liveDefVNCounts[vn], Is.Zero);
         });
     }
 
@@ -372,14 +387,15 @@ internal static unsafe class CopyPropagationTests
             var second = NewUse(compiler, 2, vn);
             var first = NewUse(compiler, 1, vn);
             var map = new LclNumToLiveDefsMap();
-            compiler.optCopyPropPushDef(second, 2, second.SsaNum, map);
-            compiler.optCopyPropPushDef(first, 1, first.SsaNum, map);
+            var liveDefVNCounts = new VNToLiveDefCountMap();
+            compiler.optCopyPropPushDef(second, 2, second.SsaNum, map, liveDefVNCounts);
+            compiler.optCopyPropPushDef(first, 1, first.SsaNum, map, liveDefVNCounts);
             compiler.compCurLife = VarSetOps.MakeEmpty(compiler);
             VarSetOps.AddElemD(compiler, compiler.compCurLife, 1);
             VarSetOps.AddElemD(compiler, compiler.compCurLife, 2);
 
             Assert.That(compiler.optCopyProp(new BasicBlock(null, null), compiler.gtNewStmt(old),
-                old, 0, map), Is.True);
+                old, 0, map, liveDefVNCounts), Is.True);
             Assert.That(old.LclNum, Is.EqualTo(1));
             Assert.That(old.SsaNum, Is.EqualTo(first.SsaNum));
         });
@@ -402,24 +418,49 @@ internal static unsafe class CopyPropagationTests
             var vn = store.VNForIntCon(5);
             var old = NewUse(compiler, 0, vn);
             var map = new LclNumToLiveDefsMap();
+            var liveDefVNCounts = new VNToLiveDefCountMap();
             compiler.compCurLife = VarSetOps.MakeEmpty(compiler);
             int[] candidates = grow ? [7, 6, 5, 4, 3, 2, 1] : [1, 10];
             foreach (var local in candidates)
             {
                 var source = NewUse(compiler, local, vn);
-                compiler.optCopyPropPushDef(source, local, source.SsaNum, map);
+                compiler.optCopyPropPushDef(source, local, source.SsaNum, map, liveDefVNCounts);
                 VarSetOps.AddElemD(compiler, compiler.compCurLife, local);
             }
 
             Assert.That(compiler.optCopyProp(new BasicBlock(null, null), compiler.gtNewStmt(old),
-                old, 0, map), Is.True);
+                old, 0, map, liveDefVNCounts), Is.True);
             Assert.That(old.LclNum, Is.EqualTo(expectedLocal));
+        });
+    }
+
+    [Test]
+    public static void DistinctLiveDefinitionsWithSameVNRemainEligibleForCopyPropagation()
+    {
+        WithCompiler((compiler, store) =>
+        {
+            var vn = store.VNForIntCon(5);
+            var currentDef = NewDef(compiler, 0, vn);
+            var source = NewDef(compiler, 1, vn);
+            var old = NewUse(compiler, 0, vn);
+            var map = new LclNumToLiveDefsMap();
+            var liveDefVNCounts = new VNToLiveDefCountMap();
+            compiler.optCopyPropPushDef(currentDef, 0, currentDef.SsaNum, map, liveDefVNCounts);
+            compiler.optCopyPropPushDef(source, 1, source.SsaNum, map, liveDefVNCounts);
+            compiler.compCurLife = VarSetOps.MakeSingleton(compiler, 1);
+
+            Assert.That(liveDefVNCounts[vn], Is.EqualTo(2));
+            Assert.That(compiler.optCopyProp(new BasicBlock(null, null), compiler.gtNewStmt(old),
+                old, 0, map, liveDefVNCounts), Is.True);
+            Assert.That(old.LclNum, Is.EqualTo(1));
+            Assert.That(old.SsaNum, Is.EqualTo(source.SsaNum));
         });
     }
 
     private static GenTreeLclVar NewUse(Compiler compiler, int local, int vn)
     {
         ref var descriptor = ref compiler.lvaTable[local];
+        descriptor.lvInSsa = true;
         var ssa = descriptor.lvPerSsaData.AllocSsaNum();
         descriptor.GetPerSsaData(ssa)._vnPair.SetBoth(vn);
         var node = compiler.gtNewLclvNode(TYP_INT, local);

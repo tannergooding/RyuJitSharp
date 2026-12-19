@@ -79,17 +79,7 @@ public partial class Compiler
                 continue;
             }
 
-            var isEmpty = true;
-            foreach (var stmt in firstBlock.Statements)
-            {
-                if (stmt.RootNode.Oper is not GT_RETFILT)
-                {
-                    isEmpty = false;
-                    break;
-                }
-            }
-
-            if (!isEmpty)
+            if (!firstBlock.isEmpty())
             {
                 JITDUMP($"EH#{xtnum} handler is not empty; skipping.\n");
                 xtnum++;

@@ -137,9 +137,10 @@ public sealed partial class LinearScan
         }
 
         if (Configuration.TARGET_ARM64 &&
-            (node.Oper is GT_NEG or GT_CAST or GT_LSH or GT_RSH or GT_RSZ or GT_ROR))
+            (node.Oper is GT_NEG or GT_CAST or GT_BFIZ or GT_LSH or GT_RSH or GT_RSZ or GT_ROR))
         {
-            return buildOperandUses(node.AsUnOp().Op1, candidates);
+            var operand = node.Oper is GT_BFIZ ? node.AsOp().Op1 : node.AsUnOp().Op1;
+            return buildOperandUses(operand, candidates);
         }
 
         return 0;
@@ -152,7 +153,6 @@ public sealed partial class LinearScan
         if ((rmwNode is not null) && isCandidateLocalRef(rmwNode))
         {
             rmwInterval = getIntervalForLocalVarNode(rmwNode.AsLclVarCommon());
-            assert(!rmwNode.AsLclVar().IsMultiReg);
             rmwIsLastUse = rmwNode.AsLclVar().IsLastUse(0);
         }
 

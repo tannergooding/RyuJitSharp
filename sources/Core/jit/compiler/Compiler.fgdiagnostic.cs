@@ -148,7 +148,6 @@ public partial class Compiler
             block.bbTraversalStamp = curTraversalStamp;
         }
 
-        var allNodesLinked = (fgNodeThreading is NodeThreading.AllTrees) || (fgNodeThreading is NodeThreading.LIR);
         var numBlocks = 0;
         var maxBBNum = 0;
 
@@ -166,22 +165,6 @@ public partial class Compiler
             foreach (var succBlock in block.Succs)
             {
                 assert(succBlock.bbTraversalStamp == curTraversalStamp);
-            }
-
-            if (compPostImportationCleanupDone || block.HasFlag(BBF_IMPORTED))
-            {
-                if (block.Kind is BBJ_COND)
-                {
-                    var lastNode = block.IsLIR ? block.LastNode : block.LastStmt?.RootNode;
-                    assert(lastNode is not null);
-                    assert((!allNodesLinked || (lastNode.Next is null)) && lastNode.Oper.IsConditionalJump);
-                }
-                else if (block.Kind is BBJ_SWITCH)
-                {
-                    var lastNode = block.IsLIR ? block.LastNode : block.LastStmt?.RootNode;
-                    assert(lastNode is not null);
-                    assert((!allNodesLinked || (lastNode.Next is null)) && (lastNode.Oper is GT_SWITCH or GT_SWITCH_TABLE));
-                }
             }
 
             if (block.CatchType is BBCT_FILTER)

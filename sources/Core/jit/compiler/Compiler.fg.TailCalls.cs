@@ -280,6 +280,15 @@ public partial class Compiler
         var tempInsertionPoint = lastStatement;
         var parameterInsertionPoint = lastStatement;
 
+        if (recursiveTailCall.NeedsNullCheck)
+        {
+            assert(!info.compIsStatic && recursiveTailCall.Args.HasThisPointer);
+            var thisType = lvaGetDesc(info.compThisArg).Type;
+            var nullCheckTarget = gtNewLclVarNode(thisType, info.compThisArg);
+            var nullCheckStatement = gtNewStmt(gtNewNullCheck(nullCheckTarget), callDebugInfo);
+            fgInsertStmtBefore(block, lastStatement, nullCheckStatement);
+        }
+
         // Evaluate arguments that can read parameters before overwriting any
         // parameter. For example, recurse(b, a) must first save both old values.
         foreach (var argument in recursiveTailCall.Args.EarlyArgs)

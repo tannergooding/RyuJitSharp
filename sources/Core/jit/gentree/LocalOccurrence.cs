@@ -5,25 +5,71 @@
 
 namespace RyuJitSharp;
 
-public readonly struct LocalOccurrence(GenTreeLclVarCommon node)
+public readonly struct LocalOccurrence
 {
-    public GenTree Node => node;
+    private readonly GenTree _node;
+    private readonly int _destinationIndex;
 
-    public int LclNum => node.LclNum;
+    public LocalOccurrence(GenTreeLclVarCommon node)
+    {
+        _node = node;
+        _destinationIndex = BAD_VAR_NUM;
+    }
 
-    public GenTreeFlags Flags => node.Flags;
+    public LocalOccurrence(GenTreeStoreLclVars node, int destinationIndex)
+    {
+        _node = node;
+        _destinationIndex = destinationIndex;
+    }
 
-    public int LclOffs => node.LclOffs;
+    public GenTree Node => _node;
+
+    public int LclNum => _destinationIndex == BAD_VAR_NUM
+        ? _node.AsLclVarCommon().LclNum
+        : _node.AsStoreLclVars().GetDestination(_destinationIndex).LclNum;
+
+    public GenTreeFlags Flags
+    {
+        get
+        {
+            return _destinationIndex == BAD_VAR_NUM
+                ? _node.Flags
+                : _node.AsStoreLclVars().GetDestination(_destinationIndex).Flags;
+        }
+        set
+        {
+            if (_destinationIndex == BAD_VAR_NUM)
+            {
+                _node.Flags = value;
+            }
+            else
+            {
+                _node.AsStoreLclVars().GetDestination(_destinationIndex).Flags = value;
+            }
+        }
+    }
+
+    public int LclOffs => _destinationIndex == BAD_VAR_NUM ? _node.AsLclVarCommon().LclOffs : 0;
 
     public var_types GetAccessType(Compiler compiler)
     {
-        assert(node.Oper is not GT_LCL_ADDR);
-        return node.Type;
+        if (_destinationIndex != BAD_VAR_NUM)
+        {
+            return compiler.lvaGetDesc(LclNum).Type;
+        }
+
+        assert(_node.Oper is not GT_LCL_ADDR);
+        return _node.Type;
     }
 
     public int GetAccessSize(Compiler compiler)
     {
-        assert(node.Oper is not GT_LCL_ADDR);
-        return node.Type is TYP_STRUCT ? checked((int)node.GetLayout(compiler)!.Size) : node.Type.Size;
+        if (_destinationIndex != BAD_VAR_NUM)
+        {
+            return checked((int)compiler.lvaLclValueSize(LclNum).ExactSize);
+        }
+
+        assert(_node.Oper is not GT_LCL_ADDR);
+        return _node.Type is TYP_STRUCT ? checked((int)_node.GetLayout(compiler)!.Size) : _node.Type.Size;
     }
 }

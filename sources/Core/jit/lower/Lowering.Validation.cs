@@ -58,6 +58,23 @@ public sealed partial class Lowering
     {
         switch (node.Oper)
         {
+            case GT_STORE_LCL_VARS:
+            {
+                var store = node.AsStoreLclVars();
+                var source = store.Data.SkipCopyOrReload;
+                assert(source.IsMultiRegNode);
+                assert((source.Oper is not GT_CALL) || !source.AsCall().ShouldHaveRetBufArg);
+                assert(store.Count == source.GetMultiRegCount(compiler));
+                for (var index = 0; index < store.Count; index++)
+                {
+                    ref var destination = ref store.GetDestination(index);
+                    assert(destination.Offset == source.GetSourceRegisterOffset(compiler, index));
+                    var type = compiler.lvaGetDesc(destination.LclNum).Type;
+                    assert(IsReturnRegisterCaptureType(type, source.GetRegTypeByIndex(checked((byte)index))));
+                }
+                break;
+            }
+
             case GT_CALL:
             {
                 CheckCall(node.AsCall());

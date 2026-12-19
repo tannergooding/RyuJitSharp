@@ -369,7 +369,9 @@ public partial class Globals
 
     public static bool IsHfa(CorInfoHFAElemType kind) => kind is not CORINFO_HFA_ELEM_NONE;
 
-    public static bool jitIsScaleIndexMul(nint val, int naturalMul = 0) =>
+    public static bool jitIsScaleIndexMul(nint val) => val is 1 or 2 or 4 or 8;
+
+    public static bool jitIsScaleIndexMul(nint val, int naturalMul) =>
         Configuration.TARGET_XARCH ? val is 1 or 2 or 4 or 8 : Configuration.TARGET_ARM64 && (val == naturalMul);
 
     public static bool jitIsScaleIndexShift(nint value) => value is > 0 and < 4;

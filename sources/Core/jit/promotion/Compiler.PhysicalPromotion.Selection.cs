@@ -132,7 +132,6 @@ public partial class Compiler
         None = 0,
         IsCallArg = 1,
         IsRegCallArg = 2,
-        IsStoredFromCall = 4,
         IsCallRetBuf = 8,
         IsStoreSource = 16,
         IsStoreDestination = 32,
@@ -145,11 +144,9 @@ public partial class Compiler
         public readonly var_types AccessType = accessType;
         public readonly ClassLayout? Layout = layout;
         public int Count;
-        public int CountStoredFromCall;
         public int CountCallArgs;
         public int CountRegCallArgs;
         public weight_t CountWtd;
-        public weight_t CountStoredFromCallWtd;
         public weight_t CountCallArgsWtd;
         public weight_t CountRegCallArgsWtd;
         public int CountStoreSource;
@@ -256,21 +253,14 @@ public partial class Compiler
                 }
             }
 
-            if ((flags & (PhysicalPromotionAccessKindFlags.IsStoredFromCall |
-                          PhysicalPromotionAccessKindFlags.IsCallRetBuf)) != 0)
+            if ((flags & PhysicalPromotionAccessKindFlags.IsCallRetBuf) != 0)
             {
-                access.CountStoredFromCall++;
-                access.CountStoredFromCallWtd += weight;
+                access.CountPassedAsRetbuf++;
+                access.CountPassedAsRetbufWtd += weight;
             }
 
             if (Configuration.DEBUG)
             {
-                if ((flags & PhysicalPromotionAccessKindFlags.IsCallRetBuf) != 0)
-                {
-                    access.CountPassedAsRetbuf++;
-                    access.CountPassedAsRetbufWtd += weight;
-                }
-
                 if ((flags & PhysicalPromotionAccessKindFlags.IsStoreSource) != 0)
                 {
                     access.CountStoreSource++;
@@ -538,9 +528,9 @@ public partial class Compiler
             }
 
             var overlappedCallArgs = 0;
-            var overlappedStoredFromCall = 0;
+            var overlappedRetbuf = 0;
             weight_t overlappedCallArgsWtd = 0;
-            weight_t overlappedStoredFromCallWtd = 0;
+            weight_t overlappedRetbufWtd = 0;
 
             foreach (var other in _accesses)
             {
@@ -555,9 +545,9 @@ public partial class Compiler
                 }
 
                 overlappedCallArgs += other.CountCallArgs;
-                overlappedStoredFromCall += other.CountStoredFromCall;
+                overlappedRetbuf += other.CountPassedAsRetbuf;
                 overlappedCallArgsWtd += other.CountCallArgsWtd;
-                overlappedStoredFromCallWtd += other.CountStoredFromCallWtd;
+                overlappedRetbufWtd += other.CountPassedAsRetbufWtd;
                 if (other.CountRegCallArgs > 0)
                 {
                     overlappedCallArgs -= other.CountRegCallArgs;
@@ -600,8 +590,8 @@ public partial class Compiler
                 }
             }
 
-            readBacksWtd += overlappedStoredFromCallWtd;
-            readBacks += overlappedStoredFromCall;
+            readBacksWtd += overlappedRetbufWtd;
+            readBacks += overlappedRetbuf;
             costWith += readBacksWtd * structCycles;
             sizeWith += readBacks * structSize;
 

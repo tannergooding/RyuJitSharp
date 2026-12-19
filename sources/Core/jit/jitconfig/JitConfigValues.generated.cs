@@ -364,6 +364,7 @@ public partial struct JitConfigValues
     private int _jitClassProfiling;
     private int _jitDelegateProfiling;
     private int _jitVTableProfiling;
+    private int _jitGenericVirtualProfiling;
     private int _jitEdgeProfiling;
     private int _jitCollect64BitCounts;
     private int _jitInstrumentInlinees;
@@ -3544,6 +3545,7 @@ public partial struct JitConfigValues
     public int JitClassProfiling => _jitClassProfiling;
     public int JitDelegateProfiling => _jitDelegateProfiling;
     public int JitVTableProfiling => _jitVTableProfiling;
+    public int JitGenericVirtualProfiling => _jitGenericVirtualProfiling;
     public int JitEdgeProfiling => _jitEdgeProfiling;
     public int JitCollect64BitCounts => _jitCollect64BitCounts;
     public int JitInstrumentIfOptimizing
@@ -4293,6 +4295,7 @@ public partial struct JitConfigValues
         // _jitClassProfiling = unchecked((int)(0xCDCDCDCD));
         // _jitDelegateProfiling = unchecked((int)(0xCDCDCDCD));
         // _jitVTableProfiling = unchecked((int)(0xCDCDCDCD));
+        // _jitGenericVirtualProfiling = unchecked((int)(0xCDCDCDCD));
         // _jitEdgeProfiling = unchecked((int)(0xCDCDCDCD));
         // _jitCollect64BitCounts = unchecked((int)(0xCDCDCDCD));
         // _configurationData!._debugData!._jitInstrumentIfOptimizing = unchecked((int)(0xCDCDCDCD));
@@ -4883,6 +4886,7 @@ public partial struct JitConfigValues
         _jitClassProfiling = jitHost->getIntConfigValue((byte*)(Unsafe.AsPointer(in MemoryMarshal.GetReference("JitClassProfiling"u8))), 1);
         _jitDelegateProfiling = jitHost->getIntConfigValue((byte*)(Unsafe.AsPointer(in MemoryMarshal.GetReference("JitDelegateProfiling"u8))), 1);
         _jitVTableProfiling = jitHost->getIntConfigValue((byte*)(Unsafe.AsPointer(in MemoryMarshal.GetReference("JitVTableProfiling"u8))), 0);
+        _jitGenericVirtualProfiling = jitHost->getIntConfigValue((byte*)(Unsafe.AsPointer(in MemoryMarshal.GetReference("JitGenericVirtualProfiling"u8))), 1);
         _jitEdgeProfiling = jitHost->getIntConfigValue((byte*)(Unsafe.AsPointer(in MemoryMarshal.GetReference("JitEdgeProfiling"u8))), 1);
         _jitCollect64BitCounts = jitHost->getIntConfigValue((byte*)(Unsafe.AsPointer(in MemoryMarshal.GetReference("JitCollect64BitCounts"u8))), 0);
         if (Configuration.DEBUG)

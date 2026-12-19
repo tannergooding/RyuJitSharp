@@ -7,11 +7,23 @@ namespace RyuJitSharp;
 
 public readonly struct StoreLclFldDef(GenTreeLclFld def) : ILocalDef
 {
-    public GenTreeLclVarCommon DefNode => def;
+    public GenTree DefNode => def;
 
     public int LclNum => def.LclNum;
 
     public int MultiDefIndex => BAD_VAR_NUM;
+
+    public GenTreeFlags Flags
+    {
+        get
+        {
+            return def.Flags;
+        }
+        set
+        {
+            def.Flags = value;
+        }
+    }
 
     public bool IsEntire(Compiler compiler) => !def.IsPartial(compiler);
 

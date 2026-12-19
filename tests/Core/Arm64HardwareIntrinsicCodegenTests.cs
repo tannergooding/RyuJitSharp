@@ -289,6 +289,32 @@ internal static unsafe class Arm64HardwareIntrinsicCodegenTests
         });
     }
 
+    [Test]
+    public static void FirstFaultingByteOffsetGatherWritesFfrBeforeGather()
+    {
+        WithCodeGen((compiler, codeGen) =>
+        {
+            var node = new GenTreeHWIntrinsic(TYP_SIMD_ARM64, NI_Sve_GatherVectorWithByteOffsetFirstFaulting,
+                TYP_INT, 0, Operand(REG_ARM64_P1, TYP_MASK), Operand(REG_ARM64_R1, TYP_BYREF),
+                Operand(REG_ARM64_V2, TYP_SIMD_ARM64), Operand(REG_ARM64_P2, TYP_MASK)) {
+                RegNum = REG_ARM64_V0,
+                AuxiliaryType = TYP_INT
+            };
+            EnableIsa(compiler, node);
+            codeGen.genHWIntrinsic(node);
+
+            var descriptors = Descriptors(codeGen);
+            Assert.That(descriptors, Has.Count.EqualTo(2));
+            Assert.That(descriptors[0].idIns(), Is.EqualTo(INS_sve_wrffr));
+            Assert.That(descriptors[0].idReg1(), Is.EqualTo(REG_ARM64_P2));
+            Assert.That(descriptors[1].idIns(), Is.EqualTo(INS_sve_ldff1w));
+            Assert.That(descriptors[1].idReg1(), Is.EqualTo(REG_ARM64_V0));
+            Assert.That(descriptors[1].idReg2(), Is.EqualTo(REG_ARM64_P1));
+            Assert.That(descriptors[1].idReg3(), Is.EqualTo(REG_ARM64_R1));
+            Assert.That(descriptors[1].idReg4(), Is.EqualTo(REG_ARM64_V2));
+        });
+    }
+
     [TestCase(TYP_LONG, INS_sve_whilelt)]
     [TestCase(TYP_ULONG, INS_sve_whilelo)]
     public static void WhileMaskUsesAuxiliaryScalarWidthAndSignedness(var_types auxiliaryType, instruction expected)

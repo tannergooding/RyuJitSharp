@@ -175,7 +175,18 @@ public sealed partial class Statement
 
         foreach (var node in LocalsTreeList)
         {
-            if (visitor(new LocalOccurrence(node)) == GenTree.VisitResult.Abort)
+            if (node.Oper is GT_STORE_LCL_VARS)
+            {
+                var store = node.AsStoreLclVars();
+                for (var index = 0; index < store.Count; index++)
+                {
+                    if (visitor(new LocalOccurrence(store, index)) == GenTree.VisitResult.Abort)
+                    {
+                        return GenTree.VisitResult.Abort;
+                    }
+                }
+            }
+            else if (visitor(new LocalOccurrence(node.AsLclVarCommon())) == GenTree.VisitResult.Abort)
             {
                 return GenTree.VisitResult.Abort;
             }

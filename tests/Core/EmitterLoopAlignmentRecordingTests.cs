@@ -85,6 +85,21 @@ internal static class EmitterLoopAlignmentRecordingTests
         });
     }
 
+    [TestCase(254, false)]
+    [TestCase(255, true)]
+    public static void InstructionCountCapacityForcesAlignmentIntoNewGroup(int instructionCount, bool forceNewGroup)
+    {
+        WithEmitter((_, emitter) =>
+        {
+            Capacity(emitter) = Used(emitter) + (nuint)(4 * FullAlignSize);
+            Count(emitter) = instructionCount;
+
+            CheckAlignFit(emitter, 1);
+
+            Assert.That(ForceNewGroup(emitter), Is.EqualTo(forceNewGroup));
+        });
+    }
+
     [Test]
     public static void SavingAndConnectingPreserveDescriptorIdentityAndLoopHeader()
     {
@@ -349,6 +364,12 @@ internal static class EmitterLoopAlignmentRecordingTests
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "emitCurIGsize")]
     private static extern ref int CodeSize(Emitter emitter);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "emitForceNewIG")]
+    private static extern ref bool ForceNewGroup(Emitter emitter);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "emitCheckAlignFitInCurIG")]
+    private static extern void CheckAlignFit(Emitter emitter, uint alignInstructionCount);
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "emitLastLoopStart")]
     private static extern ref insGroup? LastLoopStart(Emitter emitter);

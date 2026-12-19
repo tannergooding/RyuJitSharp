@@ -385,7 +385,7 @@ public sealed partial class LinearScan
 
             if (!size.IsContained)
             {
-                _ = buildUse(size);
+                _targetPreferredUse = buildUse(size);
             }
 
             buildInternalRegisterUses();

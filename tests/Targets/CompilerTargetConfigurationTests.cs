@@ -8,6 +8,7 @@ using static RyuJitSharp.NamedIntrinsic;
 using static RyuJitSharp.RmwStatus;
 using static RyuJitSharp.genTreeOps;
 using static RyuJitSharp.var_types;
+using BitOps = RyuJitSharp.BitSetOps<RyuJitSharp.BitVecTraits, RyuJitSharp.BitVecTraits>;
 
 namespace RyuJitSharp.UnitTests;
 
@@ -30,6 +31,84 @@ internal static unsafe class CompilerTargetConfigurationTests
             else
             {
                 Assert.That(constant, Is.TypeOf<GenTreeLngCon>());
+            }
+        });
+    }
+
+    [Test]
+    public static void MaximumGprTypeUsesLongWidthWhenLongsAreNotDecomposed()
+    {
+        Assume.That(!Configuration.LOWER_DECOMPOSE_LONGS);
+
+        WithCompiler(compiler => Assert.That(compiler.roundDownMaxType(8), Is.EqualTo(TYP_LONG)));
+    }
+
+    [TestCase(long.MinValue)]
+    [TestCase(long.MaxValue)]
+    [TestCase(0x1234567887654321L)]
+    [TestCase(-0x1234567887654321L)]
+    public static void KnownBitsReadsFullWidthLongConstantsFor32BitTargets(long value)
+    {
+        Assume.That(!Configuration.TARGET_64BIT, "This test covers 32-bit target semantics.");
+        WithCompiler(compiler => {
+            var store = new ValueNumStore(compiler);
+            compiler.vnStore = store;
+            var constant = compiler.gtNewLconNode(value);
+            constant._vnPair.SetBoth(store.VNForLongCon(value));
+
+            var isInRange = new KnownBitsAnalysis(compiler).IsInRange(constant, value, value, null);
+            Assert.That(isInRange, Is.True);
+        });
+    }
+
+    [Test]
+    public static void KnownBitsComparisonUsesFullWidthLongConstantsFor32BitTargets()
+    {
+        Assume.That(!Configuration.TARGET_64BIT, "This test covers 32-bit target semantics.");
+        WithCompiler(compiler => {
+            compiler.optAssertionInit(isLocalProp: false);
+            var store = new ValueNumStore(compiler);
+            compiler.vnStore = store;
+            var left = compiler.gtNewLconNode(long.MinValue);
+            left._vnPair.SetBoth(store.VNForLongCon(long.MinValue));
+            var right = compiler.gtNewLconNode(long.MaxValue);
+            right._vnPair.SetBoth(store.VNForLongCon(long.MaxValue));
+            var relop = compiler.gtNewBinaryNode(GT_LT, TYP_INT, left, right);
+            relop._vnPair.SetBoth(store.VNForExpr(null, TYP_INT));
+            var statement = compiler.gtNewStmt(relop);
+            var traits = compiler.apTraits ?? throw new InvalidOperationException();
+            var assertions = BitOps.MakeEmpty(traits);
+
+            var result = compiler.optAssertionPropGlobal_RelOp(
+                assertions, relop, statement, new BasicBlock(null, null));
+
+            Assert.That(result?.AsIntCon().IconValue, Is.EqualTo((nint)1));
+            Assert.That(statement.RootNode, Is.SameAs(result));
+        });
+    }
+
+    [Test]
+    public static void LongComparisonBoundsUseTargetPointerWidth()
+    {
+        WithCompiler(compiler => {
+            compiler.optAssertionInit(isLocalProp: false);
+            var store = new ValueNumStore(compiler);
+            compiler.vnStore = store;
+            var valueVN = store.VNForExpr(null, TYP_LONG);
+            const long bound = (long)int.MaxValue + 1;
+            var boundVN = store.VNForLongCon(bound);
+            var relop = compiler.gtNewBinaryNode(
+                GT_GT, TYP_INT, compiler.gtNewLconNode(0), compiler.gtNewLconNode(bound));
+            relop._vnPair.SetBoth(store.VNForFuncNoFolding(TYP_INT, VNFunc.VNF_GT, valueVN, boundVN));
+            var jump = compiler.gtNewUnaryNode(GT_JTRUE, TYP_VOID, relop);
+
+            var info = compiler.optCreateJTrueBoundsAssertion(jump);
+
+            Assert.That(info.HasAssertion, Is.EqualTo(Configuration.TARGET_64BIT));
+            if (info.HasAssertion)
+            {
+                var assertion = compiler.optGetAssertion(info.AssertionIndex);
+                Assert.That(assertion.Op2.IntConstant, Is.EqualTo(bound));
             }
         });
     }
@@ -329,6 +408,27 @@ internal static unsafe class CompilerTargetConfigurationTests
             Assert.That(clone.Oper, Is.EqualTo(GT_MUL_LONG));
             Assert.That(clone.Op1, Is.Not.SameAs(left));
             Assert.That(clone.Op2, Is.Not.SameAs(right));
+        });
+    }
+
+    [Test]
+    public static void LongMultiplyValueNumberFoldingIncludesThirtyTwoBitNode()
+    {
+        Assume.That(Configuration.TARGET_32BIT, "GT_MUL_LONG is a 32-bit-only node.");
+
+        WithCompiler(compiler => {
+            var store = new ValueNumStore(compiler);
+            compiler.vnStore = store;
+            var left = compiler.gtNewIconNode(TYP_INT, 2);
+            var right = compiler.gtNewIconNode(TYP_INT, 3);
+            var multiply = new GenTreeMultiRegOp(GT_MUL_LONG, TYP_LONG, left, right);
+            multiply._vnPair.SetBoth(store.VNForLongCon(6));
+            var statement = compiler.gtNewStmt(multiply);
+
+            _ = compiler.optVNBasedFoldCurStmt(new BasicBlock(null, null), statement, null, multiply);
+
+            Assert.That(statement.RootNode.IsIntegralConst(6), Is.True);
+            Assert.That(multiply.Oper, Is.EqualTo(GT_MUL_LONG));
         });
     }
 

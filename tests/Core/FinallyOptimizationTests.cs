@@ -101,7 +101,8 @@ internal static class FinallyOptimizationTests
     {
         WithCompiler(compiler =>
         {
-            var tryBlock = BasicBlock.New(compiler, BBJ_ALWAYS);
+            var firstTry = BasicBlock.New(compiler, BBJ_ALWAYS);
+            var secondTry = BasicBlock.New(compiler, BBJ_ALWAYS);
             var call = BasicBlock.New(compiler, BBJ_CALLFINALLY);
             var leave = BasicBlock.New(compiler, BBJ_CALLFINALLYRET);
             var otherCall = BasicBlock.New(compiler, BBJ_CALLFINALLY);
@@ -109,14 +110,16 @@ internal static class FinallyOptimizationTests
             var handler = BasicBlock.New(compiler, BBJ_EHFINALLYRET);
             var continuation = BasicBlock.New(compiler, BBJ_RETURN);
             var otherContinuation = BasicBlock.New(compiler, BBJ_RETURN);
-            Link(compiler, tryBlock, call, leave, otherCall, otherLeave,
+            Link(compiler, firstTry, secondTry, call, leave, otherCall, otherLeave,
                 handler, continuation, otherContinuation);
-            Jump(compiler, tryBlock, call);
+            Jump(compiler, firstTry, call);
+            Jump(compiler, secondTry, otherCall);
             Jump(compiler, call, handler);
             Jump(compiler, leave, continuation);
             Jump(compiler, otherCall, handler);
             Jump(compiler, otherLeave, secondContinuation ? otherContinuation : continuation);
-            tryBlock.TryIndex = 0;
+            firstTry.TryIndex = 0;
+            secondTry.TryIndex = 0;
             handler.HndIndex = 0;
             handler.CatchType = bbCatchType.BBCT_FINALLY;
             handler.bbRefs++;
@@ -126,13 +129,14 @@ internal static class FinallyOptimizationTests
             firstReturn.Likelihood = 0.5;
             otherReturn.Likelihood = 0.5;
             handler.SetEhf(new BBJumpTable([firstReturn, otherReturn]));
-            compiler.fgInsertStmtAtEnd(handler,
-                compiler.fgNewStmtFromTree(new GenTreeUnOp(GT_RETFILT, TYP_VOID, null)));
-            Clause(compiler, tryBlock, tryBlock, handler, handler);
+            call.setBBProfileWeight(10);
+            otherCall.setBBProfileWeight(10);
+            Clause(compiler, firstTry, secondTry, handler, handler);
 
             Assert.That(compiler.compHndBBtab[0].HasFinallyHandler, Is.True);
             Assert.That(call.isBBCallFinallyPair, Is.True);
-            Assert.That(tryBlock.Target, Is.SameAs(call));
+            Assert.That(firstTry.Target, Is.SameAs(call));
+            Assert.That(secondTry.Target, Is.SameAs(otherCall));
             if (TestConfiguration.IsDebug)
             {
                 Assert.That(Globals.JitConfig.JitEnableFinallyCloning, Is.EqualTo(1));
@@ -140,7 +144,17 @@ internal static class FinallyOptimizationTests
             Assert.That(Clone(compiler), Is.EqualTo(PhaseStatus.MODIFIED_EVERYTHING));
             Assert.That(compiler.compHndBBtabCount, Is.EqualTo(1));
             var cloned = call.Target;
+            var otherCloned = otherCall.Target;
             Assert.That(cloned, Is.Not.SameAs(handler));
+            Assert.That(otherCloned, Is.Not.SameAs(handler));
+            if (secondContinuation)
+            {
+                Assert.That(cloned, Is.Not.SameAs(otherCloned));
+            }
+            else
+            {
+                Assert.That(cloned, Is.SameAs(otherCloned));
+            }
             Assert.That(call.Kind, Is.EqualTo(BBJ_ALWAYS));
             Assert.That(cloned.HasFlag(BBF_CLONED_FINALLY_BEGIN | BBF_CLONED_FINALLY_END), Is.True);
             Assert.That(cloned.HasFlag(BBF_DONT_REMOVE), Is.False);
@@ -149,27 +163,28 @@ internal static class FinallyOptimizationTests
             Assert.That(cloned.Kind, Is.EqualTo(BBJ_ALWAYS));
             Assert.That(cloned.Target, Is.SameAs(continuation));
             Assert.That(cloned.LastStmt, Is.Null);
+            Assert.That(otherCloned.Target,
+                Is.SameAs(secondContinuation ? otherContinuation : continuation));
             Assert.That(leave.HasFlag(BBF_REMOVED), Is.True);
-            Assert.That(secondContinuation, Is.EqualTo(compiler.compHndBBtab[0].HasFinallyHandler));
-            Assert.That(handler.Kind, Is.EqualTo(secondContinuation ? BBJ_EHFINALLYRET : BBJ_EHFAULTRET));
-            Assert.That(handler.CatchType,
-                Is.EqualTo(secondContinuation ? bbCatchType.BBCT_FINALLY : bbCatchType.BBCT_FAULT));
-            Assert.That(otherCall.Kind, Is.EqualTo(secondContinuation ? BBJ_CALLFINALLY : BBJ_ALWAYS));
-            Assert.That(otherCall.Target, Is.SameAs(secondContinuation ? handler : cloned));
-            Assert.That(otherLeave.HasFlag(BBF_REMOVED), Is.EqualTo(!secondContinuation));
+            Assert.That(compiler.compHndBBtab[0].HasFinallyHandler, Is.False);
+            Assert.That(handler.Kind, Is.EqualTo(BBJ_EHFAULTRET));
+            Assert.That(handler.CatchType, Is.EqualTo(bbCatchType.BBCT_FAULT));
+            Assert.That(otherCall.Kind, Is.EqualTo(BBJ_ALWAYS));
+            Assert.That(otherLeave.HasFlag(BBF_REMOVED), Is.True);
         });
     }
 
-    [TestCase(false)]
-    [TestCase(true)]
-    public static void CloneRejectsThrowOnlyOrOversizedFinally(bool oversized)
+    [TestCase(false, 0, false)]
+    [TestCase(true, 14, true)]
+    [TestCase(true, 15, false)]
+    public static void CloneHonorsFinallyReturnAndStatementCount(bool hasFinallyRet, int statementCount, bool shouldClone)
     {
         WithCompiler(compiler =>
         {
             var tryBlock = BasicBlock.New(compiler, BBJ_ALWAYS);
             var call = BasicBlock.New(compiler, BBJ_CALLFINALLY);
             var leave = BasicBlock.New(compiler, BBJ_CALLFINALLYRET);
-            var handler = BasicBlock.New(compiler, oversized ? BBJ_EHFINALLYRET : BBJ_THROW);
+            var handler = BasicBlock.New(compiler, hasFinallyRet ? BBJ_EHFINALLYRET : BBJ_THROW);
             var continuation = BasicBlock.New(compiler, BBJ_RETURN);
             Link(compiler, tryBlock, call, leave, handler, continuation);
             Jump(compiler, tryBlock, call);
@@ -178,22 +193,110 @@ internal static class FinallyOptimizationTests
             tryBlock.TryIndex = 0;
             handler.HndIndex = 0;
             handler.CatchType = bbCatchType.BBCT_FINALLY;
-            if (oversized)
+            for (var i = 0; i < statementCount; i++)
             {
-                for (var i = 0; i < 15; i++)
-                {
-                    compiler.fgInsertStmtAtEnd(handler,
-                        compiler.fgNewStmtFromTree(compiler.gtNewIconNode(TYP_INT, i)));
-                }
                 compiler.fgInsertStmtAtEnd(handler,
-                    compiler.fgNewStmtFromTree(new GenTreeUnOp(GT_RETFILT, TYP_VOID, null)));
+                    compiler.fgNewStmtFromTree(compiler.gtNewIconNode(TYP_INT, i)));
+            }
+            if (hasFinallyRet)
+            {
+                var ehfEdge = compiler.fgAddRefPred(leave, handler);
+                ehfEdge.Likelihood = 1.0;
+                handler.SetEhf(new BBJumpTable([ehfEdge]));
+                handler.bbRefs++;
             }
             Clause(compiler, tryBlock, tryBlock, handler, handler);
 
-            Assert.That(Clone(compiler), Is.EqualTo(PhaseStatus.MODIFIED_NOTHING));
-            Assert.That(call.Target, Is.SameAs(handler));
-            Assert.That(call.Kind, Is.EqualTo(BBJ_CALLFINALLY));
-            Assert.That(compiler.compHndBBtab[0].ebdHandlerType, Is.EqualTo(EH_HANDLER_FINALLY));
+            if (!shouldClone)
+            {
+                Assert.That(Clone(compiler), Is.EqualTo(PhaseStatus.MODIFIED_NOTHING));
+                Assert.That(call.Target, Is.SameAs(handler));
+                Assert.That(call.Kind, Is.EqualTo(BBJ_CALLFINALLY));
+                Assert.That(compiler.compHndBBtab[0].ebdHandlerType, Is.EqualTo(EH_HANDLER_FINALLY));
+                return;
+            }
+
+            Assert.That(Clone(compiler), Is.EqualTo(PhaseStatus.MODIFIED_EVERYTHING));
+            Assert.That(call.Kind, Is.EqualTo(BBJ_ALWAYS));
+            Assert.That(call.Target, Is.Not.SameAs(handler));
+            Assert.That(call.Target.Target, Is.SameAs(continuation));
+            Assert.That(leave.HasFlag(BBF_REMOVED), Is.True);
+        });
+    }
+
+    [Test]
+    public static void CloneMakesAtMostThreeCopiesForDistinctContinuations()
+    {
+        WithCompiler(compiler =>
+        {
+            var firstTry = BasicBlock.New(compiler, BBJ_ALWAYS);
+            var secondTry = BasicBlock.New(compiler, BBJ_ALWAYS);
+            var thirdTry = BasicBlock.New(compiler, BBJ_ALWAYS);
+            var fourthTry = BasicBlock.New(compiler, BBJ_ALWAYS);
+            var firstCall = BasicBlock.New(compiler, BBJ_CALLFINALLY);
+            var firstLeave = BasicBlock.New(compiler, BBJ_CALLFINALLYRET);
+            var secondCall = BasicBlock.New(compiler, BBJ_CALLFINALLY);
+            var secondLeave = BasicBlock.New(compiler, BBJ_CALLFINALLYRET);
+            var thirdCall = BasicBlock.New(compiler, BBJ_CALLFINALLY);
+            var thirdLeave = BasicBlock.New(compiler, BBJ_CALLFINALLYRET);
+            var fourthCall = BasicBlock.New(compiler, BBJ_CALLFINALLY);
+            var fourthLeave = BasicBlock.New(compiler, BBJ_CALLFINALLYRET);
+            var handler = BasicBlock.New(compiler, BBJ_EHFINALLYRET);
+            var firstContinuation = BasicBlock.New(compiler, BBJ_RETURN);
+            var secondContinuation = BasicBlock.New(compiler, BBJ_RETURN);
+            var thirdContinuation = BasicBlock.New(compiler, BBJ_RETURN);
+            var fourthContinuation = BasicBlock.New(compiler, BBJ_RETURN);
+            Link(compiler, firstTry, secondTry, thirdTry, fourthTry,
+                firstCall, firstLeave, secondCall, secondLeave, thirdCall, thirdLeave, fourthCall, fourthLeave,
+                handler, firstContinuation, secondContinuation, thirdContinuation, fourthContinuation);
+            Jump(compiler, firstTry, firstCall);
+            Jump(compiler, secondTry, secondCall);
+            Jump(compiler, thirdTry, thirdCall);
+            Jump(compiler, fourthTry, fourthCall);
+            Jump(compiler, firstCall, handler);
+            Jump(compiler, secondCall, handler);
+            Jump(compiler, thirdCall, handler);
+            Jump(compiler, fourthCall, handler);
+            Jump(compiler, firstLeave, firstContinuation);
+            Jump(compiler, secondLeave, secondContinuation);
+            Jump(compiler, thirdLeave, thirdContinuation);
+            Jump(compiler, fourthLeave, fourthContinuation);
+            var firstReturn = compiler.fgAddRefPred(firstLeave, handler);
+            var secondReturn = compiler.fgAddRefPred(secondLeave, handler);
+            var thirdReturn = compiler.fgAddRefPred(thirdLeave, handler);
+            var fourthReturn = compiler.fgAddRefPred(fourthLeave, handler);
+            firstReturn.Likelihood = 0.25;
+            secondReturn.Likelihood = 0.25;
+            thirdReturn.Likelihood = 0.25;
+            fourthReturn.Likelihood = 0.25;
+            handler.SetEhf(new BBJumpTable([firstReturn, secondReturn, thirdReturn, fourthReturn]));
+            firstTry.TryIndex = 0;
+            secondTry.TryIndex = 0;
+            thirdTry.TryIndex = 0;
+            fourthTry.TryIndex = 0;
+            handler.HndIndex = 0;
+            handler.bbRefs++;
+            handler.SetFlags(BBF_DONT_REMOVE);
+            Clause(compiler, firstTry, fourthTry, handler, handler);
+
+            Assert.That(Clone(compiler), Is.EqualTo(PhaseStatus.MODIFIED_EVERYTHING));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(firstCall.Kind, Is.EqualTo(BBJ_CALLFINALLY));
+                Assert.That(firstCall.Target, Is.SameAs(handler));
+                Assert.That(firstLeave.HasFlag(BBF_REMOVED), Is.False);
+                Assert.That(secondCall.Kind, Is.EqualTo(BBJ_ALWAYS));
+                Assert.That(secondCall.Target.Target, Is.SameAs(secondContinuation));
+                Assert.That(secondLeave.HasFlag(BBF_REMOVED), Is.True);
+                Assert.That(thirdCall.Kind, Is.EqualTo(BBJ_ALWAYS));
+                Assert.That(thirdCall.Target.Target, Is.SameAs(thirdContinuation));
+                Assert.That(thirdLeave.HasFlag(BBF_REMOVED), Is.True);
+                Assert.That(fourthCall.Kind, Is.EqualTo(BBJ_ALWAYS));
+                Assert.That(fourthCall.Target.Target, Is.SameAs(fourthContinuation));
+                Assert.That(fourthLeave.HasFlag(BBF_REMOVED), Is.True);
+                Assert.That(compiler.compHndBBtab[0].HasFinallyHandler, Is.True);
+            });
         });
     }
 
@@ -218,8 +321,6 @@ internal static class FinallyOptimizationTests
             lastHandler.SetEhf(new BBJumpTable([ehfEdge]));
             compiler.fgInsertStmtAtEnd(firstHandler,
                 compiler.fgNewStmtFromTree(compiler.gtNewIconNode(TYP_INT, 17)));
-            compiler.fgInsertStmtAtEnd(lastHandler,
-                compiler.fgNewStmtFromTree(new GenTreeUnOp(GT_RETFILT, TYP_VOID, null)));
             tryBlock.TryIndex = 0;
             firstHandler.HndIndex = 0;
             lastHandler.HndIndex = 0;
@@ -279,8 +380,6 @@ internal static class FinallyOptimizationTests
             firstReturn.Likelihood = 0.5;
             lastReturn.Likelihood = 0.5;
             handler.SetEhf(new BBJumpTable([firstReturn, lastReturn]));
-            compiler.fgInsertStmtAtEnd(handler,
-                compiler.fgNewStmtFromTree(new GenTreeUnOp(GT_RETFILT, TYP_VOID, null)));
             firstTry.TryIndex = 0;
             lastTry.TryIndex = 0;
             handler.HndIndex = 0;
@@ -289,7 +388,7 @@ internal static class FinallyOptimizationTests
             firstTry.setBBProfileWeight(50);
             lastTry.setBBProfileWeight(10);
             firstCall.setBBProfileWeight(50);
-            lastCall.setBBProfileWeight(10);
+            lastCall.setBBProfileWeight(0);
             handler.setBBProfileWeight(100);
             compiler.fgPgoHaveWeights = true;
             Clause(compiler, firstTry, lastTry, handler, handler);

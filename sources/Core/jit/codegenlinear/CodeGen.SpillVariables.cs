@@ -7,7 +7,7 @@ namespace RyuJitSharp;
 
 public sealed partial class CodeGen
 {
-    public void genSpillVar(GenTree tree)
+    public void genSpillVar(GenTree tree, int varNum, ref GenTreeFlags flags)
     {
         if (!Configuration.HAS_FIXED_REGISTER_SET)
         {
@@ -16,11 +16,10 @@ public sealed partial class CodeGen
             return;
         }
 
-        var varNum = tree.AsLclVarCommon().LclNum;
         ref var varDsc = ref _compiler.lvaGetDesc(varNum);
         assert(varDsc.lvIsRegCandidate);
 
-        var needsSpill = ((tree.Flags & GTF_VAR_DEF) == 0) && varDsc.lvIsInReg;
+        var needsSpill = ((flags & GTF_VAR_DEF) == 0) && varDsc.lvIsInReg;
 
         if (needsSpill)
         {
@@ -43,7 +42,7 @@ public sealed partial class CodeGen
                 }
             }
 
-            assert((tree.Flags & GTF_SPILLED) == 0);
+            assert((flags & GTF_SPILLED) == 0);
             genUpdateRegLife(in varDsc, isBorn: false, isDying: true, tree);
             _gcInfo.gcMarkRegSetNpt(genGetRegMask(in varDsc));
 
@@ -59,9 +58,9 @@ public sealed partial class CodeGen
             }
         }
 
-        tree.Flags &= ~GTF_SPILL;
+        flags &= ~GTF_SPILL;
 
-        if ((tree.Flags & GTF_SPILLED) == 0)
+        if ((flags & GTF_SPILLED) == 0)
         {
             varDsc.RegNum = REG_STK;
 
@@ -72,7 +71,7 @@ public sealed partial class CodeGen
         }
         else
         {
-            assert(varDsc.IsAlwaysAliveInMemory && ((tree.Flags & GTF_VAR_DEF) != 0));
+            assert(varDsc.IsAlwaysAliveInMemory && ((flags & GTF_VAR_DEF) != 0));
         }
 
         if (needsSpill)

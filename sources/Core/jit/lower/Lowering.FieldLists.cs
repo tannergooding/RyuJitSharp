@@ -127,7 +127,7 @@ public sealed partial class Lowering
             if ((index == numRegs - 1) && !varTypeUsesFloatReg(regType))
             {
                 // The final integer register may carry undefined trailing bits.
-                regEnd = regStart + Configuration.REGSIZE_BYTES;
+                regEnd = Math.Max(regEnd, regStart + Configuration.REGSIZE_BYTES);
             }
 
             if ((use is null) || (use.Offset >= regEnd))
@@ -199,7 +199,7 @@ public sealed partial class Lowering
             var regEnd = regStart + regType.Size;
             if ((index == numRegs - 1) && !varTypeUsesFloatReg(regType))
             {
-                regEnd = regStart + Configuration.REGSIZE_BYTES;
+                regEnd = Math.Max(regEnd, regStart + Configuration.REGSIZE_BYTES);
             }
 
             var regEntry = use;

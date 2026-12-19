@@ -73,25 +73,25 @@ public sealed partial class CodeGen
         {
             case (TYP_FLOAT, TYP_INT):
             {
-                ins = cast.IsUnsigned ? INS_f32_convert_u_i32 : INS_f32_convert_s_i32;
+                ins = cast.IsUnsigned ? INS_f32_convert_i32_u : INS_f32_convert_i32_s;
                 break;
             }
 
             case (TYP_DOUBLE, TYP_INT):
             {
-                ins = cast.IsUnsigned ? INS_f64_convert_u_i32 : INS_f64_convert_s_i32;
+                ins = cast.IsUnsigned ? INS_f64_convert_i32_u : INS_f64_convert_i32_s;
                 break;
             }
 
             case (TYP_FLOAT, TYP_LONG):
             {
-                ins = cast.IsUnsigned ? INS_f32_convert_u_i64 : INS_f32_convert_s_i64;
+                ins = cast.IsUnsigned ? INS_f32_convert_i64_u : INS_f32_convert_i64_s;
                 break;
             }
 
             case (TYP_DOUBLE, TYP_LONG):
             {
-                ins = cast.IsUnsigned ? INS_f64_convert_u_i64 : INS_f64_convert_s_i64;
+                ins = cast.IsUnsigned ? INS_f64_convert_i64_u : INS_f64_convert_i64_s;
                 break;
             }
 

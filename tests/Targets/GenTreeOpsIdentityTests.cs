@@ -70,6 +70,8 @@ internal static class GenTreeOpsIdentityTests
         {
             var mulLongType = Configuration.TARGET_ARM64 ? typeof(GenTreeOp) : typeof(GenTreeMultiRegOp);
             Assert.That(GT_MUL_LONG.StructType, Is.EqualTo(mulLongType));
+            Assert.That((GT_MUL_LONG.DebugKind & GenTreeDebugOperKind.DBK_NOTHIR) != 0,
+                Is.EqualTo(Configuration.TARGET_ARM64));
         }
     }
 }

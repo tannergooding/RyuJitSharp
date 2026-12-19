@@ -30,7 +30,16 @@ public sealed partial class Lowering
             if (Configuration.FEATURE_MULTIREG_RET &&
                 compiler.compMethodReturnsMultiRegRetType && (value.Oper is GT_LCL_VAR))
             {
-                _ = CheckMultiRegLclVar(value.AsLclVar(), compiler.compRetTypeDesc.ReturnRegCount);
+                ref var descriptor = ref compiler.lvaGetDesc(value.AsLclVar().LclNum);
+                if (Configuration.DEBUG)
+                {
+                    assert(!descriptor.lvPromoted || descriptor.lvDoNotEnregister);
+                }
+
+                if (!varTypeIsSimd(value.Type))
+                {
+                    compiler.lvaSetVarDoNotEnregister(value.AsLclVar().LclNum, DoNotEnregisterReason.BlockOp);
+                }
             }
             if (Configuration.DEBUG && (varTypeIsStruct(ret.Type) != varTypeIsStruct(value.Type)))
             {
@@ -143,10 +152,7 @@ public sealed partial class Lowering
                 assert(descriptor.lvIsMultiRegRet);
                 if (descriptor.lvDoNotEnregister || !descriptor.IsEnregisterableType)
                 {
-                    if (!value.IsMultiRegLclVar)
-                    {
-                        MakeSrcContained(ret, value);
-                    }
+                    MakeSrcContained(ret, value);
                 }
             }
         }

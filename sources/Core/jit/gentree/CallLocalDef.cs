@@ -7,11 +7,23 @@ namespace RyuJitSharp;
 
 public readonly struct CallLocalDef(GenTreeLclVarCommon def, bool isEntire, nint offset, ValueSize size) : ILocalDef
 {
-    public GenTreeLclVarCommon DefNode => def;
+    public GenTree DefNode => def;
 
     public int LclNum => def.LclNum;
 
     public int MultiDefIndex => BAD_VAR_NUM;
+
+    public GenTreeFlags Flags
+    {
+        get
+        {
+            return def.Flags;
+        }
+        set
+        {
+            def.Flags = value;
+        }
+    }
 
     public bool IsEntire(Compiler compiler) => isEntire;
 

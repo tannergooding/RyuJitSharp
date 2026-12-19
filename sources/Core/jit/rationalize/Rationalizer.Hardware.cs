@@ -229,7 +229,7 @@ public sealed partial class Rationalizer
         else if (effects.IsLirInvariantInRange(CompilerInstance, second, node))
         {
             var targetType = TYP_UNDEF;
-            if (second.IsEmbeddedMaskingCompatible(CompilerInstance, size / baseType.Size, ref targetType))
+            if (second.IsEmbeddedMaskingCompatible(CompilerInstance, size, size / baseType.Size, ref targetType))
             {
                 if (targetType is not TYP_UNDEF)
                 {

@@ -284,31 +284,6 @@ public partial class Compiler
 
         fgValidateIRForTailCall(call);
         assert(compCurBB is not null);
-        if (compCurBB.Kind is BBJ_ALWAYS)
-        {
-            var currentBlock = compCurBB;
-            var targetBlock = currentBlock.Target;
-            fgRemoveRefPred(currentBlock.TargetEdge);
-            if (currentBlock.hasProfileWeight && targetBlock.hasProfileWeight)
-            {
-                targetBlock.decreaseBBProfileWeight(currentBlock.bbWeight);
-                if (targetBlock.NumSucc > 0)
-                {
-                    JITDUMP($"Flow removal out of {FMT_BB(currentBlock.bbNum)} needs to be propagated. Data {(fgPgoConsistent ? "is now" : "was already")} inconsistent.\n");
-                    fgPgoConsistent = false;
-                }
-            }
-        }
-        else
-        {
-            assert(compCurBB.Kind is BBJ_RETURN);
-        }
-
-        if (Configuration.FEATURE_TAILCALL_OPT_SHARED_RETURN || gtIsRecursiveCall(call))
-        {
-            compCurBB.SetKindAndTargetEdge(BBJ_RETURN, null);
-        }
-
         assert(fgMorphStmt is not null);
         if (Configuration.DEBUG)
         {
@@ -319,7 +294,7 @@ public partial class Compiler
             }
             else
             {
-                assert(statementExpression.Oper is GT_RETURN or GT_STORE_LCL_VAR or GT_COMMA);
+                assert(statementExpression.Oper is GT_RETURN or GT_STORE_LCL_VAR or GT_STORE_LCL_VARS or GT_COMMA);
                 if (statementExpression.Oper is GT_COMMA)
                 {
                     assert(statementExpression.AsOp().Op2.IsNothingNode);
@@ -327,6 +302,8 @@ public partial class Compiler
 
                 var treeWithCall = statementExpression.Oper is GT_COMMA
                     ? statementExpression.AsOp().Op1
+                    : statementExpression.Oper is GT_STORE_LCL_VARS
+                    ? statementExpression.AsStoreLclVars().Data
                     : statementExpression.AsUnOp().Op1;
                 while (treeWithCall.Oper is GT_CAST)
                 {
@@ -344,6 +321,28 @@ public partial class Compiler
         }
         else
         {
+            if (compCurBB.Kind is BBJ_ALWAYS)
+            {
+                var currentBlock = compCurBB;
+                var targetBlock = currentBlock.Target;
+                fgRemoveRefPred(currentBlock.TargetEdge);
+                if (currentBlock.hasProfileWeight && targetBlock.hasProfileWeight)
+                {
+                    targetBlock.decreaseBBProfileWeight(currentBlock.bbWeight);
+                    if (targetBlock.NumSucc > 0)
+                    {
+                        JITDUMP($"Flow removal out of {FMT_BB(currentBlock.bbNum)} needs to be propagated. Data {(fgPgoConsistent ? "is now" : "was already")} inconsistent.\n");
+                        fgPgoConsistent = false;
+                    }
+                }
+
+                compCurBB.SetKindAndTargetEdge(BBJ_RETURN, null);
+            }
+            else
+            {
+                assert(compCurBB.Kind is BBJ_RETURN);
+            }
+
             var nextStatement = fgMorphStmt.NextStmt;
             JITDUMP("Remove all stmts after the call.\n");
             while (nextStatement is not null)
@@ -554,8 +553,12 @@ public partial class Compiler
 
             assert(!call.CanTailCall);
 
+            var statementRoot = compCurStmt?.RootNode;
+            var hasDirectDestination = (statementRoot is not null) &&
+                (statementRoot.Oper is GT_STORE_LCL_VAR or GT_STORE_LCL_VARS) &&
+                (statementRoot.AsUnOp().Op1 == call);
             if (Configuration.FEATURE_MULTIREG_RET && fgGlobalMorph &&
-                call.HasMultiRegRetVal && varTypeIsStruct(call.Type))
+                call.HasMultiRegRetVal && varTypeIsStruct(call.Type) && !hasDirectDestination)
             {
                 // Finish the multi-register return spill deferred for a possible tail call.
                 call.Args.ResetFinalArgsAndAbiInfo();

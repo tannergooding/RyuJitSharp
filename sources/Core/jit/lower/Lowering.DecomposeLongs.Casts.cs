@@ -165,12 +165,6 @@ public sealed partial class Lowering
                     hiResult = _compiler.gtNewZeroConNode(TYP_INT);
                     Range().InsertAfter(loResult, hiResult);
                 }
-                else if (!use.IsDummyUse() && (use.User().Oper is GT_MUL))
-                {
-                    // MUL_LONG consumes the int operands directly, so avoid creating dead high halves.
-                    assert(use.User().AsOp().Is64RsltMul);
-                    return cast.Next;
-                }
                 else if (varTypeIsUnsigned(srcType))
                 {
                     loResult = EnsureIntSized(cast.Op1, !cast.IsUnsigned);

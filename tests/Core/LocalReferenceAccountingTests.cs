@@ -230,6 +230,48 @@ internal static unsafe class LocalReferenceAccountingTests
         });
     }
 
+    [Test]
+    public static void StoreLclVarsTreeDefinitionsDisqualifySingleDefCandidates()
+    {
+        WithCompiler(false, compiler => {
+            ref var local = ref compiler.lvaTable[0];
+            local.lvSingleDefRegCandidate = true;
+            local.lvAllDefsAreNoGc = true;
+            var store = new GenTreeStoreLclVars(compiler.gtNewIconNode(TYP_INT, 0),
+                [new GenTreeStoreLclVars.Destination { LclNum = 0 }]);
+            var block = TreeBlock(compiler, BB_UNITY_WEIGHT, store);
+            compiler.fgFirstBB = compiler.fgLastBB = block;
+
+            compiler.lvaComputeRefCounts(false, false);
+
+            AssertCounts(compiler, 0, 1, BB_UNITY_WEIGHT);
+            Assert.That(local.lvAllDefsAreNoGc, Is.False);
+            Assert.That(local.lvSingleDefRegCandidate, Is.False);
+            Assert.That(local.lvDisqualifySingleDefRegCandidate, Is.True);
+        });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public static void LirStoreLclVarsDefinitionsUseEligibleEhDefinitionWeights(bool doNotEnregister)
+    {
+        WithCompiler(false, compiler => {
+            ref var local = ref compiler.lvaTable[0];
+            local.lvTracked = true;
+            local.lvDoNotEnregister = doNotEnregister;
+            SetLiveInOutOfHandler(ref local, true);
+            var data = compiler.gtNewIconNode(TYP_INT, 1);
+            var store = new GenTreeStoreLclVars(data, [new GenTreeStoreLclVars.Destination { LclNum = 0 }]);
+            var read = compiler.gtNewLclvNode(TYP_INT, 0);
+            var block = LirBlock(4 * BB_UNITY_WEIGHT, data, store, read);
+            compiler.fgFirstBB = compiler.fgLastBB = block;
+
+            compiler.lvaComputeRefCounts(true, false);
+
+            AssertCounts(compiler, 0, 2, (doNotEnregister ? 8 : 4) * BB_UNITY_WEIGHT);
+        });
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public static void PromotedStructAccountingUsesCanonicalParentFieldPropagation(bool dependent)

@@ -28,7 +28,7 @@ public partial class CSE_HeuristicParameterized : CSE_HeuristicCommon
 
     protected const int NumParameters = 25;
     protected const int BooleanScale = 5;
-    protected const int MaxSteps = 65;
+    protected const int MaxSteps = 128;
 
     private static ReadOnlySpan<double> s_defaultParameters =>
     [

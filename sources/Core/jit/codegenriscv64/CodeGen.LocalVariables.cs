@@ -98,7 +98,7 @@ public sealed partial class CodeGen
         }
 
         ref var varDsc = ref _compiler.lvaGetDesc(lclNode.LclNum);
-        if (lclNode.IsMultiReg)
+        if (lclNode.IsMultiRegStore)
         {
             if (Configuration.TARGET_RISCV64)
             {
@@ -189,6 +189,7 @@ public sealed partial class CodeGen
             }
 
             genProduceReg(lclNode);
+            genReportSameRegGCStore(targetType, data, dataReg, targetReg);
         }
     }
 

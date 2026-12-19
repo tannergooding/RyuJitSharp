@@ -41,7 +41,7 @@ public unsafe partial struct CILJit : ICorJitCompiler.Interface
 
     public readonly void ProcessShutdownWork(ICorStaticInfo* staticInfo)
     {
-        jitShutdown(false);
+        jitShutdown();
         Compiler.ProcessShutdownWork(staticInfo);
     }
 

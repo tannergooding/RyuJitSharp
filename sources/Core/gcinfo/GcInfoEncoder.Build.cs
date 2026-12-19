@@ -129,7 +129,8 @@ public sealed unsafe partial class GcInfoEncoder : IDisposable
         var hasContext = m_GenericsInstContextStackSlot != NO_STACK_SLOT;
         var hasReversePInvokeFrame = m_ReversePInvokeFrameSlot != NO_STACK_SLOT;
         var slim = !m_IsVarArg && !hasCookie && !hasContext && m_InterruptibleRanges.Count == 0 &&
-                   !hasReversePInvokeFrame && (m_StackBaseRegister == NO_REGISTER_OR_AREA || (m_StackBaseRegister ^ 5u) == 0) &&
+                   !hasReversePInvokeFrame &&
+                   (m_StackBaseRegister == NO_REGISTER_OR_AREA || NormalizeStackBaseRegister(m_StackBaseRegister) == 0) &&
                    !m_WantsReportOnlyLeaf && m_SizeOfEditAndContinuePreservedArea == NO_REGISTER_OR_AREA;
 
         Write(m_Info1, slim ? 0u : 1u, 1, GcInfoField.FlagsSize);
@@ -170,18 +171,20 @@ public sealed unsafe partial class GcInfoEncoder : IDisposable
 
         if (hasCookie)
         {
-            WriteSigned(m_Info1, m_GSCookieStackSlot >> 3, GS_COOKIE_STACK_SLOT_ENCBASE, GcInfoField.GsCookieSize);
+            WriteSigned(m_Info1, NormalizeStackSlot(m_GSCookieStackSlot),
+                        GS_COOKIE_STACK_SLOT_ENCBASE, GcInfoField.GsCookieSize);
         }
 
         if (hasContext)
         {
-            WriteSigned(m_Info1, m_GenericsInstContextStackSlot >> 3,
+            WriteSigned(m_Info1, NormalizeStackSlot(m_GenericsInstContextStackSlot),
                         GENERICS_INST_CONTEXT_STACK_SLOT_ENCBASE, GcInfoField.GenericsCtxSize);
         }
 
         if (!slim && m_StackBaseRegister != NO_REGISTER_OR_AREA)
         {
-            WriteUnsigned(m_Info1, m_StackBaseRegister ^ 5u, STACK_BASE_REGISTER_ENCBASE, GcInfoField.StackBaseSize);
+            WriteUnsigned(m_Info1, NormalizeStackBaseRegister(m_StackBaseRegister),
+                          STACK_BASE_REGISTER_ENCBASE, GcInfoField.StackBaseSize);
         }
 
         if (m_SizeOfEditAndContinuePreservedArea != NO_REGISTER_OR_AREA)
@@ -192,14 +195,15 @@ public sealed unsafe partial class GcInfoEncoder : IDisposable
 
         if (hasReversePInvokeFrame)
         {
-            WriteSigned(m_Info1, m_ReversePInvokeFrameSlot >> 3, REVERSE_PINVOKE_FRAME_ENCBASE,
+            WriteSigned(m_Info1, NormalizeStackSlot(m_ReversePInvokeFrameSlot), REVERSE_PINVOKE_FRAME_ENCBASE,
                         GcInfoField.ReversePInvokeFrameSize);
         }
 
-        if (!slim)
+        if (!slim && HAS_FIXED_STACK_PARAMETER_SCRATCH_AREA)
         {
             assert(m_SizeOfStackOutgoingAndScratchArea != NO_REGISTER_OR_AREA);
-            WriteUnsigned(m_Info1, m_SizeOfStackOutgoingAndScratchArea >> 3, SIZE_OF_STACK_AREA_ENCBASE, GcInfoField.FixedAreaSize);
+            WriteUnsigned(m_Info1, NormalizeSizeOfStackArea(m_SizeOfStackOutgoingAndScratchArea),
+                          SIZE_OF_STACK_AREA_ENCBASE, GcInfoField.FixedAreaSize);
         }
 
         return slim;
@@ -384,11 +388,11 @@ public sealed unsafe partial class GcInfoEncoder : IDisposable
                 {
                     var field = group == 1 ? GcInfoField.StackSlotSize : GcInfoField.UntrackedSlotSize;
                     Write(m_Info1, (nuint)slot.Base, 2, field);
-                    var offset = slot.SpOffset >> 3;
+                    var offset = NormalizeStackSlot(slot.SpOffset);
 
                     if (index > 0 && previous.Flags == (group == 1 ? GcSlotFlags.GC_SLOT_BASE : GcSlotFlags.GC_SLOT_UNTRACKED))
                     {
-                        WriteUnsigned(m_Info1, unchecked((uint)(offset - (previous.SpOffset >> 3))),
+                        WriteUnsigned(m_Info1, unchecked((uint)(offset - NormalizeStackSlot(previous.SpOffset))),
                                       STACK_SLOT_DELTA_ENCBASE, field);
                     }
                     else

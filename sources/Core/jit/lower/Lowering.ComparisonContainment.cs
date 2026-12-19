@@ -16,6 +16,7 @@ public sealed partial class Lowering
             var op2 = cmp.Op2;
             var op1Type = op1.Type;
             var op2Type = op2.Type;
+            var sameWidthTypes = (op1Type == op2Type) || (varTypeIsI(op1Type) && varTypeIsI(op2Type));
 
             if (varTypeIsFloating(op1Type))
             {
@@ -45,7 +46,7 @@ public sealed partial class Lowering
 
             bool CanCompareAtMemoryWidth(GenTree memoryOp, GenTree otherOp)
             {
-                if (memoryOp.Type == otherOp.Type)
+                if ((memoryOp.Type == otherOp.Type) || (varTypeIsI(memoryOp.Type) && varTypeIsI(otherOp.Type)))
                 {
                     return true;
                 }
@@ -65,7 +66,7 @@ public sealed partial class Lowering
 
             if (CheckImmedAndMakeContained(cmp, op2))
             {
-                if (op1Type == op2Type)
+                if (sameWidthTypes)
                 {
                     TryMakeSrcContainedOrRegOptional(cmp, op1);
                 }
@@ -90,7 +91,7 @@ public sealed partial class Lowering
                     MakeSrcContained(cmp, op1);
                 }
 
-                if ((op1Type == op2Type) && !op1.IsContained && !op2.IsContained)
+                if (sameWidthTypes && !op1.IsContained && !op2.IsContained)
                 {
                     var candidate = op1.Oper.IsCnsIntOrI ? op2 : PreferredRegOptionalOperand(op1, op2);
                     if (IsSafeToMarkRegOptional(cmp, candidate))
@@ -153,6 +154,10 @@ public sealed partial class Lowering
                     if ((operand.Oper is GT_NEG) && (operand.AsUnOp().Op1 is GenTreeCast negatedCast))
                     {
                         cast = negatedCast;
+                    }
+                    else if (operand.Oper is GT_BFIZ)
+                    {
+                        cast = operand.AsOp().Op1 as GenTreeCast;
                     }
 
                     cast?.CastOp.IsRegOptional = false;

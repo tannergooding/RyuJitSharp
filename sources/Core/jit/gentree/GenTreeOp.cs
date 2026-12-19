@@ -196,42 +196,6 @@ public class GenTreeOp : GenTreeUnOp
         return true;
     }
 
-    // The 32-bit lowering path must preserve the MUL_LONG-compatible tree shape from morph through decomposition.
-    [System.Diagnostics.Conditional("DEBUG")]
-    public void DebugCheckLongMul()
-    {
-        if (Configuration.TARGET_64BIT || Configuration.TARGET_WASM)
-        {
-            FatalJitException.ThrowFatalJitException(FatalJitErrorCode.LongMultiplyShapeChecksAreOnlySupportedOnNonWasm32BitTargets);
-            return;
-        }
-
-        assert(Oper is GT_MUL);
-        assert(Is64RsltMul);
-        assert(Type is TYP_LONG);
-        assert(!HasOverflowCheck);
-
-        var op1 = Op1;
-        var op2 = Op2;
-
-        assert(op1.Type is TYP_LONG);
-        assert(op2.Type is TYP_LONG);
-
-        assert((op1.Oper is GT_CAST) && (op1.AsCast().CastOp.Type.ActualType is TYP_INT));
-        assert(!op1.HasOverflowCheck);
-
-        assert(((op2.Oper is GT_CAST) && (op2.AsCast().CastOp.Type.ActualType is TYP_INT)) ||
-            (op2.Oper.IsIntegralConst && FitsIn(TYP_INT, op2.AsIntConCommon().IntegralValue)));
-        assert(!op2.HasOverflowCheckEx);
-
-        var op1ZeroExtends = op1.AsCast().IsUnsigned;
-        var op2ZeroExtends = op2.Oper is GT_CAST ? op2.AsCast().IsUnsigned : op2.AsIntConCommon().IntegralValue >= 0;
-        var op2AnyExtensionIsSuitable = op2.Oper.IsIntegralConst && op2ZeroExtends;
-        assert((op1ZeroExtends == op2ZeroExtends) || op2AnyExtensionIsSuitable);
-
-        assert(op1.AsCast().IsUnsigned == IsUnsigned);
-    }
-
 #nullable disable
     public ref GenTree Op2Ref => ref _op2;
 #nullable restore

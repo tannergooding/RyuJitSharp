@@ -161,7 +161,7 @@ public partial class Compiler
                 else
                 {
                     var nextStatement = optVNAssertionPropCurStmt(block, statement);
-                    madeChanges |= optAssertionPropagatedCurrentStmt;
+                    madeChanges |= optAssertionPropagatedCurrentStmt || optAssertionPropNonFaultingCurrentStmt;
                     if (Configuration.DEBUG)
                     {
                         madeChanges |= baseTreeID != compGenTreeID;
@@ -200,6 +200,8 @@ public partial class Compiler
         }
 
         optAssertionTraitsInit(optAssertionCount == 0 ? (AssertionIndex)1 : optAssertionCount);
+        Metrics.GlobalAssertionCount = optAssertionCount;
+        Metrics.GlobalAssertionOverflow = optAssertionOverflow;
 
         if (optAssertionCount == 0)
         {
@@ -209,6 +211,7 @@ public partial class Compiler
                 block.bbAssertionIn = BitVecOps.MakeEmpty(apTraits);
             }
 
+            optKnownBitsPhiCache = null;
             return madeChanges ? PhaseStatus.MODIFIED_EVERYTHING : PhaseStatus.MODIFIED_NOTHING;
         }
 
@@ -263,6 +266,7 @@ public partial class Compiler
 
                 var previousStatement = statement == block.FirstStmt ? null : statement.PrevStmt;
                 optAssertionPropagatedCurrentStmt = false;
+                optAssertionPropNonFaultingCurrentStmt = false;
 
                 for (var tree = statement.TreeListBegin; tree is not null; tree = tree.Next)
                 {
@@ -290,6 +294,13 @@ public partial class Compiler
                         BitVecOps.AddElemD(apTraits, assertions, tree.AssertionInfo.AssertionIndex - 1);
                     }
                 }
+
+                if (optAssertionPropNonFaultingCurrentStmt)
+                {
+                    madeChanges = true;
+                }
+
+                optAssertionPropUpdateNonFaultingStmt(block, statement);
 
                 if (optAssertionPropagatedCurrentStmt)
                 {
@@ -343,6 +354,7 @@ public partial class Compiler
             optAssertionPropagatedCurrentStmt = false;
         }
 
+        optKnownBitsPhiCache = null;
         return madeChanges ? PhaseStatus.MODIFIED_EVERYTHING : PhaseStatus.MODIFIED_NOTHING;
     }
 }

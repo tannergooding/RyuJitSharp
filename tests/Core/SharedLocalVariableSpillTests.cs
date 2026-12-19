@@ -62,7 +62,7 @@ internal static unsafe class SharedLocalVariableSpillTests
         {
             var flags = tree.Flags;
 
-            codeGen.genSpillVar(tree);
+            CodeGenSpillVariableTests.Spill(codeGen, tree);
 
             var descriptor = LastInstruction(codeGen.Emitter) ??
                 throw new AssertionException("The local spill did not record a store.");
@@ -104,7 +104,7 @@ internal static unsafe class SharedLocalVariableSpillTests
             codeGen.GCInfo.gcMarkRegPtrVal(IntegerRegister, type);
             var flags = tree.Flags;
 
-            codeGen.genSpillVar(tree);
+            CodeGenSpillVariableTests.Spill(codeGen, tree);
 
             var descriptor = LastInstruction(codeGen.Emitter) ??
                 throw new AssertionException("The GC local spill did not record a store.");
@@ -131,7 +131,7 @@ internal static unsafe class SharedLocalVariableSpillTests
             compiler.lvaTable[0].lvIsOSRLocal = true;
             compiler.lvaTable[0].lvIsStructField = true;
 
-            codeGen.genSpillVar(tree);
+            CodeGenSpillVariableTests.Spill(codeGen, tree);
 
             var descriptor = LastInstruction(codeGen.Emitter) ??
                 throw new AssertionException("The OSR field spill did not record a store.");
@@ -164,7 +164,7 @@ internal static unsafe class SharedLocalVariableSpillTests
             }
             var flags = tree.Flags;
 
-            codeGen.genSpillVar(tree);
+            CodeGenSpillVariableTests.Spill(codeGen, tree);
 
             Assert.That(CurrentCount(codeGen.Emitter), Is.Zero);
             Assert.That(codeGen.RegSet.GetMaskVars(), Is.EqualTo(Mask(UnrelatedRegister)));
@@ -201,7 +201,7 @@ internal static unsafe class SharedLocalVariableSpillTests
             var refs = codeGen.GCInfo.gcRegGCrefSetCur;
             var flags = tree.Flags;
 
-            codeGen.genSpillVar(tree);
+            CodeGenSpillVariableTests.Spill(codeGen, tree);
 
             Assert.That(CurrentCount(codeGen.Emitter), Is.Zero);
             Assert.That(codeGen.RegSet.GetMaskVars(), Is.EqualTo(mask));
@@ -232,7 +232,7 @@ internal static unsafe class SharedLocalVariableSpillTests
             }
             var flags = tree.Flags;
 
-            codeGen.genSpillVar(tree);
+            CodeGenSpillVariableTests.Spill(codeGen, tree);
 
             Assert.That(CurrentCount(codeGen.Emitter), Is.Zero);
             Assert.That(codeGen.RegSet.GetMaskVars(), Is.EqualTo(Mask(UnrelatedRegister)));
@@ -253,7 +253,7 @@ internal static unsafe class SharedLocalVariableSpillTests
         {
             var flags = tree.Flags;
 
-            codeGen.genSpillVar(tree);
+            CodeGenSpillVariableTests.Spill(codeGen, tree);
 
             Assert.That(CurrentCount(codeGen.Emitter), Is.EqualTo(4));
             Assert.That(CurrentSize(codeGen.Emitter), Is.EqualTo(16));
@@ -278,7 +278,7 @@ internal static unsafe class SharedLocalVariableSpillTests
             compiler.lvaTable[0]._lvLiveInOutOfHandler = !singleDef;
             var flags = tree.Flags;
 
-            codeGen.genSpillVar(tree);
+            CodeGenSpillVariableTests.Spill(codeGen, tree);
 
             Assert.That(CurrentCount(codeGen.Emitter), Is.Zero);
             Assert.That(codeGen.RegSet.GetMaskVars(), Is.EqualTo(Mask(UnrelatedRegister)));
@@ -302,7 +302,8 @@ internal static unsafe class SharedLocalVariableSpillTests
             codeGen.GCInfo.gcMarkRegPtrVal(IntegerRegister, TYP_REF);
             var flags = tree.Flags;
 
-            var error = Assert.Throws<FatalJitException>(() => codeGen.genSpillVar(tree));
+            var error = Assert.Throws<FatalJitException>(
+                () => CodeGenSpillVariableTests.Spill(codeGen, tree));
 
             Assert.That(error, Has.Property(nameof(FatalJitException.Result)).EqualTo(CorJitResult.CORJIT_SKIPPED));
             Assert.That(error, Has.Message.EqualTo("Variable locations outside AMD64 are not implemented."));

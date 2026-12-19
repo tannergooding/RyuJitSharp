@@ -323,7 +323,7 @@ public sealed unsafe class EfficientEdgeCountInstrumentor : Instrumentor
             assert(probe.SchemaIndex == -1);
             probe.SchemaIndex = schema.Count;
             schema.Add(new ICorJitInfo.PgoInstrumentationSchema {
-                Count = BlockCountInstrumentor.CounterSlots,
+                Count = Compiler.opts.compPgoCounterSlots,
                 Other = EfficientEdgeCountBlockToKey(probe.Target),
                 InstrumentationKind = Compiler.opts.compCollect64BitCounts
                     ? ICorJitInfo.PgoInstrumentationKind.EdgeLongCount
@@ -337,8 +337,8 @@ public sealed unsafe class EfficientEdgeCountInstrumentor : Instrumentor
 
     public override void Instrument(BasicBlock block, List<ICorJitInfo.PgoInstrumentationSchema> schema, byte* profileMemory)
     {
-        var interlocked = JitConfig.JitInterlockedProfiling > 0;
-        var scalable = JitConfig.JitScalableProfiling > 0;
+        var interlocked = Compiler.opts.compPgoInterlocked;
+        var scalable = Compiler.opts.compPgoScalable;
         JITDUMP($"Using {(!interlocked && !scalable ? "unsynchronized"
             : interlocked && scalable ? "both interlocked and scalable"
             : interlocked ? "interlocked" : "scalable")} probes\n");
@@ -356,10 +356,10 @@ public sealed unsafe class EfficientEdgeCountInstrumentor : Instrumentor
             var entry = schema[index];
             assert(entry.InstrumentationKind is ICorJitInfo.PgoInstrumentationKind.EdgeIntCount
                 or ICorJitInfo.PgoInstrumentationKind.EdgeLongCount);
-            var counter = profileMemory + entry.Offset;
 
-            if (Configuration.DEBUG && JitConfig.JitPropagateSynthesizedCountsToProfileData > 0)
+            if (Compiler.fgShouldWriteSynthesizedCounts())
             {
+                var counter = profileMemory + entry.Offset;
                 var edge = Compiler.fgGetPredForBlock(probe.Target, probe.Source);
                 if (edge is not null)
                 {
@@ -399,7 +399,8 @@ public sealed unsafe class EfficientEdgeCountInstrumentor : Instrumentor
 
             var countType = entry.InstrumentationKind is ICorJitInfo.PgoInstrumentationKind.EdgeIntCount
                 ? TYP_INT : TYP_LONG;
-            var increment = BlockCountInstrumentor.CreateCounterIncrement(Compiler, counter, countType);
+            var increment = BlockCountInstrumentor.CreateCounterIncrement(
+                Compiler, profileMemory, entry.Offset, countType);
             Compiler.fgInsertStmtAtBeg(instrumentedBlock, Compiler.gtNewStmt(increment));
             if (probe.Kind is not EdgeKind.Duplicate)
             {

@@ -73,7 +73,7 @@ public sealed partial class CodeGen
 
             assert((node.Oper is GT_XCHG) || !varTypeIsSmall(node.Type));
 
-            var dataSize = arm64Data.Type.EmitActualSize;
+            var dataSize = node.Type.EmitActualSize;
 
             if (_compiler.compOpportunisticallyDependsOn(InstructionSet_Atomics))
             {
@@ -461,7 +461,7 @@ public sealed partial class CodeGen
             var dataReg = data.RegNum;
             var addressReg = address.RegNum;
             var comparandReg = arm64Comparand.RegNum;
-            var dataSize = data.Type.EmitActualSize;
+            var dataSize = tree.Type.EmitActualSize;
 
             genConsumeAddress(address);
             genConsumeRegs(data);

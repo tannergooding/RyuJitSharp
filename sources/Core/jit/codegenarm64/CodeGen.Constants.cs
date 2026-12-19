@@ -108,21 +108,20 @@ public partial class CodeGen
                         }
                         else
                         {
-                            // SIMD12 uses the full SIMD16 payload for native broadcast selection.
                             var value = vector.SimdVal;
-                            if (!value.AsSpan<int>()[..(is8 ? 2 : 4)].ContainsAnyExcept(value.i32[0]) &&
+                            if (vector.IsBroadcast(TYP_INT) &&
                                 Emitter.emitIns_valid_imm_for_movi(value.i32[0], EA_4BYTE))
                             {
                                 emit.emitIns_R_I(INS_movi, attr, targetReg, value.i32[0],
                                     is8 ? INS_OPTS_2S : INS_OPTS_4S);
                             }
-                            else if (!value.AsSpan<short>()[..(is8 ? 4 : 8)].ContainsAnyExcept(value.i16[0]) &&
+                            else if (vector.IsBroadcast(TYP_SHORT) &&
                                      Emitter.emitIns_valid_imm_for_movi(value.i16[0], EA_2BYTE))
                             {
                                 emit.emitIns_R_I(INS_movi, attr, targetReg, value.i16[0],
                                     is8 ? INS_OPTS_4H : INS_OPTS_8H);
                             }
-                            else if (!value.AsSpan<sbyte>()[..(is8 ? 8 : 16)].ContainsAnyExcept(value.i8[0]) &&
+                            else if (vector.IsBroadcast(TYP_BYTE) &&
                                      Emitter.emitIns_valid_imm_for_movi(value.i8[0], EA_1BYTE))
                             {
                                 emit.emitIns_R_I(INS_movi, attr, targetReg, value.i8[0],

@@ -2,6 +2,7 @@
 
 using NUnit.Framework;
 using static RyuJitSharp.Globals;
+using static RyuJitSharp.GenTreeFlags;
 using static RyuJitSharp.emitAttr;
 using static RyuJitSharp.genTreeOps;
 using static RyuJitSharp.instruction;
@@ -13,8 +14,9 @@ namespace RyuJitSharp.UnitTests;
 [NonParallelizable]
 internal static unsafe class Arm64Simd12IndirectLoadTests
 {
-    [Test]
-    public static void LoadsEightBytesThenInsertsTheUpperFourBytes()
+    [TestCase(false)]
+    [TestCase(true)]
+    public static void LoadsEightBytesThenInsertsTheUpperFourBytes(bool isVolatile)
     {
         if (!Configuration.TARGET_ARM64 || !Configuration.FEATURE_SIMD)
         {
@@ -29,12 +31,20 @@ internal static unsafe class Arm64Simd12IndirectLoadTests
             {
                 RegNum = REG_ARM64_V0,
             };
+            if (isVolatile)
+            {
+                load.Flags |= GTF_IND_VOLATILE;
+            }
             codeGen.InternalRegisters.Add(load, RBM_ARM64_R10);
 
-            codeGen.genLoadIndTypeSimd12(load);
+            codeGen.genCodeForIndirArmArch(load);
 
             var descriptors = Arm64CodeGenLocalVariableTests.Descriptors(codeGen.Emitter);
-            Assert.That(descriptors, Has.Count.EqualTo(3));
+            Assert.That(descriptors, Has.Count.EqualTo(isVolatile ? 4 : 3));
+            if (isVolatile)
+            {
+                Assert.That(descriptors[^1].idIns(), Is.EqualTo(INS_dmb));
+            }
 
             Assert.That(descriptors[0].idIns(), Is.EqualTo(INS_ldr));
             Assert.That(descriptors[0].idOpSize(), Is.EqualTo(EA_8BYTE));

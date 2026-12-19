@@ -4,6 +4,7 @@
 // Original source is Copyright (c) .NET Foundation and Contributors. Licensed under the MIT License (MIT).
 
 using System;
+using System.Collections.Generic;
 
 namespace RyuJitSharp;
 
@@ -13,6 +14,7 @@ public sealed partial class Lowering
     {
         private readonly Compiler _compiler;
         private readonly Lowering _lowering;
+        private List<int>? _storeLclVarsTemps;
         private LIR.Range? _range;
 
         public DecomposeLongs(Compiler compiler, Lowering lowering)
@@ -69,6 +71,11 @@ public sealed partial class Lowering
                     tree.AsLclVarCommon().LclNum = varDsc.lvFieldLclStart;
                     return tree.Next;
                 }
+            }
+
+            if (tree.Oper is GT_STORE_LCL_VARS)
+            {
+                return DecomposeStoreLclVars(tree.AsStoreLclVars());
             }
 
             if ((tree.Type is not TYP_LONG) &&
@@ -217,9 +224,9 @@ public sealed partial class Lowering
                     break;
                 }
 
-                case GT_MUL:
+                case GT_MUL_LONG:
                 {
-                    nextNode = DecomposeMul(ref use);
+                    nextNode = DecomposeMulLong(ref use);
                     break;
                 }
 

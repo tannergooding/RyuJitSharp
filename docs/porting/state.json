@@ -10,8 +10,13 @@
   "checkpoint": {
     "csharpBaselineCommit": "a305a61e3d6e9b1eabc4abcd4273b1b655979285",
     "stage": "full-runtime-parity-verification",
-    "nextAction": "Capture matched native/managed phase and codegen evidence for the c2e4466c30252873ebb828f1d95803d79ac8f03d RISC-V direct-call relocations, xarch emitter sizing/APX paths, mutable multi-register struct arguments, Span.Length assertion/range/VN changes, Wasm select/if-conversion, ARM64 widening-intrinsic, async importer, AliasSet, and value-number frontiers; available runtime JIT binaries are stamped 032b849d22cbf2eee40f63eb2c6156c2f54846e5 and 1d599674e31ad86ca9e6e1dad7055b531e4d58e4, not the pinned oracle. Then investigate the GenericCatch Importation diagnostic difference last observed at fcb04a83f3013e65d573dc0ec240c7a5a720db3a (native defers profile-weight checking after fgPgoDeferredInconsistency; managed checks weights), then continue recursive-tail-call-to-loop phase/codegen verification. Preserve the known broad win-arm64 Debug baseline of 10 failures (4 scalable TYP_SIMD clone, 3 embedded-FMA, 2 constant-count intrinsic, 1 jump-table) and 2 not executed; do not treat it as passing or attribute those failures to this batch. Keep D015/B322 accepted and dynamicTlsInputBoundary unresolved. Defer genAsyncResumeInfo until the B209 target-width table/emitter closure is ported and tested; Wasm GC-info and AMD64 unwind-V3 encoders remain unverified. Do not claim full runtime parity.",
-    "activeBatch": null,
+    "nextAction": "Continue at src/coreclr/jit/lsra.cpp @@ -125,6 +125,11 @@. The lower.h, lowerarmarch.cpp, lowerwasm.cpp, lowerxarch.cpp, and lower.cpp groups are dispositioned and ported where needed. Relevant additions include StoreLclVars checking/lowering, x64 pointer-width compares and null probes, Wasm delegate/vtable/block-store handling, and ARM64 shifted-bitfield compare containment. Focused arithmetic, comparison, and target-specific Debug/Release tests pass. Next reconcile LSRA's StoreLclVars register assignment and reference flags, then inspect the ARM32 double-register edge-resolution change against LinearScan.EdgeResolutionParallelMoves.cs. Keep pins at c2e4466c30252873ebb828f1d95803d79ac8f03d; isolated GenerateTables reproducibility, remaining source-path reconciliation, full-analysis Debug/Release acceptance, and exact-oracle checks remain pending. Preserve D015/B322, defer B209 async-resume data emission until its target-width table/emitter closure is ported and tested, and keep dynamic TLS input ownership unresolved.",
+    "activeBatch": {
+      "scope": "Reconcile every hunk in dotnet/runtime c2e4466c30252873ebb828f1d95803d79ac8f03d..a8f588a4a559f446820db4b870dfea9d0acbd3f7 under src/coreclr/jit and src/coreclr/inc, including the new KnownBits engine and the intrinsic-table input closure.",
+      "doneWhen": "Every changed path and hunk has a safe disposition; relevant managed code, tests, generator inputs and generated outputs are reconciled; exact-oracle behavior checks and required Debug/Release/target acceptance pass; state pins are advanced and the complete update is committed once and pushed as a fast-forward to origin/main.",
+      "validation": "Run isolated GenerateTables regeneration for any affected table inputs; focused Core and target tests plus full-analysis Debug/Release builds at the integration boundary; compare changed behavior against captured oracle a8f588a4a559f446820db4b870dfea9d0acbd3f7; retain known broad win-arm64 Debug baseline of 10 failures and 2 not executed as baseline, not a pass.",
+      "deferred": "Keep D015/B322 accepted and checkpoint.dynamicTlsInputBoundary unresolved. Do not port genAsyncResumeInfo until the B209 target-width table/emitter closure is ported and tested. Do not claim full runtime parity from source-sync evidence."
+    },
     "unresolvedConditionalCleanup": [],
     "unresolvedQueryCacheBoundaries": [
       "E03: isIntrinsicType now uses a per-Compiler last-handle boolean cache; the pinned repeated-handle profile is under artifacts\\e03-isintrinsictype. Keep primitive mappings and nullable/enum predicates direct pending repeated-handle evidence and complete output/tri-state semantics.",
@@ -26,7 +31,7 @@
     ],
     "dynamicTlsInputBoundary": {
       "status": "Unresolved; existing captures do not establish a stable native TLS index or reproducible EE allocation sequence.",
-      "nextAction": "Preserve process-order-sensitive differences without normalization or changing compiler constants. Revisit only after a new oracle capture or upstream correction supplies a reproducible EE allocation sequence."
+      "nextAction": "Obtain a matched native capture with a stable TLS index and reproducible EE allocation sequence, then reconcile any input-dependent differences. Do not change TLS constants or treat this unresolved input-ownership boundary as accepted."
     }
   },
   "sourceMap": [

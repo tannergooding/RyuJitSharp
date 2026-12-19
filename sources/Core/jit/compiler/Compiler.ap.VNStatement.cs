@@ -91,11 +91,8 @@ public partial class Compiler
             }
 
             case GT_MUL:
+            case GT_MUL_LONG when !Configuration.TARGET_64BIT:
             {
-                if ((tree.Flags & GTF_MUL_64RSLT) != 0)
-                {
-                    return WALK_CONTINUE;
-                }
                 break;
             }
 
@@ -173,9 +170,12 @@ public partial class Compiler
 
         var previous = statement == block.FirstStmt ? null : statement.PrevStmt;
         optAssertionPropagatedCurrentStmt = false;
+        optAssertionPropNonFaultingCurrentStmt = false;
 
         var visitor = new VNAssertionPropVisitor(this, block, statement);
         _ = visitor.WalkTree(ref statement.RootNodeRef, null);
+
+        optAssertionPropUpdateNonFaultingStmt(block, statement);
 
         if (optAssertionPropagatedCurrentStmt)
         {

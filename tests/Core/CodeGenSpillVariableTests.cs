@@ -39,7 +39,7 @@ internal static unsafe class CodeGenSpillVariableTests
             codeGen.RegSet.AddMaskVars(unrelated);
             codeGen.GCInfo.gcMarkRegSetGCref(gcTemporary);
 
-            codeGen.genSpillVar(tree);
+            Spill(codeGen, tree);
             var descriptor = LastInstruction(codeGen.Emitter) ??
                 throw new AssertionException("The spill did not record a store.");
 
@@ -65,7 +65,7 @@ internal static unsafe class CodeGenSpillVariableTests
             VarSetOps.AddElemD(compiler, codeGen.GCInfo.gcTrkStkPtrLcls, 0);
             codeGen.GCInfo.gcMarkRegPtrVal(REG_X64_RAX, type);
 
-            codeGen.genSpillVar(tree);
+            Spill(codeGen, tree);
 
             Assert.That(codeGen.GCInfo.gcRegGCrefSetCur.IsEmpty, Is.True);
             Assert.That(codeGen.GCInfo.gcRegByrefSetCur.IsEmpty, Is.True);
@@ -85,7 +85,7 @@ internal static unsafe class CodeGenSpillVariableTests
             compiler.lvaTable[0]._lvLiveInOutOfHandler = writeThrough;
             compiler.lvaTable[0].lvSpillAtSingleDef = !writeThrough;
 
-            codeGen.genSpillVar(tree);
+            Spill(codeGen, tree);
 
             Assert.That(CurrentCount(codeGen.Emitter), Is.Zero);
             Assert.That(codeGen.RegSet.GetMaskVars().IsEmpty, Is.True);
@@ -108,7 +108,7 @@ internal static unsafe class CodeGenSpillVariableTests
             }
             var before = codeGen.RegSet.GetMaskVars();
 
-            codeGen.genSpillVar(tree);
+            Spill(codeGen, tree);
 
             Assert.That(CurrentCount(codeGen.Emitter), Is.Zero);
             Assert.That(codeGen.RegSet.GetMaskVars(), Is.EqualTo(before));
@@ -127,7 +127,7 @@ internal static unsafe class CodeGenSpillVariableTests
             compiler.lvaTable[0].lvIsOSRLocal = true;
             compiler.lvaTable[0].lvIsStructField = true;
 
-            codeGen.genSpillVar(tree);
+            Spill(codeGen, tree);
             var descriptor = LastInstruction(codeGen.Emitter) ??
                 throw new AssertionException("The OSR field spill did not record a store.");
 
@@ -143,7 +143,7 @@ internal static unsafe class CodeGenSpillVariableTests
             compiler.lvaTable[0].RegNum = REG_X64_STK;
             codeGen.RegSet.ClearMaskVars();
 
-            codeGen.genSpillVar(tree);
+            Spill(codeGen, tree);
 
             Assert.That(CurrentCount(codeGen.Emitter), Is.Zero);
             Assert.That(compiler.lvaTable[0].RegNum, Is.EqualTo(REG_X64_STK));
@@ -161,7 +161,7 @@ internal static unsafe class CodeGenSpillVariableTests
             var keeper = codeGen.getVariableLiveKeeper();
             keeper.siStartVariableLiveRange(in compiler.lvaTable[0], 0);
 
-            codeGen.genSpillVar(tree);
+            Spill(codeGen, tree);
             var ranges = keeper.getLiveRangesForVarForBody(0);
 
             Assert.That(ranges, Has.Count.EqualTo(2));
@@ -176,11 +176,27 @@ internal static unsafe class CodeGenSpillVariableTests
     }
 
     [Test]
+    public static void SpillMutatesTheCallerLocalOccurrenceFlags()
+    {
+        WithCompiler(TYP_INT, REG_X64_RAX, (compiler, codeGen, tree) =>
+        {
+            var localOccurrence = compiler.gtNewLclvNode(TYP_INT, 0);
+            localOccurrence.Flags |= GTF_SPILL;
+
+            codeGen.genSpillVar(tree, localOccurrence.LclNum, ref localOccurrence.FlagsRef);
+
+            Assert.That(CurrentCount(codeGen.Emitter), Is.EqualTo(1));
+            Assert.That(localOccurrence.Flags & GTF_SPILL, Is.EqualTo(GTF_EMPTY));
+            Assert.That(compiler.lvaTable[0].RegNum, Is.EqualTo(REG_X64_STK));
+        });
+    }
+
+    [Test]
     public static void Simd12SpillsRecordBothNativeStores()
     {
         WithCompiler(TYP_SIMD12, REG_X64_XMM0, (_, codeGen, tree) =>
         {
-            codeGen.genSpillVar(tree);
+            Spill(codeGen, tree);
             var descriptor = LastInstruction(codeGen.Emitter) ??
                 throw new AssertionException("The SIMD12 spill did not record its upper store.");
 
@@ -199,10 +215,38 @@ internal static unsafe class CodeGenSpillVariableTests
         });
     }
 
+    [Test]
+    public static void Simd12LocalSpillsRecordBothNativeStores()
+    {
+        WithCompiler(TYP_SIMD12, REG_X64_XMM0, (_, codeGen, tree) =>
+        {
+            var local = tree.AsLclVar();
+            local.Flags |= GTF_VAR_DEF;
+
+            codeGen.genSpillLocal(0, TYP_SIMD12, local, REG_X64_XMM0);
+
+            Assert.That(CurrentCount(codeGen.Emitter), Is.EqualTo(2));
+            Assert.That(CurrentSize(codeGen.Emitter), Is.EqualTo(12));
+            var descriptors = CurrentDescriptors(codeGen.Emitter) ??
+                throw new AssertionException("Missing descriptor buffer.");
+            Assert.That(descriptors[0].idIns(), Is.EqualTo(INS_movsd_simd));
+            Assert.That(descriptors[0].idOpSize(), Is.EqualTo(EA_8BYTE));
+            Assert.That(descriptors[0].idAddr().iiaLclVar.lvaOffset(), Is.Zero);
+            Assert.That(descriptors[1].idIns(), Is.EqualTo(INS_extractps));
+            Assert.That(descriptors[1].idAddr().iiaLclVar.lvaOffset(), Is.EqualTo(8u));
+        });
+    }
+
     internal static void WithCompiler(var_types type, regNumber reg, Action<Compiler, CodeGen, GenTree> action,
         bool minopts = true)
     {
         CodeGenTestSupport.WithCompiler(type, reg, action, minopts);
+    }
+
+    internal static void Spill(CodeGen codeGen, GenTree tree)
+    {
+        var local = tree.AsLclVarCommon();
+        codeGen.genSpillVar(tree, local.LclNum, ref local.FlagsRef);
     }
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "emitLastIns")]

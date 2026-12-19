@@ -16,6 +16,7 @@ namespace RyuJitSharp;
 internal static class Program
 {
     private static readonly Dictionary<string, Dictionary<string, string>> s_instructionFormatIdentifiers = [];
+    private static bool s_mulLongArm64NotHir;
 
     private static readonly HashSet<string> s_universalRegisterMaskAliasesToOmit = [
         "EDX", "ESP", "RSI", "RDI", "RBX", "RCX",
@@ -814,7 +815,16 @@ public enum genTreeOps : byte
                     var isMulLongStructVariant = (name is "MUL_LONG") && (index is 1) &&
                         ((currentPart is "GenTreeMultiRegOp" && previousPart is "GenTreeOp") ||
                          (currentPart is "GenTreeOp" && previousPart is "GenTreeMultiRegOp"));
-                    if (!isMulLongStructVariant)
+                    var isMulLongDebugKindVariant = (name is "MUL_LONG") && (index is 4) &&
+                        ((currentPart is "GTK_BINOP" && previousPart is "GTK_BINOP|DBK_NOTHIR") ||
+                         (currentPart is "GTK_BINOP|DBK_NOTHIR" && previousPart is "GTK_BINOP"));
+                    if (isMulLongDebugKindVariant)
+                    {
+                        // Native MUL_LONG is not HIR on ARM64, but is HIR on 32-bit targets.
+                        s_mulLongArm64NotHir = true;
+                    }
+
+                    if (!isMulLongStructVariant && !isMulLongDebugKindVariant)
                     {
                         ThrowInvalidDataException($"Conflicting GTNODE definitions for '{name}'.");
                     }
@@ -916,6 +926,10 @@ public enum genTreeOps : byte
                 _ = builder.AppendLine(CultureInfo.InvariantCulture, $", // GT_{name}");
             }
         }));
+        if (!s_mulLongArm64NotHir)
+        {
+            ThrowInvalidDataException("Expected target-specific MUL_LONG debug flags for ARM64.");
+        }
 
         var namesBuilder = ProcessGenTreeOpDefinitions((builder, inputFile, line, prefix, parts) => {
             if (parts.Length != 5)
@@ -1411,7 +1425,7 @@ public partial struct HWIntrinsicInfo
             ("ARM64", ["TARGET_ARM64", "TARGET_ARMARCH", "TARGET_64BIT", "FEATURE_SIMD"]),
             ("LOONGARCH64", ["TARGET_LOONGARCH64", "TARGET_64BIT"]),
             ("RISCV64", ["TARGET_RISCV64", "TARGET_64BIT"]),
-            ("WASM", ["TARGET_WASM", "TARGET_WASM32", "TARGET_32BIT", "FEATURE_SIMD"]),
+            ("WASM", ["TARGET_WASM", "TARGET_WASMARCH", "TARGET_WASM32", "TARGET_32BIT", "FEATURE_SIMD"]),
         };
         var result = new Dictionary<string, Dictionary<string, ushort>>(StringComparer.Ordinal);
 
@@ -2004,6 +2018,7 @@ public partial struct HWIntrinsicInfo
             case "WASM":
             {
                 _ = definedSymbols.Add("TARGET_WASM");
+                _ = definedSymbols.Add("TARGET_WASMARCH");
                 break;
             }
         }
@@ -2172,7 +2187,7 @@ public partial struct HWIntrinsicInfo
 
         AppendTargetIsaRangeBounds(builder, instructionSetSource, instructionSetBuilder, "xarch", "xarch", ["FEATURE_HW_INTRINSICS", "TARGET_XARCH"]);
         AppendTargetIsaRangeBounds(builder, instructionSetSource, instructionSetBuilder, "arm64", "arm64", ["FEATURE_HW_INTRINSICS", "TARGET_ARM64"]);
-        AppendTargetIsaRangeBounds(builder, instructionSetSource, instructionSetBuilder, "wasm", "wasm", ["FEATURE_HW_INTRINSICS", "TARGET_WASM", "TARGET_WASM32"]);
+        AppendTargetIsaRangeBounds(builder, instructionSetSource, instructionSetBuilder, "wasm", "wasm", ["FEATURE_HW_INTRINSICS", "TARGET_WASM", "TARGET_WASMARCH", "TARGET_WASM32"]);
 
         return builder;
     }
@@ -2453,7 +2468,7 @@ public partial struct HWIntrinsicInfo
                     not "FEATURE_ITINSTRUCTION" and not "FEATURE_PLI_INSTRUCTION" and
                     not "TARGET_32BIT" and not "TARGET_64BIT" and not "TARGET_AMD64" and not "TARGET_ARM" and
                     not "TARGET_ARM64" and not "TARGET_ARMARCH" and not "TARGET_LOONGARCH64" and
-                    not "TARGET_RISCV64" and not "TARGET_WASM" and not "TARGET_WASM32" and
+                    not "TARGET_RISCV64" and not "TARGET_WASM" and not "TARGET_WASMARCH" and not "TARGET_WASM32" and
                     not "TARGET_X86" and not "TARGET_XARCH")
                 {
                     ThrowInvalidDataException($"Unknown preprocessor symbol in intrinsic lookup table: '{symbol}'.");
@@ -3008,7 +3023,7 @@ public enum instruction
         var riscv64DefinedSymbols = new HashSet<string>(
             ["TARGET_RISCV64", "TARGET_64BIT"], StringComparer.Ordinal);
         var wasmDefinedSymbols = new HashSet<string>(
-            ["TARGET_WASM", "TARGET_WASM32", "TARGET_32BIT", "FEATURE_SIMD"], StringComparer.Ordinal);
+            ["TARGET_WASM", "TARGET_WASMARCH", "TARGET_WASM32", "TARGET_32BIT", "FEATURE_SIMD"], StringComparer.Ordinal);
 
         var nameRangesBuilder = ProcessInstrs((rangeBuilder, inputFile, line, prefix, parts) => {
             if (parts.Length is 0)

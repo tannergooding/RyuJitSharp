@@ -48,9 +48,7 @@ public partial class GenTree
                 return TYP_INT;
             }
 
-            assert(Type is TYP_STRUCT);
-            assert((Flags & GTF_VAR_MULTIREG) != 0);
-            assert(false, "GetRegTypeByIndex for LclVar requires GetFieldTypeByIndex and a Compiler.");
+            assert(false, "GetRegTypeByIndex for LclVar.");
         }
 
         FatalJitException.ThrowFatalJitException(CORJIT_INTERNALERROR, FatalJitErrorCode.InvalidNodeTypeForGetRegTypeByIndex);

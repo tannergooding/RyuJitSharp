@@ -108,23 +108,12 @@ public sealed partial class CodeGen
             dstReg = unspillTree.GetRegByIndex(multiRegIndex);
         }
 
-        if (tree.IsMultiRegLclVar)
-        {
-            var lclNode = tree.AsLclVar();
-            var fieldVarNum = _compiler.lvaGetDesc(lclNode.LclNum).lvFieldLclStart + multiRegIndex;
-            var reSpill = (spillFlags & GTF_SPILL) != 0;
-            var isLastUse = lclNode.IsLastUse(multiRegIndex);
-            genUnspillLocal(fieldVarNum, _compiler.lvaGetDesc(fieldVarNum).Type, lclNode, dstReg, reSpill, isLastUse);
-        }
-        else
-        {
-            var dstType = unspillTree.GetRegTypeByIndex(multiRegIndex);
-            var unspillTreeReg = unspillTree.GetRegByIndex(multiRegIndex);
-            var temp = _regSet.rsUnspillInPlace(unspillTree, unspillTreeReg, multiRegIndex);
-            Emitter.emitIns_R_S(ins_Load(dstType), dstType.EmitActualSize, dstReg, temp.tdTempNum, 0);
-            _regSet.tmpRlsTemp(temp);
-            _gcInfo.gcMarkRegPtrVal(dstReg, dstType);
-        }
+        var dstType = unspillTree.GetRegTypeByIndex(multiRegIndex);
+        var unspillTreeReg = unspillTree.GetRegByIndex(multiRegIndex);
+        var temp = _regSet.rsUnspillInPlace(unspillTree, unspillTreeReg, multiRegIndex);
+        Emitter.emitIns_R_S(ins_Load(dstType), dstType.EmitActualSize, dstReg, temp.tdTempNum, 0);
+        _regSet.tmpRlsTemp(temp);
+        _gcInfo.gcMarkRegPtrVal(dstReg, dstType);
     }
 
     public void genUnspillRegIfNeeded(GenTree tree)
@@ -157,26 +146,6 @@ public sealed partial class CodeGen
                 var reSpill = (unspillTree.Flags & GTF_SPILL) != 0;
                 var isLastUse = lcl.IsLastUse(0);
                 genUnspillLocal(lcl.LclNum, unspillType, lcl, tree.RegNum, reSpill, isLastUse);
-            }
-            else if (unspillTree.IsMultiRegLclVar)
-            {
-                assert(ReferenceEquals(tree, unspillTree));
-                var lclNode = unspillTree.AsLclVar();
-                ref var varDsc = ref _compiler.lvaGetDesc(lclNode.LclNum);
-
-                for (byte i = 0; i < varDsc.lvFieldCnt; i++)
-                {
-                    var spillFlags = lclNode.GetRegSpillFlagByIdx(i);
-                    if ((spillFlags & GTF_SPILLED) != 0)
-                    {
-                        var reg = lclNode.GetRegNumByIdx(i);
-                        var fieldVarNum = varDsc.lvFieldLclStart + i;
-                        var reSpill = (spillFlags & GTF_SPILL) != 0;
-                        var isLastUse = lclNode.IsLastUse(i);
-                        genUnspillLocal(fieldVarNum, _compiler.lvaGetDesc(fieldVarNum).Type, lclNode, reg,
-                            reSpill, isLastUse);
-                    }
-                }
             }
             else if (unspillTree.IsMultiRegNode)
             {

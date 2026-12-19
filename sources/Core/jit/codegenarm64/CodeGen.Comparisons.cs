@@ -189,9 +189,23 @@ public sealed partial class CodeGen
                     }
 
                     case GT_CAST:
+                    case GT_BFIZ:
                     {
                         assert(ins == INS_cmp);
-                        var cast = op2.AsCast();
+                        GenTreeCast cast;
+                        uint shift = 0;
+                        if (op2.Oper is GT_BFIZ)
+                        {
+                            var bitfield = op2.AsOp();
+                            cast = bitfield.Op1.AsCast();
+                            shift = unchecked((uint)bitfield.Op2.AsIntConCommon().IntegralValue);
+                            assert(cast.IsContained && (shift <= 4));
+                        }
+                        else
+                        {
+                            cast = op2.AsCast();
+                        }
+
                         assert((uint)cmpSize >= genTypeSize(cast.CastType));
                         assert((cmpSize == EA_4BYTE) || (cmpSize == EA_8BYTE));
                         assert(op1.IsUsedFromReg);
@@ -234,7 +248,8 @@ public sealed partial class CodeGen
                             }
                         }
 
-                        emit.emitIns_R_R(INS_cmp, cmpSize, op1.RegNum, cast.CastOp.RegNum, extOpts);
+                        emit.emitIns_R_R_IArm64(
+                            INS_cmp, cmpSize, op1.RegNum, cast.CastOp.RegNum, unchecked((nint)shift), extOpts);
                         break;
                     }
 

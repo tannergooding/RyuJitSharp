@@ -1362,6 +1362,7 @@ public sealed partial class CodeGen
                 case NI_Sve_GatherVectorUInt16ZeroExtendFirstFaulting:
                 case NI_Sve_GatherVectorUInt32WithByteOffsetsZeroExtendFirstFaulting:
                 case NI_Sve_GatherVectorUInt32ZeroExtendFirstFaulting:
+                case NI_Sve_GatherVectorWithByteOffsetFirstFaulting:
                 {
                     if (node.AuxiliaryType == TYP_UNKNOWN)
                     {
@@ -1389,7 +1390,6 @@ public sealed partial class CodeGen
                 case NI_Sve_GatherVectorUInt16ZeroExtend:
                 case NI_Sve_GatherVectorUInt32WithByteOffsetsZeroExtend:
                 case NI_Sve_GatherVectorUInt32ZeroExtend:
-                case NI_Sve_GatherVectorWithByteOffsetFirstFaulting:
                 {
                     if (!varTypeIsSimd(intrin.Op2.Type))
                     {

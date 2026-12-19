@@ -29,9 +29,9 @@ public sealed partial class SsaBuilder
         {
             AnyDefs = true;
             var localDefNode = def.DefNode;
-            assert((localDefNode.Flags & GTF_VAR_DEF) != 0);
+            assert((def.Flags & GTF_VAR_DEF) != 0);
             var isEntire = def.IsEntire(_builder._compiler);
-            assert(isEntire || ((localDefNode.Flags & GTF_VAR_USEASG) != 0));
+            assert(isEntire || ((def.Flags & GTF_VAR_USEASG) != 0));
 
             var lclNum = def.LclNum;
             ref var varDsc = ref _builder._compiler.lvaGetDesc(lclNum);
@@ -41,7 +41,7 @@ public sealed partial class SsaBuilder
                 def.SetSsaNum(_builder._compiler, ssaNum);
                 assert(!varDsc.IsAddressExposed);
             }
-            else if (varDsc.IsAddressExposed && (localDefNode != LastMemoryDef))
+            else             if (varDsc.IsAddressExposed && (localDefNode != LastMemoryDef))
             {
                 _builder.RenamePushLocalMemoryDef(localDefNode, _block);
                 LastMemoryDef = localDefNode;
@@ -79,7 +79,7 @@ public sealed partial class SsaBuilder
         ref var ssaDesc = ref varDsc.GetPerSsaData(ssaNum);
         ssaDesc = defNode.Oper.IsCall
             ? new LclSsaVarDsc(block)
-            : new LclSsaVarDsc(block, defNode.AsLclVarCommon());
+            : new LclSsaVarDsc(block, defNode);
 
         if (!isFullDef)
         {

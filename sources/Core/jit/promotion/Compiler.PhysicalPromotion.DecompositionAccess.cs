@@ -18,6 +18,15 @@ public partial class Compiler
 
         public void AddStatement(GenTree statement) => _statements.Add(statement);
 
+        public void InsertBefore(Compiler compiler, BasicBlock block, Statement target)
+        {
+            foreach (var tree in _statements)
+            {
+                var statement = compiler.fgNewStmtFromTree(tree);
+                compiler.fgInsertStmtBefore(block, target, statement);
+            }
+        }
+
         public GenTree PrefixTo(GenTree value, Compiler compiler, var_types? commaType = null)
         {
             var type = commaType ?? value.Type;

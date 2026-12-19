@@ -123,7 +123,35 @@ public partial class Compiler
         }
     }
 
-    public void optBlockCopyPropPopStacks(BasicBlock block, LclNumToLiveDefsMap curSsaName)
+    private static ValueNum optCopyPropDefVN(CopyPropSsaDef def)
+        => def.GetSsaDef()._vnPair.Conservative;
+
+    private static void optCopyPropIncrementVNCount(Dictionary<ValueNum, int> liveDefVNCounts, ValueNum vn)
+    {
+        if (vn != ValueNumStore.NoVN)
+        {
+            _ = liveDefVNCounts.TryGetValue(vn, out var count);
+            liveDefVNCounts[vn] = count + 1;
+        }
+    }
+
+    private static void optCopyPropDecrementVNCount(Dictionary<ValueNum, int> liveDefVNCounts, ValueNum vn)
+    {
+        if (vn == ValueNumStore.NoVN)
+        {
+            return;
+        }
+
+        if (!liveDefVNCounts.TryGetValue(vn, out var count) || (count <= 0))
+        {
+            JitExceptionHelpers.ThrowInvalidOperationException(FatalJitErrorCode.CopyPropagationLostALiveDefinition);
+        }
+
+        liveDefVNCounts[vn] = count - 1;
+    }
+
+    public void optBlockCopyPropPopStacks(BasicBlock block, LclNumToLiveDefsMap curSsaName,
+        Dictionary<ValueNum, int> liveDefVNCounts)
     {
         var order = GetCopyPropKeyOrder(curSsaName);
         foreach (var statement in block.Statements)
@@ -135,13 +163,14 @@ public partial class Compiler
                     continue;
                 }
 
-                var visitor = new CopyPropPopDefVisitor(curSsaName, this, order);
+                var visitor = new CopyPropPopDefVisitor(curSsaName, this, order, liveDefVNCounts);
                 _ = tree.VisitLogicalLocalDefs(this, ref visitor);
             }
         }
     }
 
-    private struct CopyPropPopDefVisitor(LclNumToLiveDefsMap names, Compiler compiler, CopyPropKeyOrder order)
+    private struct CopyPropPopDefVisitor(LclNumToLiveDefsMap names, Compiler compiler, CopyPropKeyOrder order,
+        Dictionary<ValueNum, int> liveDefVNCounts)
         : ILocalDefVisitor
     {
         public readonly GenTree.VisitResult Visit<TDef>(TDef def) where TDef : struct, ILocalDef
@@ -149,11 +178,15 @@ public partial class Compiler
             if ((def.GetSsaNum(compiler) != SsaConfig.RESERVED_SSA_NUM) &&
                 names.TryGetValue(def.LclNum, out var stack))
             {
-                _ = stack.Pop();
+                optCopyPropDecrementVNCount(liveDefVNCounts, optCopyPropDefVN(stack.Pop()));
                 if (stack.Count == 0)
                 {
                     _ = names.Remove(def.LclNum);
                     order.Remove(def.LclNum);
+                }
+                else
+                {
+                    optCopyPropIncrementVNCount(liveDefVNCounts, optCopyPropDefVN(stack.Peek()));
                 }
             }
             return GenTree.VisitResult.Continue;
@@ -178,7 +211,7 @@ public partial class Compiler
     }
 
     public bool optCopyProp(BasicBlock block, Statement statement, GenTreeLclVarCommon tree,
-        int lclNum, LclNumToLiveDefsMap curSsaName)
+        int lclNum, LclNumToLiveDefsMap curSsaName, Dictionary<ValueNum, int> liveDefVNCounts)
     {
         assert((tree.Flags & GTF_VAR_DEF) == 0);
         assert(tree.LclNum == lclNum);
@@ -187,6 +220,18 @@ public partial class Compiler
         ref var varSsaDsc = ref varDsc.GetPerSsaData(tree.SsaNum);
         var lclDefVN = varSsaDsc._vnPair.Conservative;
         assert(lclDefVN != ValueNumStore.NoVN);
+
+        if (!liveDefVNCounts.TryGetValue(lclDefVN, out var numLiveDefsWithVN) || (numLiveDefsWithVN == 0))
+        {
+            return false;
+        }
+
+        if (numLiveDefsWithVN == 1 &&
+            curSsaName.TryGetValue(lclNum, out var currentDefs) &&
+            (optCopyPropDefVN(currentDefs.Peek()) == lclDefVN))
+        {
+            return false;
+        }
 
         foreach (var newLclNum in GetCopyPropKeyOrder(curSsaName).Keys(curSsaName))
         {
@@ -232,8 +277,7 @@ public partial class Compiler
             }
 
             assert(newLclVarDsc.lvTracked);
-            if ((newLclNum != info.compThisArg) &&
-                !VarSetOps.IsMember(this, compCurLife, newLclVarDsc._varIndex))
+            if (!VarSetOps.IsMember(this, compCurLife, newLclVarDsc._varIndex))
             {
                 continue;
             }
@@ -291,14 +335,13 @@ public partial class Compiler
         return false;
     }
 
-    public void optCopyPropPushDef(GenTreeLclVarCommon lclNode, int lclNum,
-        int ssaNum, LclNumToLiveDefsMap curSsaName)
+    public void optCopyPropPushDef(GenTree lclNode, int lclNum,
+        int ssaNum, LclNumToLiveDefsMap curSsaName, Dictionary<ValueNum, int> liveDefVNCounts)
     {
-        var nodeLclNum = lclNode.LclNum;
-        if ((gsShadowVarInfo is not null) && lvaGetDesc(nodeLclNum).lvIsParam &&
-            (gsShadowVarInfo[nodeLclNum].ShadowCopy != BAD_VAR_NUM))
+        if ((gsShadowVarInfo is not null) && lvaGetDesc(lclNum).lvIsParam &&
+            (gsShadowVarInfo[lclNum].ShadowCopy != BAD_VAR_NUM))
         {
-            assert(!curSsaName.ContainsKey(nodeLclNum));
+            assert(!curSsaName.ContainsKey(lclNum));
             return;
         }
 
@@ -313,19 +356,27 @@ public partial class Compiler
             curSsaName.Add(lclNum, stack);
             GetCopyPropKeyOrder(curSsaName).Add(lclNum);
         }
+        else
+        {
+            optCopyPropDecrementVNCount(liveDefVNCounts, optCopyPropDefVN(stack.Peek()));
+        }
+
         stack.Push(new CopyPropSsaDef(this, lclNum, ssaNum, lclNode));
+        optCopyPropIncrementVNCount(liveDefVNCounts, optCopyPropDefVN(stack.Peek()));
     }
 
-    private struct CopyPropPushDefVisitor(Compiler compiler, LclNumToLiveDefsMap names) : ILocalDefVisitor
+    private struct CopyPropPushDefVisitor(Compiler compiler, LclNumToLiveDefsMap names,
+        Dictionary<ValueNum, int> liveDefVNCounts) : ILocalDefVisitor
     {
         public readonly GenTree.VisitResult Visit<TDef>(TDef def) where TDef : struct, ILocalDef
         {
-            compiler.optCopyPropPushDef(def.DefNode, def.LclNum, def.GetSsaNum(compiler), names);
+            compiler.optCopyPropPushDef(def.DefNode, def.LclNum, def.GetSsaNum(compiler), names, liveDefVNCounts);
             return GenTree.VisitResult.Continue;
         }
     }
 
-    public bool optBlockCopyProp(BasicBlock block, LclNumToLiveDefsMap curSsaName)
+    public bool optBlockCopyProp(BasicBlock block, LclNumToLiveDefsMap curSsaName,
+        Dictionary<ValueNum, int> liveDefVNCounts)
     {
         JITDUMP($"Copy Assertion for {FMT_BB(block.bbNum)}\n");
         if (Configuration.DEBUG && verbose)
@@ -345,24 +396,24 @@ public partial class Compiler
                 lifeUpdater.UpdateLife(tree);
                 if (tree.Oper.IsSsaDef)
                 {
-                    var visitor = new CopyPropPushDefVisitor(this, curSsaName);
+                    var visitor = new CopyPropPushDefVisitor(this, curSsaName, liveDefVNCounts);
                     _ = tree.VisitLogicalLocalDefs(this, ref visitor);
                 }
                 else if ((tree.Oper is GT_LCL_VAR or GT_LCL_FLD) && tree.AsLclVarCommon().HasSsaName)
                 {
                     var local = tree.AsLclVarCommon();
                     var localNum = local.LclNum;
-                    if ((lvaGetDesc(localNum).lvIsParam || (localNum == info.compThisArg)) &&
+                    if (lvaGetDesc(localNum).lvIsParam &&
                         !curSsaName.ContainsKey(localNum))
                     {
-                        optCopyPropPushDef(local, localNum, local.SsaNum, curSsaName);
+                        optCopyPropPushDef(local, localNum, local.SsaNum, curSsaName, liveDefVNCounts);
                     }
 
                     if (block.CatchType is BBCT_FINALLY or BBCT_FAULT)
                     {
                         continue;
                     }
-                    madeChanges |= optCopyProp(block, statement, local, localNum, curSsaName);
+                    madeChanges |= optCopyProp(block, statement, local, localNum, curSsaName, liveDefVNCounts);
                 }
             }
         }
@@ -373,6 +424,7 @@ public partial class Compiler
     {
         private readonly Compiler _compiler = compiler;
         private readonly LclNumToLiveDefsMap _curSsaName = [];
+        private readonly Dictionary<ValueNum, int> _liveDefVNCounts = [];
         public bool MadeChanges { get; private set; }
 
         public readonly void Begin()
@@ -380,10 +432,10 @@ public partial class Compiler
         }
 
         public void PreOrderVisit(BasicBlock block)
-            => MadeChanges |= _compiler.optBlockCopyProp(block, _curSsaName);
+            => MadeChanges |= _compiler.optBlockCopyProp(block, _curSsaName, _liveDefVNCounts);
 
         public readonly void PostOrderVisit(BasicBlock block)
-            => _compiler.optBlockCopyPropPopStacks(block, _curSsaName);
+            => _compiler.optBlockCopyPropPopStacks(block, _curSsaName, _liveDefVNCounts);
 
         public readonly void End()
         {
@@ -391,7 +443,7 @@ public partial class Compiler
             {
                 foreach (var local in GetCopyPropKeyOrder(_curSsaName).Keys(_curSsaName))
                 {
-                    assert(_compiler.lvaGetDesc(local).lvIsParam || local == _compiler.info.compThisArg);
+                    assert(_compiler.lvaGetDesc(local).lvIsParam);
                     assert(_curSsaName[local].Count == 1);
                 }
             }
@@ -408,6 +460,56 @@ public partial class Compiler
             return PhaseStatus.MODIFIED_NOTHING;
         }
 
+        assert(fgFirstBB is not null);
+        var foundCopyCandidate = false;
+        var vnToDefInfo = new Dictionary<ValueNum, (int LclNum, bool HasMultipleLcls, bool HasCandidate)>();
+        for (var local = 0; (local < lvaCount) && !foundCopyCandidate; local++)
+        {
+            ref var varDsc = ref lvaGetDesc(local);
+            if (!varDsc.lvInSsa)
+            {
+                continue;
+            }
+
+            var isParamOrThis = varDsc.lvIsParam || (local == info.compThisArg);
+            var hasEntryDef = isParamOrThis || info.compInitMem || varDsc.lvMustInit ||
+                (varTypeIsGC(varDsc.Type) && !varDsc.lvHasExplicitInit) ||
+                VarSetOps.IsMember(this, fgFirstBB!.bbLiveIn, varDsc._varIndex);
+
+            ref var ssaDefs = ref varDsc.lvPerSsaData;
+            for (var index = 0; (index < ssaDefs.Count) && !foundCopyCandidate; index++)
+            {
+                ref var ssaDef = ref ssaDefs.GetSsaDefByIndex(index);
+                var vn = ssaDef._vnPair.Conservative;
+                if (vn == ValueNumStore.NoVN)
+                {
+                    continue;
+                }
+
+                var isEntryDef = (index == 0) && hasEntryDef;
+                var isCandidate = !isEntryDef || isParamOrThis;
+                if (!vnToDefInfo.TryGetValue(vn, out var defInfo))
+                {
+                    vnToDefInfo.Add(vn, (local, false, isCandidate));
+                    continue;
+                }
+
+                var hasMultipleLcls = defInfo.HasMultipleLcls || (defInfo.LclNum != local);
+                var hasCandidate = defInfo.HasCandidate || isCandidate;
+                vnToDefInfo[vn] = (defInfo.LclNum, hasMultipleLcls, hasCandidate);
+                foundCopyCandidate = hasMultipleLcls && hasCandidate;
+            }
+        }
+
+        if (!foundCopyCandidate)
+        {
+            JITDUMP("No VN is shared by a candidate def and a def of another local, nothing to copy prop\n");
+            if (!Configuration.DEBUG)
+            {
+                return PhaseStatus.MODIFIED_NOTHING;
+            }
+        }
+
         VarSetOps.AssignNoCopy(this, ref compCurLife, VarSetOps.MakeEmpty(this));
         var visitor = new CopyPropDomTreeVisitor(this);
         var dominatorTree = _domTree;
@@ -421,6 +523,7 @@ public partial class Compiler
         // Tracked variable count increases after copy propagation; do not retain a shorter array.
         VarSetOps.AssignNoCopy(this, ref compCurLife, VarSetOps.UninitVal());
 
+        assert(foundCopyCandidate || !visitor.MadeChanges);
         return visitor.MadeChanges ? PhaseStatus.MODIFIED_EVERYTHING : PhaseStatus.MODIFIED_NOTHING;
     }
 }

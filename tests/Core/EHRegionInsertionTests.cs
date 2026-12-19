@@ -2,12 +2,27 @@
 
 using NUnit.Framework;
 using static RyuJitSharp.BBKinds;
+using static RyuJitSharp.BasicBlockFlags;
 using static RyuJitSharp.Globals;
 
 namespace RyuJitSharp.UnitTests;
 
 internal static class EHRegionInsertionTests
 {
+    [Test]
+    public static void SettingTryEntryKeepsItsBlockFromRemoval()
+    {
+        FlowGraphCleanupTests.WithCompiler(NodeThreading.None, compiler =>
+        {
+            var tryEntry = BasicBlock.New(compiler, BBJ_RETURN);
+            var descriptor = new EHblkDsc { ebdTryBeg = tryEntry };
+
+            compiler.fgSetTryBeg(ref descriptor, tryEntry);
+
+            Assert.That(tryEntry.HasFlag(BBF_DONT_REMOVE), Is.True);
+        });
+    }
+
     [TestCase(BBJ_RETURN)]
     [TestCase(BBJ_ALWAYS)]
     public static void InsertionSearchAcceptsEitherPreferredOrFallbackBlock(BBKinds kind)

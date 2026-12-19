@@ -454,6 +454,32 @@ internal static unsafe class MorphTreeSupportTests
         });
     }
 
+    [Test]
+    public static void StructReturnReplacementUpdatesTheEffectiveUseInAComma()
+    {
+        WithCompiler(compiler => {
+            JitFlags flags = default;
+            compiler.opts.jitFlags = &flags;
+            compiler.SetMinOpts(false);
+            compiler.opts.compFlags |= CLFLG_TREETRANS;
+            var layout = new ClassLayout(4);
+            compiler.lvaTable = [
+                new LclVarDsc { Type = TYP_STRUCT, Layout = layout, lvPromoted = true, lvFieldLclStart = 1, lvFieldCnt = 1 },
+                new LclVarDsc { Type = TYP_INT, lvIsStructField = true, lvParentLcl = 0 },
+                new LclVarDsc { Type = TYP_INT },
+            ];
+            compiler.lvaCount = 3;
+            var local = compiler.gtNewLclvNode(TYP_STRUCT, 0);
+            var store = compiler.gtNewStoreLclVarNode(2, compiler.gtNewIconNode(TYP_INT, 1));
+            var comma = compiler.gtNewBinaryNode(GT_COMMA, TYP_STRUCT, store, local);
+            var returnNode = compiler.gtNewUnaryNode(GT_RETURN, TYP_STRUCT, comma);
+
+            Assert.That(compiler.fgMorphTree(returnNode), Is.SameAs(returnNode));
+            Assert.That(returnNode.Op1, Is.SameAs(comma));
+            Assert.That(comma.Op2.Oper, Is.EqualTo(GT_FIELD_LIST));
+        });
+    }
+
     [TestCase(false, false)]
     [TestCase(true, false)]
     [TestCase(false, true)]

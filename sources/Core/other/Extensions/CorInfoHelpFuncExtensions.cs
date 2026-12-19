@@ -200,6 +200,8 @@ public static class CorInfoHelpFuncExtensions
         MutatesHeap,                                // CORINFO_HELP_DELEGATEPROFILE64
         MutatesHeap,                                // CORINFO_HELP_VTABLEPROFILE32
         MutatesHeap,                                // CORINFO_HELP_VTABLEPROFILE64
+        MutatesHeap,                                // CORINFO_HELP_METHODPROFILE32
+        MutatesHeap,                                // CORINFO_HELP_METHODPROFILE64
         MutatesHeap,                                // CORINFO_HELP_COUNTPROFILE32
         MutatesHeap,                                // CORINFO_HELP_COUNTPROFILE64
         MutatesHeap,                                // CORINFO_HELP_VALUEPROFILE32
@@ -401,6 +403,8 @@ public static class CorInfoHelpFuncExtensions
         ExceptionSetFlags.UnknownException,         // CORINFO_HELP_DELEGATEPROFILE64
         ExceptionSetFlags.UnknownException,         // CORINFO_HELP_VTABLEPROFILE32
         ExceptionSetFlags.UnknownException,         // CORINFO_HELP_VTABLEPROFILE64
+        ExceptionSetFlags.UnknownException,         // CORINFO_HELP_METHODPROFILE32
+        ExceptionSetFlags.UnknownException,         // CORINFO_HELP_METHODPROFILE64
         ExceptionSetFlags.UnknownException,         // CORINFO_HELP_COUNTPROFILE32
         ExceptionSetFlags.UnknownException,         // CORINFO_HELP_COUNTPROFILE64
         ExceptionSetFlags.UnknownException,         // CORINFO_HELP_VALUEPROFILE32
@@ -433,9 +437,6 @@ public static class CorInfoHelpFuncExtensions
 
         public bool NoThrow => helperId.ThrownExceptions == ExceptionSetFlags.None;
 
-        public bool NoThrowFor(Compiler compiler)
-            => helperId.ThrownExceptionsFor(compiler) == ExceptionSetFlags.None;
-
         public ExceptionSetFlags ThrownExceptions
         {
             get
@@ -443,16 +444,6 @@ public static class CorInfoHelpFuncExtensions
                 assert(s_thrownExceptions.Length == (int)(CORINFO_HELP_COUNT));
                 return s_thrownExceptions[(int)(helperId)];
             }
-        }
-
-        public ExceptionSetFlags ThrownExceptionsFor(Compiler compiler)
-        {
-            if ((helperId == CORINFO_HELP_READYTORUN_GENERIC_HANDLE) && compiler.IsNativeAot)
-            {
-                return ExceptionSetFlags.UnknownException;
-            }
-
-            return helperId.ThrownExceptions;
         }
 
         private Flags Flags

@@ -184,6 +184,37 @@ internal static unsafe class NaturalLoopTests
         });
     }
 
+    [Test]
+    public static void BlockToNaturalLoopMapUsesStableBlockIds()
+    {
+        WithCompiler(compiler => {
+            var blocks = Blocks(compiler, BBJ_ALWAYS, BBJ_COND, BBJ_ALWAYS, BBJ_RETURN);
+            _ = Jump(blocks[0], blocks[1]);
+            var backEdge = Connect(blocks[2], blocks[1]);
+            var exitEdge = Connect(blocks[1], blocks[3]);
+            blocks[1].SetCond(Connect(blocks[1], blocks[2]), exitEdge);
+            blocks[2].SetKindAndTargetEdge(BBJ_ALWAYS, backEdge);
+
+            var loops = Find(compiler);
+            var loop = loops.GetLoopByHeader(blocks[1])!;
+            var map = BlockToNaturalLoopMap.Build(loops);
+
+            Assert.That(map.IsInLoop(loop, blocks[2]), Is.True);
+            Assert.That(map.IsInLoop(loop, blocks[3]), Is.False);
+
+            // Simulate a later DFS assigning different postorder numbers.
+            (blocks[2].bbPostorderNum, blocks[3].bbPostorderNum) =
+                (blocks[3].bbPostorderNum, blocks[2].bbPostorderNum);
+
+            Assert.That(map.GetLoop(blocks[2]), Is.SameAs(loop));
+            Assert.That(map.GetLoop(blocks[3]), Is.Null);
+
+            var newBlock = BasicBlock.New(compiler, BBJ_RETURN);
+            Assert.That(map.IsKnownBlock(newBlock), Is.False);
+            Assert.That(map.GetLoop(newBlock), Is.Null);
+        });
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public static void IrreducibleCyclesAreRejectedAndMarkTheirEnclosingLoop(bool enclosingLoop)
@@ -381,7 +412,7 @@ internal static unsafe class NaturalLoopTests
     }
 
     [Test]
-    public static void LoopDefinitionsDoNotExpandPromotedLocalsOrStructFields()
+    public static void LoopDefinitionsIncludePromotedFieldsAndNestedDefinitions()
     {
         WithCompiler(compiler => {
             var blocks = Blocks(compiler, BBJ_ALWAYS, BBJ_COND, BBJ_COND, BBJ_COND, BBJ_ALWAYS, BBJ_RETURN);
@@ -413,7 +444,7 @@ internal static unsafe class NaturalLoopTests
             var locals = new List<int>();
             definitions.VisitDefinedLocalNums(loops.GetLoopByIndex(0), locals.Add);
 
-            Assert.That(locals, Is.EquivalentTo([0, 1]));
+            Assert.That(locals, Is.EquivalentTo([1, 1, 2]));
         });
     }
 

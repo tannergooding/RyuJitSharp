@@ -55,10 +55,12 @@ public sealed partial class Lowering
             {
                 case GT_RETURN:
                 case GT_STORE_LCL_VAR:
+                case GT_STORE_LCL_VARS:
                 case GT_STORE_BLK:
                 {
                     // The user's lowering handles its remaining struct representation.
-                    assert((user.Type == originalType) || varTypeIsSimd(user.Type));
+                    assert((user.Oper is GT_STORE_LCL_VARS) ||
+                        (user.Type == originalType) || varTypeIsSimd(user.Type));
                     break;
                 }
 

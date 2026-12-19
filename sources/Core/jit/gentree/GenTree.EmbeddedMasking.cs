@@ -152,13 +152,14 @@ public partial class GenTree
         return HWIntrinsicInfo.HasRMWSemantics(intrinsic);
     }
 
-    public bool IsEmbeddedMaskingCompatible(Compiler compiler, int targetMaskSize, ref var_types targetBaseType)
+    public bool IsEmbeddedMaskingCompatible(Compiler compiler, int targetSimdSize, int targetMaskSize,
+        ref var_types targetBaseType)
     {
-        return IsEmbeddedMaskingCompatible(compiler, targetMaskSize, ref targetBaseType, out _);
+        return IsEmbeddedMaskingCompatible(compiler, targetSimdSize, targetMaskSize, ref targetBaseType, out _);
     }
 
-    public bool IsEmbeddedMaskingCompatible(Compiler compiler, int targetMaskSize, ref var_types targetBaseType,
-        out int broadcastOperandIndex)
+    public bool IsEmbeddedMaskingCompatible(Compiler compiler, int targetSimdSize, int targetMaskSize,
+        ref var_types targetBaseType, out int broadcastOperandIndex)
     {
         if (!Configuration.FEATURE_HW_INTRINSICS || !Configuration.TARGET_XARCH)
         {
@@ -178,11 +179,60 @@ public partial class GenTree
         var node = AsHWIntrinsic();
         var intrinsic = node.HWIntrinsicId;
         var baseType = node.SimdBaseType;
+        var simdType = node.Type;
+
+        if ((node.SimdSize != targetSimdSize) || (genTypeSize(simdType) != targetSimdSize))
+        {
+            return false;
+        }
+
         var ins = HWIntrinsicInfo.lookupIns(intrinsic, baseType, compiler);
         var maskBaseSize = CodeGen.instKMaskBaseSize(ins);
         var laneCount = Type.Size / 16;
         var targetMaskBaseSize = targetMaskSize / laneCount;
         targetBaseType = TYP_UNDEF;
+
+        switch (ins)
+        {
+            case INS_cvtpd2dq:
+            case INS_cvtpd2ps:
+            case INS_cvttpd2dq:
+            case INS_vcvtdq2ph:
+            case INS_vcvtneps2bf16:
+            case INS_vcvtpd2ph:
+            case INS_vcvtpd2udq:
+            case INS_vcvtps2ph:
+            case INS_vcvtps2phx:
+            case INS_vcvtqq2ph:
+            case INS_vcvtqq2ps:
+            case INS_vcvttpd2dqs:
+            case INS_vcvttpd2udq:
+            case INS_vcvttpd2udqs:
+            case INS_vcvtudq2ph:
+            case INS_vcvtuqq2ph:
+            case INS_vcvtuqq2ps:
+            case INS_vpmovdb:
+            case INS_vpmovdw:
+            case INS_vpmovqb:
+            case INS_vpmovqd:
+            case INS_vpmovqw:
+            case INS_vpmovsdb:
+            case INS_vpmovsdw:
+            case INS_vpmovsqb:
+            case INS_vpmovsqd:
+            case INS_vpmovsqw:
+            case INS_vpmovswb:
+            case INS_vpmovusdb:
+            case INS_vpmovusdw:
+            case INS_vpmovusqb:
+            case INS_vpmovusqd:
+            case INS_vpmovusqw:
+            case INS_vpmovuswb:
+            case INS_vpmovwb:
+            {
+                return false;
+            }
+        }
 
         if (maskBaseSize != targetMaskBaseSize)
         {

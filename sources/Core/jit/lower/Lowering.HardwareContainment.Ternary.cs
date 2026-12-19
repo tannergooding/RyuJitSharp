@@ -261,7 +261,7 @@ public sealed partial class Lowering
                             {
                                 var targetMaskSize = checked((int)(simdSize / (uint)simdBaseType.Size));
                                 var targetBaseType = TYP_UNDEF;
-                                if (op2.IsEmbeddedMaskingCompatible(CompilerInstance,
+                                if (op2.IsEmbeddedMaskingCompatible(CompilerInstance, (int)simdSize,
                                     targetMaskSize, ref targetBaseType, out var broadcastOperandIndex))
                                 {
                                     if (targetBaseType is not TYP_UNDEF)

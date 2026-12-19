@@ -101,8 +101,8 @@ public sealed partial class ValueNumStore
                     return null;
                 }
 
-                assert(_compiler._loops is not null);
-                return _compiler._loops.GetLoopByIndex(index);
+                assert(_loops is not null);
+                return _loops.GetLoopByIndex(index);
             }
             else if (funcApp.Func is VNF_MapStore)
             {
@@ -112,8 +112,8 @@ public sealed partial class ValueNumStore
                     return null;
                 }
 
-                assert(_compiler._loops is not null);
-                return _compiler._loops.GetLoopByIndex(index);
+                assert(_loops is not null);
+                return _loops.GetLoopByIndex(index);
             }
             else if (funcApp.FuncIs(VNF_ByrefExposedStore))
             {
@@ -128,6 +128,10 @@ public sealed partial class ValueNumStore
 
         return null;
     }
+
+    public FlowGraphNaturalLoops? GetLoops() => _loops;
+
+    public void SetLoops(FlowGraphNaturalLoops loops) => _loops = loops;
 
     private readonly struct DelegateReachingVNVisitor(Func<ValueNum, VNVisit> visitor)
         : IValueNumVisitor<DelegateReachingVNVisitor>

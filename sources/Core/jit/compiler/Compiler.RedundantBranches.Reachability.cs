@@ -25,6 +25,18 @@ public partial class Compiler
     private ReachabilityResult optReachableWithBudget(
         BasicBlock? fromBlock, BasicBlock toBlock, BasicBlock? excludedBlock, int[]? budget)
     {
+        if (budget is null)
+        {
+            var unusedBudget = 0;
+            return optReachableWithBudgetCore(fromBlock, toBlock, excludedBlock, ref unusedBudget, enforceBudget: false);
+        }
+
+        return optReachableWithBudgetCore(fromBlock, toBlock, excludedBlock, ref budget[0], enforceBudget: true);
+    }
+
+    private ReachabilityResult optReachableWithBudgetCore(
+        BasicBlock? fromBlock, BasicBlock toBlock, BasicBlock? excludedBlock, ref int budget, bool enforceBudget)
+    {
         if (fromBlock == toBlock)
         {
             return ReachabilityResult.Reachable;
@@ -44,6 +56,7 @@ public partial class Compiler
 
         var stack = new Stack<BasicBlock?>();
         stack.Push(fromBlock);
+        var remainingBudget = budget;
 
         while (stack.Count != 0)
         {
@@ -62,7 +75,7 @@ public partial class Compiler
                     return BasicBlockVisit.Abort;
                 }
 
-                if ((budget is not null) && (--budget[0] <= 0))
+                if (enforceBudget && (--remainingBudget <= 0))
                 {
                     budgetExceeded = true;
                     return BasicBlockVisit.Abort;
@@ -76,6 +89,7 @@ public partial class Compiler
 
                 return BasicBlockVisit.Continue;
             });
+            budget = remainingBudget;
 
             if (visit is BasicBlockVisit.Abort)
             {
@@ -119,11 +133,13 @@ public partial class Compiler
 
     private static bool optRboBlockHasSideEffects(BasicBlock block)
     {
+        const GenTreeFlags sideEffectFlags = GTF_SIDE_EFFECT | GTF_ORDER_SIDEEFF;
+
         if (block.IsLIR)
         {
             foreach (var node in block)
             {
-                if ((node.Flags & GTF_SIDE_EFFECT) != 0)
+                if ((node.Flags & sideEffectFlags) != 0)
                 {
                     return true;
                 }
@@ -139,7 +155,7 @@ public partial class Compiler
                 continue;
             }
 
-            if ((statement.RootNode.Flags & GTF_SIDE_EFFECT) != 0)
+            if ((statement.RootNode.Flags & sideEffectFlags) != 0)
             {
                 return true;
             }

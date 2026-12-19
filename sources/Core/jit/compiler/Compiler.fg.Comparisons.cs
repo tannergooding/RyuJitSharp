@@ -457,14 +457,15 @@ public partial class Compiler
 
     Skip:
         // Negative long constants must not become equal to zero-extended ints.
-        if ((right.Type is not TYP_LONG) || ((right.IntegralValue >> 31) != 0))
+        if ((right.Type is not TYP_LONG) || ((right.IntegralValue >> 32) != 0))
         {
             return comparison;
         }
 
         if (left.Oper is not GT_AND)
         {
-            if ((left.Oper is GT_CAST) && (left.AsCast().CastOp.Type is TYP_INT) && !left.HasOverflowCheck)
+            if ((left.Oper is GT_CAST) && (left.AsCast().CastOp.Type is TYP_INT) && !left.HasOverflowCheck &&
+                ((right.IntegralValue >> 31) == 0))
             {
                 comparison.Op1 = left.AsCast().CastOp;
                 var value = unchecked((int)right.IntegralValue);

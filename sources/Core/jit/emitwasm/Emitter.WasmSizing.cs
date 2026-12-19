@@ -145,16 +145,36 @@ public partial class Emitter
         assert(!isLastUse || (ins == INS_local_get));
         assert((lclNum == BAD_VAR_NUM) || (ins is INS_local_get or INS_local_set or INS_local_tee));
 
-        if ((ins == INS_local_get) && (_compiler is not null) && _compiler.opts.OptimizationEnabled
-            && emitCanPeepholeLastIns())
+        if ((ins is INS_local_get or INS_local_set) && (_compiler is not null) &&
+            _compiler.opts.OptimizationEnabled && emitCanPeepholeLastIns())
         {
             var lastIns = emitLastIns;
-            if ((lastIns is not null) && (lastIns.idIns() == INS_local_set)
-                && (emitGetInsSC(lastIns) == immediate))
+            if (lastIns is not null)
             {
-                JITDUMP($"\n -- rewriting 'local.set {immediate}' as 'local.tee {immediate}' since it is followed by a get of the same local.\n");
-                lastIns.idIns(INS_local_tee);
-                return;
+                var previousInstruction = lastIns.idIns();
+                var selfCopy = (previousInstruction == INS_local_get) && (ins == INS_local_set);
+                var setGet = (previousInstruction == INS_local_set) && (ins == INS_local_get);
+
+                if ((selfCopy || setGet) && (emitGetInsSC(lastIns) == immediate))
+                {
+                    if ((selfCopy || isLastUse) && (emitLastInsIG == emitCurIG))
+                    {
+                        var previousInstructionName = codeGen.genInsName(previousInstruction).ToString();
+                        var instructionName = codeGen.genInsName(ins).ToString();
+                        JITDUMP(
+                            $"\n -- eliding '{previousInstructionName} {immediate}; {instructionName} {immediate}'.\n");
+                        emitElideWasmInstruction(emitLastInsIG!, lastIns);
+                        return;
+                    }
+
+                    if (setGet)
+                    {
+                        JITDUMP(
+                            $"\n -- rewriting 'local.set {immediate}' as 'local.tee {immediate}' since it is followed by a get of the same local.\n");
+                        lastIns.idIns(INS_local_tee);
+                        return;
+                    }
+                }
             }
         }
 

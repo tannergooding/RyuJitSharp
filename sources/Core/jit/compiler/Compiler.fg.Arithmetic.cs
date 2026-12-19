@@ -195,11 +195,6 @@ public partial class Compiler
                 return;
             }
 
-            if ((operation is GT_MUL) && ((right.Flags & GTF_MUL_64RSLT) != 0))
-            {
-                return;
-            }
-
             if (tree.IsPartOfAddressMode)
             {
                 return;

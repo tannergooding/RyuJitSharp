@@ -250,6 +250,7 @@ public sealed partial class Lowering
             return address;
         }
         var destinationFlags = block.Flags & GTF_IND_FLAGS;
+        var isFirstStore = true;
         void EmitStore(int offset, var_types scalarType, ClassLayout? runLayout)
         {
             var type = runLayout is not null ? TYP_STRUCT : scalarType;
@@ -259,11 +260,27 @@ public sealed partial class Lowering
                 : compiler.gtNewLclFldNode(type, sourceLocal, checked((ushort)(sourceOffset + offset)), runLayout);
             var store = compiler.gtNewStoreValueNode(type, OffsetAddress(destinationLocal, destinationType, offset),
                 value, runLayout, destinationFlags);
+            if (!isFirstStore)
+            {
+                if (value.Oper.IsIndir)
+                {
+                    value.HasOrderingSideEffect = true;
+                }
+                if (store.Oper.IsIndir)
+                {
+                    store.HasOrderingSideEffect = true;
+                }
+            }
+
             var range = LIR.SeqTree(compiler, store);
             var first = range.FirstNode;
             var last = range.LastNode;
             BlockRange().InsertBefore(block, range);
             LowerRange(first, last);
+
+            sourceFlags |= GTF_IND_NONFAULTING;
+            destinationFlags |= GTF_IND_NONFAULTING;
+            isFirstStore = false;
         }
 
         for (var i = 0; i < layout.SlotCount;)
@@ -282,9 +299,14 @@ public sealed partial class Lowering
                 }
                 while ((i < layout.SlotCount) && !layout.IsGCPtr(i));
                 var runSlots = i - start;
-                var runLayout = runSlots > 1
-                    ? compiler.typGetBlkLayout(runSlots * Configuration.TARGET_POINTER_SIZE)
-                    : null;
+                var runSize = runSlots * Configuration.TARGET_POINTER_SIZE;
+                if (Configuration.TARGET_WASM && (runSize == (int)genTypeSize(TYP_LONG)))
+                {
+                    EmitStore(start * Configuration.TARGET_POINTER_SIZE, TYP_LONG, null);
+                    continue;
+                }
+
+                var runLayout = runSlots > 1 ? compiler.typGetBlkLayout(runSize) : null;
                 EmitStore(start * Configuration.TARGET_POINTER_SIZE, TYP_I_IMPL, runLayout);
             }
         }

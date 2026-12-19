@@ -18,6 +18,7 @@ public static partial class genTreeOpsExtensions
         GTK_UNOP | GTK_EXOP | GTK_NOVALUE | GTK_STORE, // GT_STORE_LCL_VAR
         GTK_UNOP | GTK_EXOP | GTK_NOVALUE | GTK_STORE, // GT_STORE_LCL_FLD
         GTK_LEAF, // GT_LCL_ADDR
+        GTK_UNOP | GTK_EXOP | GTK_NOVALUE | GTK_STORE, // GT_STORE_LCL_VARS
         GTK_LEAF, // GT_CATCH_ARG
         GTK_LEAF, // GT_ASYNC_CONTINUATION
         GTK_LEAF, // GT_LABEL
@@ -194,6 +195,7 @@ public static partial class genTreeOpsExtensions
             DBK_NONE, // GT_STORE_LCL_VAR
             DBK_NONE, // GT_STORE_LCL_FLD
             DBK_NONE, // GT_LCL_ADDR
+            DBK_NONE, // GT_STORE_LCL_VARS
             DBK_NONE, // GT_CATCH_ARG
             DBK_NONE, // GT_ASYNC_CONTINUATION
             DBK_NONE, // GT_LABEL
@@ -286,7 +288,7 @@ public static partial class genTreeOpsExtensions
             DBK_NONE, // GT_HWINTRINSIC
             DBK_NOTHIR, // GT_INC_SATURATE
             DBK_NOTHIR, // GT_MULHI
-            DBK_NOTHIR, // GT_MUL_LONG
+            DBK_NONE, // GT_MUL_LONG
             DBK_NOTHIR, // GT_AND_NOT
             DBK_NOTHIR, // GT_OR_NOT
             DBK_NOTHIR, // GT_XOR_NOT
@@ -364,6 +366,7 @@ public static partial class genTreeOpsExtensions
             "STORE_LCL_VAR", // GT_STORE_LCL_VAR
             "STORE_LCL_FLD", // GT_STORE_LCL_FLD
             "LCL_ADDR", // GT_LCL_ADDR
+            "STORE_LCL_VARS", // GT_STORE_LCL_VARS
             "CATCH_ARG", // GT_CATCH_ARG
             "ASYNC_CONTINUATION", // GT_ASYNC_CONTINUATION
             "LABEL", // GT_LABEL
@@ -533,6 +536,7 @@ public static partial class genTreeOpsExtensions
             typeof(GenTreeLclVar), // GT_STORE_LCL_VAR
             typeof(GenTreeLclFld), // GT_STORE_LCL_FLD
             typeof(GenTreeLclFld), // GT_LCL_ADDR
+            typeof(GenTreeStoreLclVars), // GT_STORE_LCL_VARS
             typeof(GenTree), // GT_CATCH_ARG
             typeof(GenTree), // GT_ASYNC_CONTINUATION
             typeof(GenTree), // GT_LABEL

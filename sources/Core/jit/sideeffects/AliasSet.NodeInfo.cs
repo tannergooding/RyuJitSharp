@@ -218,16 +218,13 @@ public partial struct AliasSet
         public GenTree.VisitResult VisitLocalWrites<TVisitor>(ref TVisitor visitor)
             where TVisitor : struct, ILocalDefVisitor
         {
-            if (_node.Oper.IsCall || (_node.Oper is GT_STORE_LCL_VAR or GT_STORE_LCL_FLD))
-            {
-                var trackingVisitor = new LocalWriteTrackingVisitor<TVisitor>(visitor);
-                var result = _node.VisitLogicalLocalDefs(_compiler, ref trackingVisitor);
-                visitor = trackingVisitor.Visitor;
+            var trackingVisitor = new LocalWriteTrackingVisitor<TVisitor>(visitor);
+            var result = _node.VisitLogicalLocalDefs(_compiler, ref trackingVisitor);
+            visitor = trackingVisitor.Visitor;
 
-                if (trackingVisitor.HasLocalDefs)
-                {
-                    return result;
-                }
+            if (trackingVisitor.HasLocalDefs)
+            {
+                return result;
             }
 
             var location = _node.Oper.IsIndir ? _node.AsIndir().Addr : _node;
@@ -277,11 +274,23 @@ public partial struct AliasSet
 
         private readonly struct IndirectLocalDef(GenTreeLclVarCommon def, ValueSize size) : ILocalDef
         {
-            public GenTreeLclVarCommon DefNode => def;
+            public GenTree DefNode => def;
 
             public int LclNum => def.LclNum;
 
             public int MultiDefIndex => BAD_VAR_NUM;
+
+            public GenTreeFlags Flags
+            {
+                get
+                {
+                    return def.Flags;
+                }
+                set
+                {
+                    def.Flags = value;
+                }
+            }
 
             public bool IsEntire(Compiler compiler) =>
                 compiler.IsEntireAccess(LclNum, unchecked((uint)def.LclOffs), size);

@@ -185,7 +185,7 @@ public partial class Compiler
                 assert(tree.Type == lvaGetDesc(local).Type);
                 if (assertion.Op2.HasIconFlag)
                 {
-                    replacement = gtNewIconHandleNode(assertion.Op2.IntConstant, assertion.Op2.IconFlag,
+                    replacement = gtNewIconHandleNode(unchecked((nint)assertion.Op2.IntConstant), assertion.Op2.IconFlag,
                         assertion.Op2.IconFieldSeq);
                     if (!replacement.IsIntegralConst(0) && replacement.AsIntCon().IsIconHandle(GTF_ICON_OBJ_HDL) && (tree.Type is not TYP_REF))
                     {
@@ -201,13 +201,15 @@ public partial class Compiler
                     assert((type.Size > sizeof(int)) || FitsInI32(assertion.Op2.IntConstant));
                     if (Configuration.TARGET_64BIT)
                     {
-                        replacement = new GenTreeIntCon(type, assertion.Op2.IntConstant, null, tree, threading);
+                        replacement = type is TYP_LONG or TYP_ULONG
+                            ? GenTreeIntCon.CreateLongConstant(type, assertion.Op2.IntConstant, null, tree, threading)
+                            : new GenTreeIntCon(type, unchecked((nint)assertion.Op2.IntConstant), null, tree, threading);
                     }
                     else
                     {
                         replacement = type is TYP_LONG
                             ? new GenTreeLngCon(assertion.Op2.IntConstant, tree, threading)
-                            : new GenTreeIntCon(type, assertion.Op2.IntConstant, null, tree, threading);
+                            : new GenTreeIntCon(type, unchecked((nint)assertion.Op2.IntConstant), null, tree, threading);
                     }
                     replacement._vnPair = new ValueNumPair();
                 }

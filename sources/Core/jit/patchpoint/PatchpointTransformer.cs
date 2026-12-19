@@ -36,7 +36,7 @@ public sealed class PatchpointTransformer
             else if (block.HasFlag(BBF_PARTIAL_COMPILATION_PATCHPOINT))
             {
                 assert(!block.hasHndIndex);
-                assert(!block.HasFlag(BBF_HAS_HISTOGRAM_PROFILE));
+                assert(!block.HasFlag(BBF_MAY_HAVE_HISTOGRAM_PROFILE));
                 block.RemoveFlags(BBF_PARTIAL_COMPILATION_PATCHPOINT);
                 JITDUMP($"Patchpoint: partial compilation patchpoint in {FMT_BB(block.bbNum)}\n");
                 TransformPartialCompilation(block);

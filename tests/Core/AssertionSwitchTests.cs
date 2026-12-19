@@ -89,7 +89,7 @@ internal static unsafe class AssertionSwitchTests
                 var assertion = compiler.optGetAssertion((ushort)(index + 1));
                 Assert.That(assertion.Kind, Is.EqualTo(index == 2 ? defaultKind : OAK_EQUAL));
                 Assert.That(assertion.Op1.VN, Is.EqualTo(valueVN));
-                Assert.That(assertion.Op2.IntConstant, Is.EqualTo((nint)index));
+                Assert.That(assertion.Op2.IntConstant, Is.EqualTo(index));
             }
         });
     }
@@ -131,7 +131,7 @@ internal static unsafe class AssertionSwitchTests
                 var assertion = compiler.optGetAssertion((ushort)(index + 1));
                 Assert.That(assertion.Kind, Is.EqualTo(OAK_EQUAL));
                 Assert.That(assertion.Op1.VN, Is.EqualTo(baseVN));
-                Assert.That(assertion.Op2.IntConstant, Is.EqualTo((nint)(index + 2)));
+                Assert.That(assertion.Op2.IntConstant, Is.EqualTo(index + 2));
                 Assert.That(targets[index].FirstStmt!.RootNode.AssertionInfo.AssertionIndex,
                     Is.EqualTo(index + 1));
             }

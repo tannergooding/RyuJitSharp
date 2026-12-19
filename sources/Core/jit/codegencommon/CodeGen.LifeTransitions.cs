@@ -7,6 +7,15 @@ namespace RyuJitSharp;
 
 public sealed partial class CodeGen
 {
+    private void genReportSameRegGCStore(var_types targetType, GenTree data, regNumber dataReg, regNumber targetReg)
+    {
+        if (Interruptible && (targetReg != regNumberExtensions.NotAvailable) && (dataReg == targetReg) &&
+            varTypeIsGC(targetType) && !varTypeIsGC(data.Type))
+        {
+            _ = Emitter.emitAddLabel(GCInfo.gcVarPtrSetCur, GCInfo.gcRegGCrefSetCur, GCInfo.gcRegByrefSetCur);
+        }
+    }
+
     public void genUpdateLife(nint[] newLife)
     {
         _compiler.compUpdateLife(newLife, forCodeGen: true);

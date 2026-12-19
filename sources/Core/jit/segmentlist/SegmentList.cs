@@ -70,6 +70,66 @@ public sealed partial class SegmentList : IEnumerable<SegmentList.Segment>
         return true;
     }
 
+    /// <summary>Find the smallest offset at or after the minimum that is contained in a segment.</summary>
+    /// <param name="minOffset">The minimum offset to find.</param>
+    /// <param name="result">Receives the offset if found.</param>
+    /// <returns>True if an offset was found; otherwise false.</returns>
+    public bool NextOffset(uint minOffset, out uint result)
+    {
+        var index = BinarySearchEnd(minOffset);
+        if (index < 0)
+        {
+            index = ~index;
+        }
+        else
+        {
+            index++;
+        }
+
+        var segments = CollectionsMarshal.AsSpan(_segments);
+        if (index >= segments.Length)
+        {
+            result = default;
+            return false;
+        }
+
+        result = uint.Max(minOffset, segments[index].Start);
+        return true;
+    }
+
+    /// <summary>Create a list containing the intersections with the specified range.</summary>
+    /// <param name="range">The range to intersect with.</param>
+    /// <returns>A new segment list containing the intersections.</returns>
+    public SegmentList Slice(Segment range)
+    {
+        var result = new SegmentList();
+        if (range.Start >= range.End)
+        {
+            return result;
+        }
+
+        var index = BinarySearchEnd(range.Start);
+        if (index < 0)
+        {
+            index = ~index;
+        }
+        else
+        {
+            index++;
+        }
+
+        var segments = CollectionsMarshal.AsSpan(_segments);
+        for (; (index < segments.Length) && (segments[index].Start < range.End); index++)
+        {
+            var start = uint.Max(range.Start, segments[index].Start);
+            var end = uint.Min(range.End, segments[index].End);
+            assert(start < end);
+            result._segments.Add(new Segment(start, end));
+        }
+
+        return result;
+    }
+
     /// <summary>Dump a string representation of the segment tree</summary>
     public void Dump()
     {

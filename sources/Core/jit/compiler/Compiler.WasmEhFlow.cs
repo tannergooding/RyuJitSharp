@@ -176,6 +176,7 @@ public partial class Compiler
         assert(regionEntryBlock.Kind is BBJ_ALWAYS);
 
         var normalEntryEdge = regionEntryBlock.TargetEdge;
+        normalEntryEdge.DestinationBlock.SetFlags(BBF_DONT_REMOVE);
         var resumptionEdge = fgAddRefPred(switchBlock, regionEntryBlock);
         resumptionEdge.Likelihood = 0;
         regionEntryBlock.SetCond(resumptionEdge, normalEntryEdge);

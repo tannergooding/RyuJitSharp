@@ -107,11 +107,12 @@ public partial class Liveness<TLiveness>
 
                 for (var current = statement.TreeListEnd; current is not null;)
                 {
-                    assert(current.Oper.IsAnyLocal);
+                    assert(current.Oper.IsAnyLocal || (current.Oper is GT_STORE_LCL_VARS));
                     // Conditional definitions must not kill liveness from another qmark branch.
                     var isConditionalDef = qmark is not null &&
                         ((current.Flags & GTF_VAR_DEF) != 0) && (current != destination);
-                    if (isConditionalDef || !ComputeLifeLocal(life, keepAliveVars, current))
+                    if (isConditionalDef || !ComputeLifeLocal(life, keepAliveVars, current) ||
+                        (current.Oper is GT_STORE_LCL_VARS))
                     {
                         current = current.Prev;
                         continue;

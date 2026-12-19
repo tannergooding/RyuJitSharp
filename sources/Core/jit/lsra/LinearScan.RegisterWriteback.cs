@@ -73,7 +73,7 @@ public partial class LinearScan
             newNode.SetRegNumByIdx(refPosition.assignedReg(), checked((byte)multiRegIdx));
             if (refPosition.copyReg)
             {
-                assert(isCandidateLocalRef(tree) || tree.IsMultiRegLclVar);
+                assert(isCandidateLocalRef(tree));
                 newNode.SetLastUse(checked((int)multiRegIdx), true);
             }
 

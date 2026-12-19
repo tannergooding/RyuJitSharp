@@ -102,31 +102,9 @@ public sealed partial class CodeGen
         if (targetReg != REG_NA)
         {
             assert(sourceReg != targetReg);
-            var_types type;
-
-            if (op1.IsMultiRegLclVar)
-            {
-                ref var parentVarDsc = ref _compiler.lvaGetDesc(op1.AsLclVar().LclNum);
-                var fieldVarNum = parentVarDsc.lvFieldLclStart + multiRegIndex;
-                ref var fieldVarDsc = ref _compiler.lvaGetDesc(fieldVarNum);
-                type = fieldVarDsc.Type;
-                inst_Mov(type, targetReg, sourceReg, canSkip: false);
-
-                if (!op1.AsLclVar().IsLastUse(multiRegIndex) && (fieldVarDsc.RegNum != REG_STK))
-                {
-                    genUpdateRegLife(in fieldVarDsc, isBorn: false, isDying: true, op1);
-                    _gcInfo.gcMarkRegSetNpt(regMaskTP.CreateFromRegNum(sourceReg, sourceReg.SingleTypeMask));
-                    genUpdateVarReg(ref fieldVarDsc, treeNode);
-                    getVariableLiveKeeper().siUpdateVariableLiveRange(in fieldVarDsc, fieldVarNum);
-                    genUpdateRegLife(in fieldVarDsc, isBorn: true, isDying: false, treeNode);
-                }
-            }
-            else
-            {
-                type = op1.GetRegTypeByIndex(multiRegIndex);
-                inst_Mov(type, targetReg, sourceReg, canSkip: false);
-                _gcInfo.gcMarkRegPtrVal(targetReg, type);
-            }
+            var type = op1.GetRegTypeByIndex(multiRegIndex);
+            inst_Mov(type, targetReg, sourceReg, canSkip: false);
+            _gcInfo.gcMarkRegPtrVal(targetReg, type);
 
             return targetReg;
         }

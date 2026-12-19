@@ -375,6 +375,12 @@ public partial class Compiler
                         ? _compiler.fgGetTopLevelQmark(statement.RootNode, out _) : null;
                     for (var node = statement.TreeListEnd; node is not null; node = node.Prev)
                     {
+                        if (node.Oper is GT_STORE_LCL_VARS)
+                        {
+                            // Multi-local stores do not define the promoted struct locals tracked here.
+                            continue;
+                        }
+
                         assert(node.Oper.IsAnyLocal);
                         if ((qmark is null) || ((node.Flags & GTF_VAR_DEF) == 0))
                         {

@@ -21,8 +21,15 @@ public sealed partial class CodeGen
         // Write-through locals already have a valid stack copy on uses, but every definition must store.
         if (((lclNode.Flags & GTF_VAR_DEF) != 0) || !varDsc.IsAlwaysAliveInMemory)
         {
-            Emitter.emitIns_S_R(ins_Store(type, _compiler.isSIMDTypeLocalAligned(varNum)), type.EmitSize,
-                regNum, varNum, 0);
+            if (Configuration.FEATURE_SIMD && type == TYP_SIMD12)
+            {
+                genStoreSimd12ToLclOffset(unchecked((uint)varNum), 0, regNum, null);
+            }
+            else
+            {
+                Emitter.emitIns_S_R(ins_Store(type, _compiler.isSIMDTypeLocalAligned(varNum)), type.EmitSize,
+                    regNum, varNum, 0);
+            }
         }
     }
 
@@ -46,7 +53,7 @@ public sealed partial class CodeGen
                     var spillType = varDsc.GetRegisterType(lclNode);
                     genSpillLocal(lclNode.LclNum, spillType, lclNode, tree.RegNum);
                 }
-                else if (tree.IsMultiRegLclVar)
+                else if (tree.IsMultiRegStoreLclVar)
                 {
                     assert(_compiler.lvaEnregMultiRegVars);
                     var lclNode = tree.AsLclVar();
@@ -126,7 +133,7 @@ public sealed partial class CodeGen
                     }
                 }
             }
-            else if (tree.IsMultiRegLclVar)
+            else if (tree.IsMultiRegStoreLclVar)
             {
                 assert(_compiler.lvaEnregMultiRegVars);
                 var lclNode = tree.AsLclVar();

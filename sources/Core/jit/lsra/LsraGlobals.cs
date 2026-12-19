@@ -17,7 +17,12 @@ public static class LsraGlobals
 
     public static void lsraAssignRegToTree(GenTree tree, regNumber reg, uint regIdx)
     {
-        if (regIdx == 0)
+        if (tree.Oper is GT_STORE_LCL_VARS)
+        {
+            assert(regIdx < tree.AsStoreLclVars().Count);
+            tree.AsStoreLclVars().GetDestination(checked((int)regIdx)).RegNum = reg;
+        }
+        else if (regIdx == 0)
         {
             tree.RegNum = reg;
         }

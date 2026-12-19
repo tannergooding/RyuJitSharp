@@ -7977,8 +7977,8 @@ public sealed partial class CodeGen
         testUnaryV128(emitter, v128Ones, INS_v128_any_true);
         testUnaryV128(emitter, v128Ones, INS_i8x16_all_true);
         testUnaryV128(emitter, v128Ones, INS_i32x4_bitmask);
-        testUnaryV128(emitter, v128Ones, INS_f32x4_convert_s_i32x4);
-        testUnaryV128(emitter, v128Ones, INS_f64x2_convert_low_u_i32x4);
-        testUnaryV128(emitter, v128Ones, INS_i32x4_trunc_sat_s_f32x4);
+        testUnaryV128(emitter, v128Ones, INS_f32x4_convert_i32x4_s);
+        testUnaryV128(emitter, v128Ones, INS_f64x2_convert_low_i32x4_u);
+        testUnaryV128(emitter, v128Ones, INS_i32x4_trunc_sat_f32x4_s);
     }
 }

@@ -51,6 +51,7 @@ public partial class Compiler
         private ReplacementInfo[] _replacementInfo = [];
         private BasicBlock? _currentBlock;
         private Statement? _currentStatement;
+        private Statement? _nextStatement;
         private bool _madeChanges;
         private bool _mayHaveForwardSub;
         private readonly record struct ReplacementInfo(PhysicalPromotionAggregateInfo Aggregate, int Index);
@@ -255,11 +256,14 @@ public partial class Compiler
         public void StartStatement(Statement statement)
         {
             _currentStatement = statement;
+            _nextStatement = statement.NextStmt;
             _madeChanges = false;
             _mayHaveForwardSub = false;
             InsertPreStatementWriteBacks();
             InsertPreStatementReadBacks();
         }
+
+        public Statement? GetNextStatement() => _nextStatement;
 
         public bool MadeChanges => _madeChanges;
         public bool MayHaveForwardSubOpportunity => _mayHaveForwardSub;

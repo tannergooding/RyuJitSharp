@@ -77,6 +77,37 @@ internal static unsafe class TreeLifeUpdaterTests
     }
 
     [Test]
+    public static void StoreLocalVarsAnalysisUpdatesEveryDestination()
+    {
+        WithCompiler((compiler, _) =>
+        {
+            compiler.codeGen = null;
+            compiler.lvaCount = 2;
+            compiler.info.compLocalsCount = 2;
+            compiler.lvaTrackedCount = 2;
+            compiler.lvaTrackedToVarNum = [0, 1];
+            compiler.lvaTable =
+            [
+                new() { Type = TYP_INT, lvTracked = true, _varIndex = 0 },
+                new() { Type = TYP_INT, lvTracked = true, _varIndex = 1 },
+            ];
+            compiler.compCurLife = VarSetOps.MakeEmpty(compiler);
+
+            var store = new GenTreeStoreLclVars(compiler.gtNewIconNode(TYP_INT, 0),
+            [
+                new GenTreeStoreLclVars.Destination { LclNum = 0, Flags = GTF_VAR_DEF },
+                new GenTreeStoreLclVars.Destination { LclNum = 1, Flags = GTF_VAR_DEF },
+            ]);
+
+            new TreeLifeUpdater(compiler, forCodeGen: false).UpdateLife(store);
+
+            Assert.That(VarSetOps.IsMember(compiler, compiler.compCurLife, 0), Is.True);
+            Assert.That(VarSetOps.IsMember(compiler, compiler.compCurLife, 1), Is.True);
+            Assert.That(compiler.compCurLifeTree, Is.SameAs(store));
+        });
+    }
+
+    [Test]
     public static void RegisterBirthChangesTheHomeBeforeOpeningTheRange()
     {
         WithCompiler((compiler, codeGen) =>
@@ -202,11 +233,11 @@ internal static unsafe class TreeLifeUpdaterTests
                 compiler.lvaTable[1].RegNum = REG_STK;
                 compiler.lvaTable[2].RegNum = REG_STK;
             }
-            var tree = compiler.gtNewLclvNode(TYP_STRUCT, 0).AsLclVar();
+            var tree = new GenTreeLclVar(TYP_STRUCT, 0, new GenTreeCall(TYP_STRUCT));
             tree.Flags |= GTF_VAR_DEF;
             if (multiReg)
             {
-                tree.SetMultiReg();
+                tree.SetMultiRegStore();
                 tree.SetRegNumByIdx(REG_RAX, 0);
                 tree.SetRegNumByIdx(REG_RCX, 1);
             }
@@ -229,38 +260,6 @@ internal static unsafe class TreeLifeUpdaterTests
             Assert.That(codeGen.getVariableLiveKeeper().getLiveRangesForVarForBody(1)[0].m_EndEmitLocation.Valid(), Is.True);
             Assert.That(codeGen.getVariableLiveKeeper().getLiveRangesForVarForBody(2)[0].m_EndEmitLocation.Valid(),
                 Is.EqualTo(multiReg));
-        });
-    }
-
-    [Test]
-    public static void FieldUpdatesSignalOnlyTheSelectedSpillAndRetainOtherFields()
-    {
-        WithCompiler((compiler, codeGen) =>
-        {
-            ConfigurePromotedFields(compiler, codeGen);
-            var tree = compiler.gtNewLclvNode(TYP_STRUCT, 0).AsLclVar();
-            tree.SetMultiReg();
-            tree.SetRegNumByIdx(REG_RAX, 0);
-            tree.SetRegNumByIdx(REG_RCX, 1);
-            tree.Flags |= GTF_VAR_DEF;
-            var updater = new TreeLifeUpdater(compiler, forCodeGen: true);
-            Assert.That(updater.UpdateLifeFieldVar(tree, 0), Is.False);
-            Assert.That(VarSetOps.IsMember(compiler, compiler.compCurLife, 1), Is.False);
-            Assert.That(updater.UpdateLifeFieldVar(tree, 1), Is.False);
-
-            tree.Flags &= ~GTF_VAR_DEF;
-            tree.SetLastUse(0, true);
-            Assert.That(updater.UpdateLifeFieldVar(tree, 0), Is.False);
-            Assert.That(VarSetOps.IsMember(compiler, compiler.compCurLife, 0), Is.False);
-            Assert.That(VarSetOps.IsMember(compiler, compiler.compCurLife, 1), Is.True);
-
-            tree.SetLastUse(0, false);
-            tree.Flags |= GTF_SPILL;
-            tree.SetRegSpillFlagByIdx(GTF_SPILL, 1);
-            Assert.That(updater.UpdateLifeFieldVar(tree, 0), Is.False);
-            Assert.That(updater.UpdateLifeFieldVar(tree, 1), Is.True);
-            Assert.That(VarSetOps.IsMember(compiler, codeGen.GCInfo.gcVarPtrSetCur, 1), Is.True);
-            Assert.That(CurrentCount(codeGen.Emitter), Is.Zero);
         });
     }
 
@@ -290,9 +289,10 @@ internal static unsafe class TreeLifeUpdaterTests
                 s_jitstdout = previous;
             }
             var indent = new string('\t', 7);
-            Assert.That(Encoding.UTF8.GetString(stream.ToArray()), Is.EqualTo(
+            var delta =
                 $"{indent}Live vars after [{tree.TreeId:D6}]: {{}} +{{V00}} => {{V00}}{Environment.NewLine}" +
-                $"{indent}GC vars after [{tree.TreeId:D6}]: {{}} => {{V00}}{Environment.NewLine}"));
+                $"{indent}GC vars after [{tree.TreeId:D6}]: {{}} => {{V00}}{Environment.NewLine}";
+            Assert.That(Encoding.UTF8.GetString(stream.ToArray()), Is.EqualTo(delta + delta));
         });
     }
 

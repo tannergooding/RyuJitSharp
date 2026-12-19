@@ -58,12 +58,18 @@ public sealed partial class LinearScan
             case GT_STORE_LCL_VAR:
             case GT_STORE_LCL_FLD:
             {
-                if ((tree.Oper is GT_STORE_LCL_VAR) && tree.IsMultiRegLclVar &&
-                    isCandidateMultiRegLclVar(tree.AsLclVar()))
+                if ((tree.Oper is GT_STORE_LCL_VAR) && tree.IsMultiRegStoreLclVar &&
+                    isCandidateMultiRegStoreLclVar(tree.AsLclVar()))
                 {
                     destinationCount = _compiler.lvaGetDesc(tree.AsLclVar().LclNum).lvFieldCnt;
                 }
                 sourceCount = buildStoreLoc(tree.AsLclVarCommon());
+                break;
+            }
+
+            case GT_STORE_LCL_VARS:
+            {
+                sourceCount = buildStoreLclVars(tree.AsStoreLclVars());
                 break;
             }
 
@@ -195,8 +201,20 @@ public sealed partial class LinearScan
                     }
                     else
                     {
-                        _ = buildInternalIntRegisterDefForNode(tree, _availableIntRegs);
-                        buildInternalRegisterUses();
+                        // Keep these immediate checks in sync with CodeGen.genSetRegToConst.
+                        var value = vector.SimdVal;
+                        var canEncode =
+                            (vector.IsBroadcast(TYP_INT) &&
+                             Emitter.emitIns_valid_imm_for_movi(value.i32[0], EA_4BYTE)) ||
+                            (vector.IsBroadcast(TYP_SHORT) &&
+                             Emitter.emitIns_valid_imm_for_movi(value.i16[0], EA_2BYTE)) ||
+                            (vector.IsBroadcast(TYP_BYTE) &&
+                             Emitter.emitIns_valid_imm_for_movi(value.i8[0], EA_1BYTE));
+                        if (!canEncode)
+                        {
+                            _ = buildInternalIntRegisterDefForNode(tree, _availableIntRegs);
+                            buildInternalRegisterUses();
+                        }
                     }
                 }
                 sourceCount = 0;
@@ -248,12 +266,9 @@ public sealed partial class LinearScan
             case GT_RETFILT:
             {
                 assert(destinationCount == 0);
-                sourceCount = tree.Type is TYP_VOID ? 0 : 1;
-                if (sourceCount != 0)
-                {
-                    assert(tree.Type is TYP_INT);
-                    _ = buildUse(tree.AsUnOp().Op1, TargetRuntimeMetadata.IntegerReturnMask);
-                }
+                assert(tree.Type is TYP_INT);
+                sourceCount = 1;
+                _ = buildUse(tree.AsUnOp().Op1, TargetRuntimeMetadata.IntegerReturnMask);
                 break;
             }
 

@@ -207,9 +207,29 @@ public sealed partial class Lowering
             return false;
         }
 
-        if (childNode.Oper is GT_CAST)
+        if (childNode.Oper is GT_CAST or GT_BFIZ)
         {
-            var cast = childNode.AsCast();
+            GenTreeCast cast;
+            if (childNode.Oper is GT_BFIZ)
+            {
+                var bitfield = childNode.AsOp();
+                assert(bitfield.Op1.Oper is GT_CAST);
+                assert(bitfield.Op1.IsContained);
+                assert(bitfield.Op2.Oper.IsCnsIntOrI);
+                var shiftAmount = bitfield.Op2.AsIntCon().IconValue;
+                if ((shiftAmount < 0) || (shiftAmount > 4))
+                {
+                    return false;
+                }
+
+                cast = bitfield.Op1.AsCast();
+            }
+            else
+            {
+                cast = childNode.AsCast();
+            }
+
+            assert(!cast.HasOverflowCheck);
             var castOp = cast.CastOp;
             var isSupportedCast = false;
             if (varTypeIsSmall(cast.CastType))
@@ -217,7 +237,7 @@ public sealed partial class Lowering
                 assert(!varTypeIsFloating(castOp.Type));
                 isSupportedCast = true;
             }
-            else if ((childNode.Type is TYP_LONG) && (castOp.Type.ActualType is TYP_INT))
+            else if ((cast.Type is TYP_LONG) && (castOp.Type.ActualType is TYP_INT))
             {
                 isSupportedCast = true;
             }

@@ -48,22 +48,25 @@ public partial class Compiler
         if (!optLocalAssertionProp)
         {
             assert(vnStore is not null);
-            if (vnStore.IsKnownNonNull(op._vnPair.Conservative))
+            if (vnStore.IsKnownNonNull(optConservativeNormalVN(op)))
             {
                 return true;
             }
         }
 
         op = op.EffectiveVal;
-        if (op.Oper is not GT_LCL_VAR)
-        {
-            return false;
-        }
-
         if (!optLocalAssertionProp)
         {
             assert(vnStore is not null);
-            return optAssertionVNIsNonNull(vnStore.VNNormalValue(op._vnPair.Conservative), assertions);
+            var vn = optConservativeNormalVN(op);
+            return op.Oper is GT_LCL_VAR
+                ? optAssertionVNIsNonNull(vn, assertions)
+                : optAssertionVNIsNonNull(vn, assertions, budget: 0);
+        }
+
+        if (op.Oper is not GT_LCL_VAR)
+        {
+            return false;
         }
 
         if (BitVecOps.MaybeUninit(assertions))

@@ -27,6 +27,7 @@ public sealed partial class ValueNumStore
     private const int SmallIntConstNum = SmallIntConstMax - SmallIntConstMin + 1;
 
     private readonly Compiler _compiler;
+    private FlowGraphNaturalLoops? _loops;
     private readonly List<Chunk> _chunks = [];
     private readonly int[] _curAllocChunk = new int[(int)TYP_COUNT * ((int)ChunkExtraAttribs.CEA_Count + 1)];
     private readonly ValueNum[] _vnsForSmallIntConsts = new ValueNum[SmallIntConstNum];

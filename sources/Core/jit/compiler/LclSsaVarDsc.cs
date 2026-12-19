@@ -16,7 +16,7 @@ public struct LclSsaVarDsc
     private BasicBlock? _block;
 
     /// <summary>The store node that generates the definition, or null for definitions of uninitialized variables.</summary>
-    private GenTreeLclVarCommon? _defNode;
+    private GenTree? _defNode;
 
     /// <summary>The SSA number associated with the previous definition for partial (GTF_USEASG) defs.</summary>
     private int _useDefSsaNum;
@@ -46,7 +46,7 @@ public struct LclSsaVarDsc
         _block = block;
     }
 
-    public LclSsaVarDsc(BasicBlock block, GenTreeLclVarCommon defNode)
+    public LclSsaVarDsc(BasicBlock block, GenTree defNode)
     {
         _block = block;
         DefNode = defNode;
@@ -65,7 +65,7 @@ public struct LclSsaVarDsc
         }
     }
 
-    public GenTreeLclVarCommon? DefNode
+    public GenTree? DefNode
     {
         readonly get
         {
@@ -74,7 +74,7 @@ public struct LclSsaVarDsc
 
         set
         {
-            assert((value is null) || value.Oper.IsLocalStore);
+            assert((value is null) || value.Oper.IsLocalStore || (value.Oper is GT_STORE_LCL_VARS));
             _defNode = value;
         }
     }

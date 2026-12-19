@@ -151,6 +151,7 @@ public partial class Compiler
         cond.SetOper(exitOp);
         cond.AsOp().Op1 = gtNewLclVarNode(tripCount.Type, tripCountLcl);
         cond.AsOp().Op2 = gtNewZeroConNode(tripCount.Type);
+        gtUpdateStmtSideEffects(jtrueStmt);
         gtSetStmtInfo(jtrueStmt);
         fgSetStmtSeq(jtrueStmt);
         JITDUMP("\n  Updated exit test:\n");

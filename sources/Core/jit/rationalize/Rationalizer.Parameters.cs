@@ -10,7 +10,7 @@ namespace RyuJitSharp;
 
 public sealed partial class Rationalizer
 {
-    private readonly record struct ParameterUse(GenTreeLclVarCommon? Node, BasicBlock Block)
+    private readonly record struct ParameterUse(GenTree? Node, BasicBlock Block)
     {
         public override string ToString()
         {
@@ -38,10 +38,17 @@ public sealed partial class Rationalizer
         public bool HasReads;
     }
 
-    private bool ShouldRecordParameterUse(GenTree node)
+    private readonly struct ParameterUseDefVisitor(Rationalizer rationalizer, GenTree node) : ILocalDefVisitor
     {
-        assert(node.Oper is GT_LCL_FLD or GT_STORE_LCL_VAR or GT_STORE_LCL_FLD or GT_LCL_ADDR);
-        var localNumber = node.AsLclVarCommon().LclNum;
+        public GenTree.VisitResult Visit<TDef>(TDef def) where TDef : struct, ILocalDef
+        {
+            rationalizer.RecordParameterUse(node, def.LclNum, isFieldRead: false);
+            return GenTree.VisitResult.Continue;
+        }
+    }
+
+    private bool ShouldRecordParameterUse(int localNumber)
+    {
         if (localNumber >= CompilerInstance.info.compArgsCount)
         {
             return false;
@@ -54,23 +61,29 @@ public sealed partial class Rationalizer
             return false;
         }
 
-        return (node.Oper is not GT_LCL_FLD) || (node.Type is not TYP_STRUCT);
+        return true;
     }
 
     private void RecordParameterUse(GenTree node)
     {
         assert(_parameterUses is not null);
-        if (!ShouldRecordParameterUse(node))
+        var local = node.AsLclVarCommon();
+        RecordParameterUse(node, local.LclNum, isFieldRead: node.Oper is GT_LCL_FLD);
+    }
+
+    private void RecordParameterUse(GenTree node, int localNumber, bool isFieldRead)
+    {
+        assert(_parameterUses is not null);
+        if (!ShouldRecordParameterUse(localNumber))
         {
             return;
         }
 
         assert(_block is not null);
-        var local = node.AsLclVarCommon();
-        var uses = _parameterUses[local.LclNum] ??= new ParameterUses();
-        uses.Uses.Add(new(local, _block));
-        uses.HasKills |= node.Oper is not GT_LCL_FLD;
-        uses.HasReads |= node.Oper is GT_LCL_FLD;
+        var uses = _parameterUses[localNumber] ??= new ParameterUses();
+        uses.Uses.Add(new(node, _block));
+        uses.HasKills |= !isFieldRead;
+        uses.HasReads |= isFieldRead;
     }
 
     private void ForgetParameterUses(LIR.ReadOnlyRange range)
@@ -82,7 +95,8 @@ public sealed partial class Rationalizer
 
         foreach (var node in range)
         {
-            if ((node.Oper is not GT_LCL_FLD and not GT_LCL_ADDR) || !ShouldRecordParameterUse(node))
+            if ((node.Oper is not GT_LCL_FLD and not GT_LCL_ADDR) || (node.Type is TYP_STRUCT) ||
+                !ShouldRecordParameterUse(node.AsLclVarCommon().LclNum))
             {
                 continue;
             }
@@ -205,7 +219,8 @@ public sealed partial class Rationalizer
             {
                 continue;
             }
-            if (genIsValidFloatReg(segment.Register) && (!varTypeUsesFloatReg(field.Type) || (field.LclOffs != segment.Offset)))
+            if (!Compiler.gtCanExtractRegisterField(genIsValidFloatReg(segment.Register), field.Type,
+                checked((uint)(field.LclOffs - segment.Offset))))
             {
                 continue;
             }
@@ -264,55 +279,8 @@ public sealed partial class Rationalizer
             remappedLocal = existing.LclNum;
         }
 
-        GenTree value = CompilerInstance.gtNewLclvNode(CompilerInstance.lvaGetDesc(remappedLocal).Type, remappedLocal);
-        if (Configuration.TARGET_WASM && varTypeIsSimd(value.Type) && !varTypeIsSimd(field.Type))
-        {
-            var offset = field.LclOffs - selected.Offset;
-            assert((offset % field.Type.Size) == 0);
-            value = CompilerInstance.gtNewSimdGetElementNode(field.Type, value,
-                CompilerInstance.gtNewIconNode(TYP_INT, offset / field.Type.Size), field.Type, value.Type.Size);
-        }
-        else if (varTypeUsesFloatReg(value.Type))
-        {
-            assert(field.LclOffs == selected.Offset);
-            value.Type = field.Type;
-            if (Configuration.FEATURE_SIMD && value.Type is TYP_SIMD12)
-            {
-                value.Type = TYP_SIMD16;
-            }
-        }
-        else
-        {
-            var registerType = value.Type;
-            if (field.LclOffs > selected.Offset)
-            {
-                assert(value.Type is TYP_INT or TYP_LONG);
-                var amount = CompilerInstance.gtNewIconNode(TYP_INT, (field.LclOffs - selected.Offset) * 8);
-                value = CompilerInstance.gtNewBinaryNode(varTypeIsSmall(field.Type) && varTypeIsSigned(field.Type) ? GT_RSH : GT_RSZ,
-                    value.Type, value, amount);
-            }
-            if (varTypeIsSmall(field.Type) &&
-                (field.LclOffs - selected.Offset + field.Type.Size != registerType.Size))
-            {
-                value = CompilerInstance.gtNewCastNode(TYP_INT, value, false, field.Type);
-            }
-            if (value.Type.Size != field.Type.ActualType.Size)
-            {
-                assert((value.Type.Size == 8) && (field.Type.ActualType.Size == 4));
-                if (value.Oper.IsScalarLocal)
-                {
-                    value.Type = TYP_INT;
-                }
-                else
-                {
-                    value = CompilerInstance.gtNewCastNode(TYP_INT, value, false, TYP_INT);
-                }
-            }
-            if (value.Type != field.Type.ActualType)
-            {
-                value = CompilerInstance.gtNewBitCastNode(field.Type.ActualType, value);
-            }
-        }
+        var value = CompilerInstance.gtNewRegisterFieldExtraction(remappedLocal, field.Type,
+            checked((uint)(field.LclOffs - selected.Offset)));
 
         _ = CompilerInstance.gtSetEvalOrder(value);
         block.InsertAfter(field, new LIR.Range(CompilerInstance.fgSetTreeSeq(value, isLIR: true), value));

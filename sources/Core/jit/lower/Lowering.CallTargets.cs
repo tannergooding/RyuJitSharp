@@ -85,7 +85,15 @@ public sealed partial class Lowering
 
         var targetOffset = compiler.eeGetEEInfo().offsetOfDelegateFirstTarget;
         var targetAddress = new GenTreeAddrMode(TYP_BYREF, baseAddress, null, 0, unchecked((int)targetOffset));
-        return Ind(targetAddress);
+        var target = Ind(targetAddress);
+        if (Configuration.TARGET_WASM)
+        {
+            target.Flags |= GTF_IND_NONFAULTING;
+            target.SetIndirExceptionFlags(compiler);
+            target.HasOrderingSideEffect = true;
+        }
+
+        return target;
     }
 
     private unsafe GenTree LowerVirtualVtableCall(GenTreeCall call)
@@ -117,7 +125,8 @@ public sealed partial class Lowering
         }
         else
         {
-            if (_vtableCallTemp == BAD_VAR_NUM)
+            if ((_vtableCallTemp == BAD_VAR_NUM) ||
+                (CompilerInstance.lvaGetDesc(_vtableCallTemp).Type != genActualType(thisPtr.Type)))
             {
                 _vtableCallTemp = CompilerInstance.lvaGrabTemp(true, "virtual vtable call");
             }

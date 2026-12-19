@@ -2565,3 +2565,21 @@ descriptor, and final scope records are emitted by variable number. The
 captured method's generated code and final scope records match; only verbose
 range-registration lines differ. This difference is not normalized by the
 comparator.
+
+### D021: Preserve Wasm stack result for last-use local.get
+
+**Status:** accepted managed correctness difference from pinned Wasm emitter
+behavior.
+
+For a same-local `local.set; local.get` pair in one instruction group, pinned
+native `emitter::emitIns_I` replaces the set with `nop` and suppresses the get
+when `isLastUse` is true. `local.set` consumes its stack operand while
+`local.get` produces one, so removing both loses the pair's stack result. The
+managed emitter rewrites the set to `local.tee` and suppresses the get. This
+preserves the original stack effect and intentionally differs from native
+behavior; B528 records the native defect in
+[UPSTREAM-REPORTS.md](UPSTREAM-REPORTS.md).
+
+The focused target emitter selection passed Debug (83 tests) and Release
+(81 passed, 2 Debug-only tests skipped). No generated Wasm module was
+executed; runtime execution parity remains unverified.

@@ -7,11 +7,11 @@ namespace RyuJitSharp;
 
 public static partial class LIR
 {
-    /// <summary>Moves a range before a conditional, switch, or return terminator; otherwise appends it.</summary>
+    /// <summary>Moves a range before the block terminator node; otherwise appends it.</summary>
     public static void InsertBeforeTerminator(BasicBlock block, Range range)
     {
         var insertionPoint = null as GenTree;
-        if (block.Kind is BBJ_COND or BBJ_SWITCH or BBJ_RETURN)
+        if (block.HasTerminator)
         {
             insertionPoint = block.LastNode;
             assert(insertionPoint is not null);
@@ -35,6 +35,12 @@ public static partial class LIR
                     case BBJ_RETURN:
                     {
                         assert(insertionPoint.Oper is GT_RETURN or GT_SWIFT_ERROR_RET or GT_JMP or GT_CALL);
+                        break;
+                    }
+
+                    case BBJ_EHFILTERRET:
+                    {
+                        assert(insertionPoint.Oper is GT_RETFILT);
                         break;
                     }
 

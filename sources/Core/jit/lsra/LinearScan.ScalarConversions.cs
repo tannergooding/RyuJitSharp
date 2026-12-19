@@ -108,7 +108,9 @@ public sealed partial class LinearScan
         }
 
         var sourceUse = buildUse(source, candidates);
-        if (Configuration.TARGET_64BIT && (source.Type is TYP_LONG) && (cast.Type is TYP_INT))
+        if (Configuration.TARGET_64BIT &&
+            ((source.Type is TYP_LONG && cast.Type is TYP_INT) ||
+             (source.Type is TYP_INT && (cast.CastType is TYP_INT) && !cast.HasOverflowCheck)))
         {
             _targetPreferredUse = sourceUse;
         }

@@ -24,6 +24,7 @@ internal static unsafe class CallFoldingTests
     private static nint s_sharedClassHandle;
     private static nint s_arrayClassHandle;
     private static nint s_arrayElementClassHandle;
+    private static CorInfoType s_arrayElementType = CorInfoType.CORINFO_TYPE_CLASS;
     private static nint s_exactTypeHandle;
 
     [Test]
@@ -220,9 +221,9 @@ internal static unsafe class CallFoldingTests
 
             if (TestConfiguration.IsDebug)
             {
-                Assert.That(output, Does.Contain("Generic virtual methods are not supported by guarded devirtualization, sorry."));
+                Assert.That(output, Does.Not.Contain("Generic virtual methods are not supported by guarded devirtualization, sorry."));
+                Assert.That(output, Does.Contain("Not guessing; no PGO and no exact classes"));
             }
-            Assert.That(output, Does.Not.Contain("Not guessing; no PGO"));
             Assert.That(call.InlineCandidatesCount, Is.Zero);
         });
     }
@@ -376,6 +377,30 @@ internal static unsafe class CallFoldingTests
                 Assert.That(copy.Flags & GTF_ALL_EFFECT, Is.EqualTo(GTF_EMPTY));
                 Assert.That(copy._vnPair.BothDefined, Is.False);
             }
+        });
+    }
+
+    [TestCase(Compiler.BoxRemovalOptions.BR_DONT_REMOVE)]
+    [TestCase(Compiler.BoxRemovalOptions.BR_REMOVE_AND_NARROW)]
+    public static void BoxRemovalPreservesSmallStoreNormalization(Compiler.BoxRemovalOptions options)
+    {
+        WithCompiler("Enum", "HasFlag", (compiler, _) =>
+        {
+            var address = compiler.gtNewIconNode(TYP_BYREF, 16);
+            var source = compiler.gtNewIconNode(TYP_INT, 42);
+            var allocation = compiler.gtNewStoreLclVarNode(0, compiler.gtNewNull());
+            var copy = compiler.gtNewStoreIndNode(TYP_BYTE, address, source);
+            var allocationStatement = compiler.gtNewStmt(allocation);
+            var copyStatement = compiler.gtNewStmt(copy);
+            var box = new GenTreeBox(TYP_REF, compiler.gtNewLclvNode(TYP_REF, 0),
+                allocationStatement, copyStatement);
+
+            var result = compiler.gtTryRemoveBoxUpstreamEffects(box, options)
+                ?? throw new AssertionException("Box removal failed.");
+
+            Assert.That(result.Oper, Is.EqualTo(GT_CAST));
+            Assert.That(result.AsCast().CastOp, Is.SameAs(source));
+            Assert.That(result.AsCast().CastType, Is.EqualTo(TYP_BYTE));
         });
     }
 
@@ -574,9 +599,10 @@ internal static unsafe class CallFoldingTests
         });
     }
 
-    [TestCase(false)]
-    [TestCase(true)]
-    public static void EnumEqualityPreservesNullableArguments(bool nullConstant)
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    public static void EnumEqualityPreservesNullableOrObservableArguments(bool nullConstant, bool observableArgument)
     {
         WithCompiler("Enum", "Equals", (compiler, call) =>
         {
@@ -586,11 +612,48 @@ internal static unsafe class CallFoldingTests
             compiler.lvaTable[1] = compiler.lvaTable[0];
             var receiver = compiler.gtNewLclvNode(TYP_REF, 0);
             GenTree argument = nullConstant ? compiler.gtNewNull() : compiler.gtNewLclvNode(TYP_REF, 1);
+            if (observableArgument)
+            {
+                argument.Flags |= GTF_ORDER_SIDEEFF;
+            }
             _ = call.Args.PushBack(NewCallArg.CreateForPrimitive(receiver).WithWellKnownArg(WellKnownArg.ThisPointer));
             _ = call.Args.PushBack(NewCallArg.CreateForPrimitive(argument));
 
             Assert.That(compiler.gtFoldExprCall(call), Is.SameAs(call));
             Assert.That(call.Args.GetUserArgByIndex(1)?.Node, Is.SameAs(argument));
+        });
+    }
+
+    [TestCase(CorInfoType.CORINFO_TYPE_INT, true)]
+    [TestCase(CorInfoType.CORINFO_TYPE_CLASS, false)]
+    public static void CovariantStoreCheckRejectsNonReferenceOrUnknownElementTypes(
+        CorInfoType elementType, bool hasElementHandle)
+    {
+        WithCompiler("Type", "Other", (compiler, _) =>
+        {
+            var arrayClassHandle = (CORINFO_CLASS_STRUCT_*)0x1000;
+            var elementClassHandle = (CORINFO_CLASS_STRUCT_*)0x2000;
+            s_arrayClassHandle = (nint)arrayClassHandle;
+            s_arrayElementClassHandle = hasElementHandle ? (nint)elementClassHandle : 0;
+            s_arrayElementType = elementType;
+            s_exactTypeHandle = (nint)elementClassHandle;
+
+            try
+            {
+                compiler.lvaTable[0].lvClassHnd = arrayClassHandle;
+                compiler.lvaTable[0].lvClassIsExact = false;
+                var array = compiler.gtNewLclvNode(TYP_REF, 0);
+                var value = compiler.gtNewLclvNode(TYP_REF, 1);
+
+                Assert.That(compiler.gtCanSkipCovariantStoreCheck(value, array), Is.False);
+            }
+            finally
+            {
+                s_arrayClassHandle = 0;
+                s_arrayElementClassHandle = 0;
+                s_arrayElementType = CorInfoType.CORINFO_TYPE_CLASS;
+                s_exactTypeHandle = 0;
+            }
         });
     }
 
@@ -814,7 +877,7 @@ internal static unsafe class CallFoldingTests
         if ((s_arrayClassHandle != 0) && ((nint)type == s_arrayClassHandle))
         {
             *child = (CORINFO_CLASS_STRUCT_*)s_arrayElementClassHandle;
-            return CorInfoType.CORINFO_TYPE_CLASS;
+            return s_arrayElementType;
         }
 
         *child = null;

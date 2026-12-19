@@ -154,9 +154,10 @@ internal static unsafe class WasmCompilerSpillRefsTests
         });
     }
 
-    [TestCase(false)]
-    [TestCase(true)]
-    public static void TrackedReferenceSpillsOnlyWhenItIsAGCRefCandidate(bool isCandidate)
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public static void TrackedReferenceSpillsOnlyWhenItIsAMultiDefGCRefCandidate(bool isCandidate, bool isMultiDef)
     {
         WithCompiler(TYP_REF, compiler =>
         {
@@ -174,6 +175,13 @@ internal static unsafe class WasmCompilerSpillRefsTests
             }
             compiler.m_wasmGCRefCandidates = candidates;
 
+            var multiDefs = VarSetOps.MakeEmpty(compiler);
+            if (isMultiDef)
+            {
+                VarSetOps.AddElemD(compiler, multiDefs, 0);
+            }
+            compiler.m_wasmGCRefMultiDefs = multiDefs;
+
             var block = new BasicBlock(null, null) { Kind = BBJ_THROW };
             block.MakeLir(null, null);
             var definition = compiler.gtNewLclVarNode(TYP_REF, 0);
@@ -187,14 +195,14 @@ internal static unsafe class WasmCompilerSpillRefsTests
 
             var status = compiler.fgWasmSpillRefs();
             Assert.That(status, Is.EqualTo(isCandidate
-                ? PhaseStatus.MODIFIED_EVERYTHING
+                ? (isMultiDef ? PhaseStatus.MODIFIED_EVERYTHING : PhaseStatus.MODIFIED_NOTHING)
                 : PhaseStatus.MODIFIED_NOTHING));
 
-            if (isCandidate)
+            if (isCandidate && isMultiDef)
             {
                 Assert.That(compiler.lvaCount, Is.EqualTo(2));
                 var spill = definition.Next as GenTreeLclVar
-                    ?? throw new AssertionException("The candidate reference was not spilled.");
+                    ?? throw new AssertionException("The multi-def candidate reference was not spilled.");
                 var reload = spill.Next as GenTreeLclVar
                     ?? throw new AssertionException("The candidate spill was not reloaded.");
                 Assert.That(spill.Oper, Is.EqualTo(GT_STORE_LCL_VAR));
@@ -207,6 +215,12 @@ internal static unsafe class WasmCompilerSpillRefsTests
             {
                 Assert.That(compiler.lvaCount, Is.EqualTo(1));
                 Assert.That(use.Data, Is.SameAs(definition));
+                if (isCandidate)
+                {
+                    Assert.That(
+                        VarSetOps.IsMember(compiler, candidates, local._varIndex),
+                        Is.False);
+                }
             }
         });
     }
@@ -219,6 +233,7 @@ internal static unsafe class WasmCompilerSpillRefsTests
             ref var local = ref compiler.lvaGetDesc(0);
             local.lvTracked = true;
             local._varIndex = 0;
+            compiler.m_wasmGCRefMultiDefs = VarSetOps.MakeEmpty(compiler);
 
             var block = new BasicBlock(null, null) { Kind = BBJ_THROW };
             block.MakeLir(null, null);
@@ -267,6 +282,38 @@ internal static unsafe class WasmCompilerSpillRefsTests
                         throw new AssertionException("The GC-ref candidate set was not initialized."),
                     local._varIndex),
                 Is.EqualTo(!liveAcrossSafepoint));
+        });
+    }
+
+    [Test]
+    public static void GCRefLocalWithMultipleDefinitionsIsRecordedForSpilling()
+    {
+        WithCompiler(TYP_REF, compiler =>
+        {
+            ref var local = ref compiler.lvaGetDesc(0);
+            local.lvTracked = true;
+            local._varIndex = 0;
+            compiler.lvaTrackedCount = 1;
+            compiler.lvaTrackedCountInSizeTUnits = 1;
+            compiler.lvaTrackedToVarNum = [0];
+
+            var block = new BasicBlock(null, null) { Kind = BBJ_RETURN };
+            block.MakeLir(null, null);
+            block.bbLiveIn = VarSetOps.MakeEmpty(compiler);
+            block.InsertAtEnd(compiler.gtNewStoreLclVarNode(0, compiler.gtNewIconNode(TYP_REF, 0)));
+            block.InsertAtEnd(NewPotentialGCSafeCall());
+            block.InsertAtEnd(compiler.gtNewStoreLclVarNode(0, compiler.gtNewIconNode(TYP_REF, 0)));
+            compiler.fgFirstBB = block;
+            compiler.fgLastBB = block;
+
+            Assert.That(compiler.fgWasmFindGCRefCandidates(), Is.EqualTo(PhaseStatus.MODIFIED_NOTHING));
+            Assert.That(
+                VarSetOps.IsMember(
+                    compiler,
+                    compiler.m_wasmGCRefMultiDefs ??
+                        throw new AssertionException("The multi-def set was not initialized."),
+                    local._varIndex),
+                Is.True);
         });
     }
 

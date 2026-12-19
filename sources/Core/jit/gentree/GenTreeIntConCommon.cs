@@ -31,9 +31,28 @@ public abstract class GenTreeIntConCommon : GenTree
         assert(oper.IsIntegralConst);
     }
 
-    public bool FitsInI32 => Configuration.TARGET_64BIT
-        ? Globals.FitsInI32(_value.Icon)
-        : Oper is GT_CNS_INT || Globals.FitsInI32(_value.Lcon);
+    protected bool UsesLongValueStorage =>
+        (Configuration.TARGET_32BIT && Oper is GT_CNS_LNG) ||
+        (!Configuration.HOST_64BIT && Configuration.TARGET_64BIT && (Type is TYP_LONG or TYP_ULONG));
+
+    protected void SetIconValue(nint value)
+    {
+        var targetValue = Target.CastToSignedSize((long)value);
+        if (UsesLongValueStorage)
+        {
+            _value.Lcon = targetValue;
+        }
+        else
+        {
+            _value.Icon = unchecked((nint)targetValue);
+        }
+    }
+
+    public bool FitsInI32 => UsesLongValueStorage
+        ? Globals.FitsInI32(_value.Lcon)
+        : Configuration.TARGET_64BIT
+            ? Globals.FitsInI32(_value.Icon)
+            : Oper is GT_CNS_INT || Globals.FitsInI32(_value.Lcon);
 
     public nint IconValue
     {
@@ -46,7 +65,7 @@ public abstract class GenTreeIntConCommon : GenTree
         set
         {
             assert(Oper.IsCnsIntOrI);
-            _value.Icon = unchecked((nint)Target.CastToSignedSize((long)value));
+            SetIconValue(value);
         }
     }
 
@@ -54,7 +73,7 @@ public abstract class GenTreeIntConCommon : GenTree
     {
         get
         {
-            if (Configuration.TARGET_32BIT && Oper is GT_CNS_LNG)
+            if (UsesLongValueStorage)
             {
                 return _value.Lcon;
             }
@@ -65,9 +84,9 @@ public abstract class GenTreeIntConCommon : GenTree
 
         set
         {
-            if (Configuration.TARGET_32BIT && Oper is GT_CNS_LNG)
+            if (UsesLongValueStorage)
             {
-                _value.Lcon = value;
+                _value.Lcon = Configuration.TARGET_32BIT ? value : Target.CastToSignedSize(value);
                 return;
             }
 
@@ -96,6 +115,12 @@ public abstract class GenTreeIntConCommon : GenTree
     {
         get
         {
+            if (UsesLongValueStorage)
+            {
+                assert(Debugger.IsAttached || Oper.IsLong);
+                return _value.Lcon;
+            }
+
             if (Configuration.TARGET_32BIT)
             {
                 assert(Debugger.IsAttached || Oper.IsLong);
@@ -108,7 +133,11 @@ public abstract class GenTreeIntConCommon : GenTree
 
         set
         {
-            if (Configuration.TARGET_32BIT)
+            if (UsesLongValueStorage)
+            {
+                _value.Lcon = Configuration.TARGET_32BIT ? value : Target.CastToSignedSize(value);
+            }
+            else if (Configuration.TARGET_32BIT)
             {
                 assert(Oper.IsLong);
                 _value.Lcon = value;
@@ -187,17 +216,24 @@ public abstract class GenTreeIntConCommon : GenTree
         return comp.eeGetRelocTypeHint(unchecked((void*)IconValue)) == CorInfoReloc.RELATIVE32;
     }
 
-    public new bool IsIntegralConst(nint value)
+    public new bool IsIntegralConst(long value)
     {
+        if (Configuration.TARGET_32BIT && Oper.IsCnsIntOrI)
+        {
+            return Target.CastToSignedSize(_value.Icon) == Target.CastToSignedSize((long)value);
+        }
+
+        if (UsesLongValueStorage)
+        {
+            return _value.Lcon == value;
+        }
+
         if (Configuration.TARGET_32BIT)
         {
-            if (Oper.IsCnsIntOrI)
-            {
-                return Target.CastToSignedSize(_value.Icon) == Target.CastToSignedSize((long)value);
-            }
-            return _value.Lcon == Target.CastToSignedSize((long)value);
+            return _value.Lcon == Target.CastToSignedSize(value);
         }
-        return _value.Icon == value;
+
+        return _value.Icon == Target.CastToSignedSize(value);
     }
 
     protected struct Value

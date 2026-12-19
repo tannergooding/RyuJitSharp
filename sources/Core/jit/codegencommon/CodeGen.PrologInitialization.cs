@@ -293,13 +293,7 @@ public sealed partial class CodeGen
         assert(untrLclLo >= 0);
 
         Emitter.emitIns_I(INS_local_get, EA_PTRSIZE, checked((nint)GetFramePointerRegIndex()));
-        if (untrLclLo is not 0)
-        {
-            Emitter.emitIns_I(WasmInstructions.INS_I_const, EA_PTRSIZE, untrLclLo);
-            Emitter.emitIns(WasmInstructions.INS_I_add);
-        }
-
-        genWasmZeroInit(unchecked((nuint)(untrLclHi - untrLclLo)));
+        genWasmZeroInit(unchecked((nuint)(untrLclHi - untrLclLo)), unchecked((nuint)untrLclLo));
     }
 
     private void genReportGenericContextArgWasm()

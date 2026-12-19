@@ -91,11 +91,8 @@ internal static unsafe class Arm64RegisterConsumptionTests
             codeGen.GCInfo.gcMarkRegPtrVal(REG_ARM64_R0, TYP_BYREF);
             if (indexed)
             {
-                compiler.lvaTable = [new LclVarDsc { Type = TYP_STRUCT }];
-                compiler.lvaCount = 1;
-                var local = compiler.gtNewLclvNode(TYP_STRUCT, 0).AsLclVar();
-                local.SetMultiReg();
-                codeGen.genUnspillRegIfNeeded(local, 1);
+                var value = NewPairIntrinsic(16);
+                codeGen.genUnspillRegIfNeeded(value, 1);
             }
             else
             {
@@ -162,8 +159,8 @@ internal static unsafe class Arm64RegisterConsumptionTests
     {
         WithCompiler((_, _) =>
         {
-            var local = new GenTreeLclVar(TYP_STRUCT, 0);
-            local.SetMultiReg();
+            var local = new GenTreeLclVar(TYP_STRUCT, 0, new GenTreeLclVar(TYP_INT, 1));
+            local.SetMultiRegStore();
             GenTree result = local;
 
             result.SetRegSpillFlagByIdx(GTF_SPILL, 1);

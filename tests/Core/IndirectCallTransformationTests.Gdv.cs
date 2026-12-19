@@ -6,10 +6,12 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using NUnit.Framework;
 using static RyuJitSharp.BBKinds;
+using static RyuJitSharp.CorInfoHelpFunc;
 using static RyuJitSharp.genTreeOps;
 using static RyuJitSharp.GenTreeFlags;
 using static RyuJitSharp.Globals;
 using static RyuJitSharp.InfoAccessType;
+using static RyuJitSharp.gtCallTypes;
 using static RyuJitSharp.var_types;
 
 namespace RyuJitSharp.UnitTests;
@@ -302,6 +304,61 @@ internal static unsafe partial class IndirectCallTransformationTests
         });
     }
 
+    [Test]
+    public static void GenericVirtualCandidateGuardsTheProfiledMethodInstantiation()
+    {
+        WithCompiler(compiler => {
+            compiler.info.compCompHnd->lpVtbl->Base.embedMethodHandle = &EmbedMethodHandle;
+            var block = compiler.fgFirstBB ?? throw new InvalidOperationException();
+            block.setBBProfileWeight(100);
+
+            var methodHandle = (CORINFO_METHOD_STRUCT_*)0x5000;
+            var lookup = compiler.gtNewHelperCallNode(TYP_I_IMPL, CORINFO_HELP_VIRTUAL_FUNC_PTR);
+            var methodHandleArg = lookup.Args.PushBack(NewCallArg.CreateForPrimitive(
+                compiler.gtNewIconNode(TYP_I_IMPL, (nint)methodHandle)).WithWellKnownArg(WellKnownArg.RuntimeMethodHandle));
+            var call = compiler.gtNewCallNode(TYP_VOID, CT_INDIRECT, null);
+            call.ControlExpr = lookup;
+            _ = call.Args.PushBack(NewCallArg.CreateForPrimitive(compiler.gtNewLclvNode(TYP_REF, 0))
+                .WithWellKnownArg(WellKnownArg.ThisPointer));
+            call.AddGdvCandidateInfo(compiler, new InlineCandidateInfo {
+                guardedBaseMethodHandle = (CORINFO_METHOD_STRUCT_*)0x2100,
+                guardedClassHandle = (CORINFO_CLASS_STRUCT_*)0x4000,
+                guardedMethodHandle = (CORINFO_METHOD_STRUCT_*)0x2200,
+                exactContextHandle = (CORINFO_CONTEXT_STRUCT_*)0x4001,
+                likelihood = 80,
+                originalMethodHandle = (CORINFO_METHOD_STRUCT_*)0x1000,
+                guardedMethodResolvedToken = new CORINFO_RESOLVED_TOKEN {
+                    hMethod = (CORINFO_METHOD_STRUCT_*)0x2200,
+                    hClass = (CORINFO_CLASS_STRUCT_*)0x4000,
+                },
+                preexistingSpillTemp = BAD_VAR_NUM,
+            });
+            call.IsFatPointerCandidate = true;
+            compiler.MethodHasGuardedDevirtualization = true;
+            compiler.MethodHasFatPointer = true;
+            compiler.fgInsertStmtAtEnd(block, compiler.gtNewStmt(call));
+
+            Assert.That(call.IsGenericVirtual(compiler), Is.True);
+            Assert.That(compiler.fgTransformIndirectCalls(), Is.EqualTo(PhaseStatus.MODIFIED_EVERYTHING));
+
+            var guard = (block.LastStmt ?? throw new InvalidOperationException()).RootNode.AsUnOp().Op1.AsOp();
+            Assert.That(guard.Oper, Is.EqualTo(GT_NE));
+            Assert.That(compiler.Metrics.GDV, Is.EqualTo(1));
+            Assert.That(compiler.Metrics.ClassGDV, Is.EqualTo(1));
+            var combined = guard.Op1.AsOp();
+            Assert.That(combined.Oper, Is.EqualTo(GT_OR));
+            Assert.That(combined.Op1.AsOp().Oper, Is.EqualTo(GT_NE));
+            var methodCompare = combined.Op2.AsOp();
+            Assert.That(methodCompare.Oper, Is.EqualTo(GT_NE));
+            Assert.That(methodCompare.Op1.AsIntCon().Flags & GTF_ICON_METHOD_HDL, Is.Not.Zero);
+
+            var runtimeMethodTemp = methodCompare.Op2.AsLclVar().LclNum;
+            Assert.That(methodHandleArg.EarlyNode?.AsLclVar().LclNum, Is.EqualTo(runtimeMethodTemp));
+            var methodHandleStore = block.FirstStmt?.RootNode.AsLclVar();
+            Assert.That(methodHandleStore?.LclNum, Is.EqualTo(runtimeMethodTemp));
+        });
+    }
+
     [TestCase(false, 0)]
     [TestCase(true, 0)]
     [TestCase(true, 2)]
@@ -528,5 +585,12 @@ internal static unsafe partial class IndirectCallTransformationTests
     private static void GetFunctionFixedEntryPoint(ICorJitInfo* self, CORINFO_METHOD_STRUCT_* method, byte unsafePointer, CORINFO_CONST_LOOKUP* lookup)
     {
         *lookup = new CORINFO_CONST_LOOKUP { accessType = s_lookupAccess, addr = (void*)0x8000 };
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
+    private static CORINFO_METHOD_STRUCT_* EmbedMethodHandle(ICorJitInfo* self, CORINFO_METHOD_STRUCT_* method, void** indirection)
+    {
+        *indirection = null;
+        return method;
     }
 }

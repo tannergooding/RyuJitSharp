@@ -101,7 +101,7 @@ public sealed unsafe class BlockCountInstrumentor(Compiler compiler) : Instrumen
 
     public override void BuildSchemaElements(BasicBlock block, List<ICorJitInfo.PgoInstrumentationSchema> schema)
     {
-        var count = CounterSlots;
+        var count = Compiler.opts.compPgoCounterSlots;
         assert(block.bbCountSchemaIndex == -1);
         block.bbCountSchemaIndex = schema.Count;
         assert(block.bbCodeOffs >= 0);
@@ -124,29 +124,16 @@ public sealed unsafe class BlockCountInstrumentor(Compiler compiler) : Instrumen
         }
     }
 
-    internal static int CounterSlots
-    {
-        get
-        {
-            if ((JitConfig.JitScalableProfiling > 0) && (JitConfig.JitInterlockedProfiling > 0))
-            {
-                return 2;
-            }
-
-            return JitConfig.JitCounterPadding > 0 ? JitConfig.JitCounterPadding : 1;
-        }
-    }
-
     public override void Instrument(BasicBlock block, List<ICorJitInfo.PgoInstrumentationSchema> schema, byte* profileMemory)
     {
         var entry = schema[block.bbCountSchemaIndex];
         assert(block.bbCodeOffs == entry.ILOffset);
         assert(entry.InstrumentationKind is ICorJitInfo.PgoInstrumentationKind.BasicBlockIntCount
             or ICorJitInfo.PgoInstrumentationKind.BasicBlockLongCount);
-        var counter = profileMemory + entry.Offset;
 
-        if (Configuration.DEBUG && JitConfig.JitPropagateSynthesizedCountsToProfileData > 0)
+        if (Compiler.fgShouldWriteSynthesizedCounts())
         {
+            var counter = profileMemory + entry.Offset;
             if (entry.InstrumentationKind is ICorJitInfo.PgoInstrumentationKind.BasicBlockIntCount)
             {
                 *(uint*)counter = ConvertSynthesizedCount32(block.bbWeight);
@@ -161,7 +148,7 @@ public sealed unsafe class BlockCountInstrumentor(Compiler compiler) : Instrumen
 
         var countType = entry.InstrumentationKind is ICorJitInfo.PgoInstrumentationKind.BasicBlockIntCount
             ? TYP_INT : TYP_LONG;
-        var increment = CreateCounterIncrement(Compiler, counter, countType);
+        var increment = CreateCounterIncrement(Compiler, profileMemory, entry.Offset, countType);
 
         if (block.HasFlag(BBF_TAILCALL_SUCCESSOR))
         {
@@ -192,17 +179,39 @@ public sealed unsafe class BlockCountInstrumentor(Compiler compiler) : Instrumen
         InstrCountValue++;
     }
 
-    public static GenTree CreateCounterIncrement(Compiler compiler, byte* counter, var_types countType)
+    public static GenTree GetProfileAddress(Compiler compiler, byte* profileBase, nint offset)
     {
-        var interlocked = JitConfig.JitInterlockedProfiling > 0;
-        var scalable = JitConfig.JitScalableProfiling > 0;
+        if (!compiler.compR2RPgoInstrumentation())
+        {
+            return compiler.gtNewIconHandleNode((nint)(profileBase + offset), GTF_ICON_BBC_PTR);
+        }
+
+        return GetR2RProfileAddress(compiler, profileBase, offset);
+    }
+
+    internal static GenTree GetR2RProfileAddress(Compiler compiler, byte* profileBase, nint offset)
+    {
+        // The import cell is fixed up before execution; the counter data itself remains mutable.
+        var cell = compiler.gtNewIconHandleNode((nint)profileBase, GTF_ICON_BBC_PTR);
+        var baseAddress = compiler.gtNewIndir(TYP_I_IMPL, cell, GTF_IND_NONFAULTING | GTF_IND_INVARIANT);
+        return offset == 0
+            ? baseAddress
+            : compiler.gtNewBinaryNode(GT_ADD, TYP_I_IMPL, baseAddress,
+                compiler.gtNewIconNode(TYP_I_IMPL, offset));
+    }
+
+    public static GenTree CreateCounterIncrement(Compiler compiler, byte* counterBase, nint counterOffset,
+        var_types countType)
+    {
+        var interlocked = compiler.opts.compPgoInterlocked;
+        var scalable = compiler.opts.compPgoScalable;
 
         if (interlocked || scalable)
         {
             GenTree? result = null;
             if (interlocked)
             {
-                var address = compiler.gtNewIconHandleNode((nint)counter, GTF_ICON_BBC_PTR);
+                var address = GetProfileAddress(compiler, counterBase, counterOffset);
                 result = compiler.gtNewAtomicNode(GT_XADD, countType, address, compiler.gtNewIconNode(countType, 1));
             }
 
@@ -210,10 +219,10 @@ public sealed unsafe class BlockCountInstrumentor(Compiler compiler) : Instrumen
             {
                 if (interlocked)
                 {
-                    counter += countType is TYP_INT ? 4 : 8;
+                    counterOffset += countType is TYP_INT ? 4 : 8;
                 }
 
-                var address = compiler.gtNewIconHandleNode((nint)counter, GTF_ICON_BBC_PTR);
+                var address = GetProfileAddress(compiler, counterBase, counterOffset);
                 var scalableIncrement = compiler.gtNewHelperCallNode(countType,
                     countType is TYP_INT ? CORINFO_HELP_COUNTPROFILE32 : CORINFO_HELP_COUNTPROFILE64, address);
                 result = interlocked ? compiler.gtNewCommaNode(countType, result!, scalableIncrement)
@@ -224,9 +233,17 @@ public sealed unsafe class BlockCountInstrumentor(Compiler compiler) : Instrumen
             return result;
         }
 
-        var value = compiler.gtNewIndOfIconHandleNode(countType, (nint)counter, GTF_ICON_BBC_PTR);
+        var value = compiler.gtNewIndir(countType,
+            GetProfileAddress(compiler, counterBase, counterOffset), GTF_IND_NONFAULTING);
         var incremented = compiler.gtNewBinaryNode(GT_ADD, countType, value, compiler.gtNewIconNode(countType, 1));
-        var counterAddress = compiler.gtNewIconHandleNode((nint)counter, GTF_ICON_BBC_PTR);
-        return compiler.gtNewStoreIndNode(countType, counterAddress, incremented);
+        var counterAddress = GetProfileAddress(compiler, counterBase, counterOffset);
+        var update = compiler.gtNewStoreIndNode(countType, counterAddress, incremented);
+        if (compiler.compR2RPgoInstrumentation())
+        {
+            update.Flags |= GTF_IND_NONFAULTING;
+            update.Flags &= ~GTF_EXCEPT;
+        }
+
+        return update;
     }
 }

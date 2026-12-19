@@ -61,6 +61,9 @@ internal static unsafe class ProfileInstrumentationTests
         try
         {
             FlowGraphCleanupTests.WithCompiler(NodeThreading.None, compiler => {
+                compiler.opts.compPgoInterlocked = interlocked;
+                compiler.opts.compPgoScalable = scalable;
+                compiler.opts.compPgoCounterSlots = expectedSlots;
                 var block = BasicBlock.New(compiler, BBJ_RETURN);
                 block.SetFlags(BBF_IMPORTED);
                 block.bbCodeOffs = 42;
@@ -79,7 +82,7 @@ internal static unsafe class ProfileInstrumentationTests
 
                 var buffer = stackalloc byte[16];
                 var address = (byte*)Unsafe.AsPointer(ref buffer[0]);
-                var increment = BlockCountInstrumentor.CreateCounterIncrement(compiler, address, TYP_INT);
+                var increment = BlockCountInstrumentor.CreateCounterIncrement(compiler, address, 0, TYP_INT);
                 Assert.That(increment.Oper, Is.EqualTo(expectedOperation));
                 if (interlocked && scalable)
                 {
@@ -93,6 +96,59 @@ internal static unsafe class ProfileInstrumentationTests
         {
             JitConfig = previous;
         }
+    }
+
+    [TestCase(false, false, false, 0, 0, 1)]
+    [TestCase(false, true, true, 5, 2, 2)]
+    [TestCase(true, true, false, 5, 0, 5)]
+    public static void PgoConfigurationIsCachedBeforeInstrumentorSetup(
+        bool isAot, bool minimal, bool interlocked, int padding, int scalable, int expectedSlots)
+    {
+        var previous = JitConfig;
+        JitConfig = default;
+        MinimalJitProfiling(ref JitConfig) = isAot ? 0 : (minimal ? 1 : 0);
+        MinimalPrejitProfiling(ref JitConfig) = isAot ? (minimal ? 1 : 0) : 0;
+        Interlocked(ref JitConfig) = interlocked ? 1 : 0;
+        Scalable(ref JitConfig) = scalable;
+        Padding(ref JitConfig) = padding;
+        try
+        {
+            FlowGraphCleanupTests.WithCompiler(NodeThreading.None, compiler => {
+                if (isAot)
+                {
+                    compiler.opts.jitFlags->Set(JitFlags.JIT_FLAG_AOT);
+                }
+
+                _ = PrepareToInstrumentMethod(compiler);
+
+                Assert.That(compiler.opts.compPgoMinimal, Is.EqualTo(minimal));
+                Assert.That(compiler.opts.compPgoInterlocked, Is.EqualTo(interlocked));
+                Assert.That(compiler.opts.compPgoScalable, Is.EqualTo(scalable > 0));
+                Assert.That(compiler.opts.compPgoCounterSlots, Is.EqualTo(expectedSlots));
+            });
+        }
+        finally
+        {
+            JitConfig = previous;
+        }
+    }
+
+    [Test]
+    public static void R2RProfileAddressLoadsImportCellBeforeAddingSchemaOffset()
+    {
+        FlowGraphCleanupTests.WithCompiler(NodeThreading.None, compiler => {
+            var cellStorage = stackalloc byte[IntPtr.Size];
+            var cellAddress = (byte*)Unsafe.AsPointer(ref cellStorage[0]);
+            var address = BlockCountInstrumentor.GetR2RProfileAddress(compiler, cellAddress, 12);
+
+            Assert.That(address.Oper, Is.EqualTo(GT_ADD));
+            var addition = address.AsOp();
+            var cellLoad = addition.Op1.AsIndir();
+            Assert.That(cellLoad.Addr.AsIntCon().IconValue, Is.EqualTo((nint)cellAddress));
+            Assert.That((cellLoad.Flags & GTF_IND_NONFAULTING) != 0, Is.True);
+            Assert.That((cellLoad.Flags & GTF_IND_INVARIANT) != 0, Is.True);
+            Assert.That(addition.Op2.AsIntCon().IconValue, Is.EqualTo((nint)12));
+        });
     }
 
     [Test]
@@ -117,6 +173,7 @@ internal static unsafe class ProfileInstrumentationTests
             entry.SetCond(new FlowEdge(entry, exit, null), new FlowEdge(entry, branch, null));
             branch.SetKindAndTargetEdge(BBJ_ALWAYS, new FlowEdge(branch, exit, null));
 
+            compiler.opts.compPgoCounterSlots = 1;
             var instrumentor = new EfficientEdgeCountInstrumentor(compiler, minimal: false);
             instrumentor.Prepare(preImport: true);
             var schema = new List<ICorJitInfo.PgoInstrumentationSchema>();
@@ -147,6 +204,7 @@ internal static unsafe class ProfileInstrumentationTests
                 compiler.opts.jitFlags->Set(JitFlags.JIT_FLAG_PGO_INSTR);
                 compiler.opts.jitFlags->Set(JitFlags.JIT_FLAG_PGO_OPT);
                 compiler.optMethodFlags |= OMF_HAS_TAILCALL_SUCCESSOR;
+                compiler.opts.compPgoCounterSlots = 1;
                 var pred = BasicBlock.New(compiler, BBJ_ALWAYS);
                 var ret = BasicBlock.New(compiler, BBJ_RETURN);
                 pred.Next = ret;
@@ -243,6 +301,7 @@ internal static unsafe class ProfileInstrumentationTests
                 source.SetKindAndTargetEdge(BBJ_ALWAYS, edge);
                 edge.Likelihood = 1.0;
                 var instrumentor = new EfficientEdgeCountInstrumentor(compiler, minimal: false);
+                compiler.opts.compPgoCounterSlots = 1;
                 instrumentor.Prepare(preImport: true);
                 compiler.opts.compCollect64BitCounts = wide;
                 var schema = new List<ICorJitInfo.PgoInstrumentationSchema>();
@@ -290,7 +349,7 @@ internal static unsafe class ProfileInstrumentationTests
                 var block = BasicBlock.New(compiler, BBJ_RETURN);
                 compiler.fgFirstBB = block;
                 compiler.fgLastBB = block;
-                block.SetFlags(BBF_IMPORTED | BBF_HAS_HISTOGRAM_PROFILE);
+                block.SetFlags(BBF_IMPORTED | BBF_MAY_HAVE_HISTOGRAM_PROFILE);
                 var call = compiler.gtNewCallNode(TYP_REF, CT_USER_FUNC, (CORINFO_METHOD_STRUCT_*)0x10);
                 call.Flags |= GTF_CALL_VIRT_STUB;
                 call._handleHistogramProfileCandidateInfo = new() { ilOffset = 17, probeIndex = 0 };
@@ -351,7 +410,7 @@ internal static unsafe class ProfileInstrumentationTests
                 compiler.info.compCompHnd = &runtime;
                 compiler.opts.jitFlags->Set(JitFlags.JIT_FLAG_PGO_INSTR);
                 var block = BasicBlock.New(compiler, BBJ_RETURN);
-                block.SetFlags(BBF_IMPORTED | BBF_HAS_HISTOGRAM_PROFILE);
+                block.SetFlags(BBF_IMPORTED | BBF_MAY_HAVE_HISTOGRAM_PROFILE);
                 compiler.fgFirstBB = block;
                 compiler.fgLastBB = block;
                 var call = compiler.gtNewCallNode(TYP_REF, CT_USER_FUNC, (CORINFO_METHOD_STRUCT_*)0x10);
@@ -408,6 +467,177 @@ internal static unsafe class ProfileInstrumentationTests
                     Is.EqualTo(isDelegate
                         ? CorInfoHelpFunc.CORINFO_HELP_DELEGATEPROFILE32
                         : CorInfoHelpFunc.CORINFO_HELP_VTABLEPROFILE32));
+            });
+        }
+        finally
+        {
+            JitConfig = previous;
+        }
+    }
+
+    [Test]
+    public static void UnclassifiedHandleProfileCandidateClearsBlockMarker()
+    {
+        var previous = JitConfig;
+        JitConfig = default;
+        try
+        {
+            FlowGraphCleanupTests.WithCompiler(NodeThreading.None, compiler => {
+                var block = BasicBlock.New(compiler, BBJ_RETURN);
+                block.SetFlags(BBF_IMPORTED | BBF_MAY_HAVE_HISTOGRAM_PROFILE);
+                compiler.fgFirstBB = block;
+                compiler.fgLastBB = block;
+
+                var call = compiler.gtNewCallNode(TYP_REF, CT_USER_FUNC, (CORINFO_METHOD_STRUCT_*)0x10);
+                call.Flags |= GTF_CALL_VIRT_VTABLE;
+                call._handleHistogramProfileCandidateInfo = new() { ilOffset = 27 };
+                _ = call.Args.PushBack(NewCallArg.CreateForPrimitive(compiler.gtNewLclvNode(TYP_REF, 0))
+                    .WithWellKnownArg(WellKnownArg.ThisPointer));
+                compiler.fgInsertStmtAtEnd(block, compiler.gtNewStmt(call));
+
+                var instrumentor = new HandleHistogramProbeInstrumentor(compiler);
+                var schema = new List<ICorJitInfo.PgoInstrumentationSchema>();
+                instrumentor.BuildSchemaElements(block, schema);
+
+                Assert.That(schema, Is.Empty);
+                Assert.That(block.HasFlag(BBF_MAY_HAVE_HISTOGRAM_PROFILE), Is.False);
+
+                var buffer = stackalloc byte[1];
+                instrumentor.Instrument(block, schema, (byte*)Unsafe.AsPointer(ref buffer[0]));
+                Assert.That(instrumentor.InstrCount, Is.Zero);
+            });
+        }
+        finally
+        {
+            JitConfig = previous;
+        }
+    }
+
+    [Test]
+    public static void EmptyValueProfileCandidateClearsBlockMarker()
+    {
+        FlowGraphCleanupTests.WithCompiler(NodeThreading.None, compiler => {
+            var block = BasicBlock.New(compiler, BBJ_RETURN);
+            block.SetFlags(BBF_IMPORTED | BBF_MAY_HAVE_VALUE_PROFILE);
+            compiler.fgFirstBB = block;
+            compiler.fgLastBB = block;
+
+            var instrumentor = new ValueInstrumentor(compiler);
+            var schema = new List<ICorJitInfo.PgoInstrumentationSchema>();
+            instrumentor.BuildSchemaElements(block, schema);
+
+            Assert.That(schema, Is.Empty);
+            Assert.That(block.HasFlag(BBF_MAY_HAVE_VALUE_PROFILE), Is.False);
+
+            var buffer = stackalloc byte[1];
+            instrumentor.Instrument(block, schema, (byte*)Unsafe.AsPointer(ref buffer[0]));
+            Assert.That(instrumentor.InstrCount, Is.Zero);
+        });
+    }
+
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public static void GenericVirtualMethodHistogramProfilesDispatchInstantiationOnce(
+        bool isInterface, bool use64BitCounts)
+    {
+        var previous = JitConfig;
+        JitConfig = default;
+        ClassProfiling(ref JitConfig) = 1;
+        GenericVirtualProfiling(ref JitConfig) = 1;
+        try
+        {
+            FlowGraphCleanupTests.WithCompiler(NodeThreading.None, compiler => {
+                compiler.opts.jitFlags->Set(JitFlags.JIT_FLAG_PGO_INSTR);
+                compiler.opts.jitFlags->Set(JitFlags.JIT_FLAG_PGO_OPT);
+                compiler.opts.compCollect64BitCounts = use64BitCounts;
+                var block = BasicBlock.New(compiler, BBJ_RETURN);
+                block.SetFlags(BBF_IMPORTED);
+                compiler.fgFirstBB = block;
+                compiler.fgLastBB = block;
+                compiler.compCurBB = block;
+
+                var methodHandleExpression =
+                    compiler.gtNewCallNode(TYP_I_IMPL, CT_USER_FUNC, (CORINFO_METHOD_STRUCT_*)0x20);
+                var lookupCall = compiler.gtNewHelperCallNode(
+                    TYP_I_IMPL, CorInfoHelpFunc.CORINFO_HELP_VIRTUAL_FUNC_PTR);
+                if (isInterface)
+                {
+                    lookupCall._callMoreFlags |= GTF_CALL_M_LDVIRTFTN_INTERFACE;
+                }
+
+                _ = lookupCall.Args.PushBack(NewCallArg.CreateForPrimitive(methodHandleExpression)
+                    .WithWellKnownArg(WellKnownArg.RuntimeMethodHandle));
+
+                var call = compiler.gtNewCallNode(TYP_REF, CT_INDIRECT, null);
+                call.ControlExpr = lookupCall;
+                _ = call.Args.PushBack(NewCallArg.CreateForPrimitive(compiler.gtNewLclvNode(TYP_REF, 0))
+                    .WithWellKnownArg(WellKnownArg.ThisPointer));
+                compiler.impConsiderCallProbe(call, 29);
+                Assert.That(call._handleHistogramProfileCandidateInfo!.ilOffset, Is.EqualTo(29));
+                Assert.That(block.HasFlag(BBF_MAY_HAVE_HISTOGRAM_PROFILE), Is.True);
+                compiler.fgInsertStmtAtEnd(block, compiler.gtNewStmt(call));
+
+                Assert.That(compiler.compClassifyGDVProbeType(call),
+                    Is.EqualTo(Compiler.GDVProbeType.MethodAndClassProfile));
+
+                var instrumentor = new HandleHistogramProbeInstrumentor(compiler);
+                var schema = new List<ICorJitInfo.PgoInstrumentationSchema>();
+                instrumentor.BuildSchemaElements(block, schema);
+                Assert.That(schema, Has.Count.EqualTo(4));
+
+                var interfaceFlag = isInterface ? ICorJitInfo.HandleHistogram32.INTERFACE_FLAG : 0;
+                Assert.That(schema[0].Other,
+                    Is.EqualTo(ICorJitInfo.HandleHistogram32.CLASS_FLAG | interfaceFlag));
+                Assert.That(schema[1].Other,
+                    Is.EqualTo(ICorJitInfo.HandleHistogram32.CLASS_FLAG | interfaceFlag));
+                Assert.That(schema[2].Other, Is.EqualTo(interfaceFlag));
+                Assert.That(schema[3].Other, Is.EqualTo(interfaceFlag));
+                Assert.That(schema[1].InstrumentationKind,
+                    Is.EqualTo(ICorJitInfo.PgoInstrumentationKind.HandleHistogramTypes));
+                Assert.That(schema[3].InstrumentationKind,
+                    Is.EqualTo(ICorJitInfo.PgoInstrumentationKind.HandleHistogramMethods));
+
+                var tableOffset = use64BitCounts
+                    ? (int)Marshal.OffsetOf<ICorJitInfo.HandleHistogram64>(
+                        nameof(ICorJitInfo.HandleHistogram64.HandleTable))
+                    : (int)Marshal.OffsetOf<ICorJitInfo.HandleHistogram32>(
+                        nameof(ICorJitInfo.HandleHistogram32.HandleTable));
+                var histogramSize = ICorJitInfo.HandleHistogram32.SIZE;
+                var buffer = stackalloc byte[1024];
+                var profileMemory = (byte*)Unsafe.AsPointer(ref buffer[0]);
+                for (var i = 0; i < schema.Count; i++)
+                {
+                    var entry = schema[i];
+                    entry.Offset = i switch {
+                        0 => 0,
+                        1 => tableOffset,
+                        2 => histogramSize,
+                        _ => histogramSize + tableOffset,
+                    };
+                    schema[i] = entry;
+                }
+
+                instrumentor.Instrument(block, schema, profileMemory);
+                Assert.That(instrumentor.InstrCount, Is.EqualTo(1));
+
+                var methodHandleArg = lookupCall.Args.FindWellKnownArg(WellKnownArg.RuntimeMethodHandle)!;
+                var instrumentedMethodHandle = methodHandleArg.EarlyNode!;
+                Assert.That(instrumentedMethodHandle.Oper, Is.EqualTo(GT_COMMA));
+                var storeAndProfile = instrumentedMethodHandle.AsOp();
+                Assert.That(storeAndProfile.Op1.AsLclVar().Data, Is.SameAs(methodHandleExpression));
+
+                var profileAndDispatch = storeAndProfile.Op2.AsOp();
+                var profileCall = profileAndDispatch.Op1.AsCall();
+                Assert.That(profileCall.HelperNum, Is.EqualTo(use64BitCounts
+                    ? CorInfoHelpFunc.CORINFO_HELP_METHODPROFILE64
+                    : CorInfoHelpFunc.CORINFO_HELP_METHODPROFILE32));
+                var profileMethodTemp = profileCall.Args.GetArgByIndex(0)!.Node.AsLclVar();
+                var dispatchMethodTemp = profileAndDispatch.Op2.AsLclVar();
+                Assert.That(dispatchMethodTemp.LclNum, Is.EqualTo(profileMethodTemp.LclNum));
+                Assert.That(profileCall.Args.GetArgByIndex(1)!.Node.AsIntCon().IconVal,
+                    Is.EqualTo((nint)(profileMemory + histogramSize)));
             });
         }
         finally
@@ -476,7 +706,7 @@ internal static unsafe class ProfileInstrumentationTests
                 var block = BasicBlock.New(compiler, BBJ_RETURN);
                 compiler.fgFirstBB = block;
                 compiler.fgLastBB = block;
-                block.SetFlags(BBF_IMPORTED | BBF_HAS_VALUE_PROFILE);
+                block.SetFlags(BBF_IMPORTED | BBF_MAY_HAVE_VALUE_PROFILE);
                 var call = compiler.gtNewCallNode(TYP_VOID, CT_USER_FUNC, (CORINFO_METHOD_STRUCT_*)&metadata);
                 call._callMoreFlags |= GTF_CALL_M_SPECIAL_INTRINSIC;
                 call._handleHistogramProfileCandidateInfo = new() { ilOffset = 19 };
@@ -558,7 +788,7 @@ internal static unsafe class ProfileInstrumentationTests
 
                     Assert.That(call.Oper, Is.EqualTo(GT_CALL));
                     Assert.That(call.IsInlineCandidate, Is.EqualTo(inlineCandidate));
-                    Assert.That(compiler.compCurBB.HasFlag(BBF_HAS_VALUE_PROFILE), Is.EqualTo(instrumented));
+                    Assert.That(compiler.compCurBB.HasFlag(BBF_MAY_HAVE_VALUE_PROFILE), Is.EqualTo(instrumented));
 
                     if (instrumented)
                     {
@@ -620,6 +850,12 @@ internal static unsafe class ProfileInstrumentationTests
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_jitCounterPadding")]
     private static extern ref int Padding(ref JitConfigValues config);
 
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_jitMinimalJitProfiling")]
+    private static extern ref int MinimalJitProfiling(ref JitConfigValues config);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_jitMinimalPrejitProfiling")]
+    private static extern ref int MinimalPrejitProfiling(ref JitConfigValues config);
+
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_jitClassProfiling")]
     private static extern ref int ClassProfiling(ref JitConfigValues config);
 
@@ -629,11 +865,17 @@ internal static unsafe class ProfileInstrumentationTests
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_jitDelegateProfiling")]
     private static extern ref int DelegateProfiling(ref JitConfigValues config);
 
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_jitGenericVirtualProfiling")]
+    private static extern ref int GenericVirtualProfiling(ref JitConfigValues config);
+
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_jitProfileValues")]
     private static extern ref int ProfileValues(ref JitConfigValues config);
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_jitEnableExactDevirtualization")]
     private static extern ref int ExactDevirtualization(ref JitConfigValues config);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "fgPrepareToInstrumentMethod")]
+    private static extern PhaseStatus PrepareToInstrumentMethod(Compiler compiler);
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
     private static int RecordExactClassQuery(

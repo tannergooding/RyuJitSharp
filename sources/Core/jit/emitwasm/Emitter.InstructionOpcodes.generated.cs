@@ -171,25 +171,25 @@ public partial class Emitter
         unchecked((uint)(0xA5)), // INS_f64_max
         unchecked((uint)(0xA6)), // INS_f64_copysign
         unchecked((uint)(0xA7)), // INS_i32_wrap_i64
-        unchecked((uint)(0xA8)), // INS_i32_trunc_s_f32
-        unchecked((uint)(0xA9)), // INS_i32_trunc_u_f32
-        unchecked((uint)(0xAA)), // INS_i32_trunc_s_f64
-        unchecked((uint)(0xAB)), // INS_i32_trunc_u_f64
-        unchecked((uint)(0xAC)), // INS_i64_extend_s_i32
-        unchecked((uint)(0xAD)), // INS_i64_extend_u_i32
-        unchecked((uint)(0xAE)), // INS_i64_trunc_s_f32
-        unchecked((uint)(0xAF)), // INS_i64_trunc_u_f32
-        unchecked((uint)(0xB0)), // INS_i64_trunc_s_f64
-        unchecked((uint)(0xB1)), // INS_i64_trunc_u_f64
-        unchecked((uint)(0xB2)), // INS_f32_convert_s_i32
-        unchecked((uint)(0xB3)), // INS_f32_convert_u_i32
-        unchecked((uint)(0xB4)), // INS_f32_convert_s_i64
-        unchecked((uint)(0xB5)), // INS_f32_convert_u_i64
+        unchecked((uint)(0xA8)), // INS_i32_trunc_f32_s
+        unchecked((uint)(0xA9)), // INS_i32_trunc_f32_u
+        unchecked((uint)(0xAA)), // INS_i32_trunc_f64_s
+        unchecked((uint)(0xAB)), // INS_i32_trunc_f64_u
+        unchecked((uint)(0xAC)), // INS_i64_extend_i32_s
+        unchecked((uint)(0xAD)), // INS_i64_extend_i32_u
+        unchecked((uint)(0xAE)), // INS_i64_trunc_f32_s
+        unchecked((uint)(0xAF)), // INS_i64_trunc_f32_u
+        unchecked((uint)(0xB0)), // INS_i64_trunc_f64_s
+        unchecked((uint)(0xB1)), // INS_i64_trunc_f64_u
+        unchecked((uint)(0xB2)), // INS_f32_convert_i32_s
+        unchecked((uint)(0xB3)), // INS_f32_convert_i32_u
+        unchecked((uint)(0xB4)), // INS_f32_convert_i64_s
+        unchecked((uint)(0xB5)), // INS_f32_convert_i64_u
         unchecked((uint)(0xB6)), // INS_f32_demote_f64
-        unchecked((uint)(0xB7)), // INS_f64_convert_s_i32
-        unchecked((uint)(0xB8)), // INS_f64_convert_u_i32
-        unchecked((uint)(0xB9)), // INS_f64_convert_s_i64
-        unchecked((uint)(0xBA)), // INS_f64_convert_u_i64
+        unchecked((uint)(0xB7)), // INS_f64_convert_i32_s
+        unchecked((uint)(0xB8)), // INS_f64_convert_i32_u
+        unchecked((uint)(0xB9)), // INS_f64_convert_i64_s
+        unchecked((uint)(0xBA)), // INS_f64_convert_i64_u
         unchecked((uint)(0xBB)), // INS_f64_promote_f32
         unchecked((uint)(0xBC)), // INS_i32_reinterpret_f32
         unchecked((uint)(0xBD)), // INS_i64_reinterpret_f64
@@ -340,10 +340,10 @@ public partial class Emitter
         unchecked((uint)(121)), // INS_i8x16_max_u
         unchecked((uint)(122)), // INS_f64x2_trunc
         unchecked((uint)(123)), // INS_i8x16_avgr_u
-        unchecked((uint)(124)), // INS_i16x8_extadd_pairwise_s_i8x16
-        unchecked((uint)(125)), // INS_i16x8_extadd_pairwise_u_i8x16
-        unchecked((uint)(126)), // INS_i32x4_extadd_pairwise_s_i16x8
-        unchecked((uint)(127)), // INS_i32x4_extadd_pairwise_u_i16x8
+        unchecked((uint)(124)), // INS_i16x8_extadd_pairwise_i8x16_s
+        unchecked((uint)(125)), // INS_i16x8_extadd_pairwise_i8x16_u
+        unchecked((uint)(126)), // INS_i32x4_extadd_pairwise_i16x8_s
+        unchecked((uint)(127)), // INS_i32x4_extadd_pairwise_i16x8_u
         unchecked((uint)(128)), // INS_i16x8_abs
         unchecked((uint)(129)), // INS_i16x8_neg
         unchecked((uint)(130)), // INS_i16x8_q15mulr_sat_s
@@ -351,10 +351,10 @@ public partial class Emitter
         unchecked((uint)(132)), // INS_i16x8_bitmask
         unchecked((uint)(133)), // INS_i16x8_narrow_i32x4_s
         unchecked((uint)(134)), // INS_i16x8_narrow_i32x4_u
-        unchecked((uint)(135)), // INS_i16x8_extend_low_s_i8x16
-        unchecked((uint)(136)), // INS_i16x8_extend_high_s_i8x16
-        unchecked((uint)(137)), // INS_i16x8_extend_low_u_i8x16
-        unchecked((uint)(138)), // INS_i16x8_extend_high_u_i8x16
+        unchecked((uint)(135)), // INS_i16x8_extend_low_i8x16_s
+        unchecked((uint)(136)), // INS_i16x8_extend_high_i8x16_s
+        unchecked((uint)(137)), // INS_i16x8_extend_low_i8x16_u
+        unchecked((uint)(138)), // INS_i16x8_extend_high_i8x16_u
         unchecked((uint)(139)), // INS_i16x8_shl
         unchecked((uint)(140)), // INS_i16x8_shr_s
         unchecked((uint)(141)), // INS_i16x8_shr_u
@@ -371,18 +371,18 @@ public partial class Emitter
         unchecked((uint)(152)), // INS_i16x8_max_s
         unchecked((uint)(153)), // INS_i16x8_max_u
         unchecked((uint)(155)), // INS_i16x8_avgr_u
-        unchecked((uint)(156)), // INS_i16x8_extmul_low_s_i8x16
-        unchecked((uint)(157)), // INS_i16x8_extmul_high_s_i8x16
-        unchecked((uint)(158)), // INS_i16x8_extmul_low_u_i8x16
-        unchecked((uint)(159)), // INS_i16x8_extmul_high_u_i8x16
+        unchecked((uint)(156)), // INS_i16x8_extmul_low_i8x16_s
+        unchecked((uint)(157)), // INS_i16x8_extmul_high_i8x16_s
+        unchecked((uint)(158)), // INS_i16x8_extmul_low_i8x16_u
+        unchecked((uint)(159)), // INS_i16x8_extmul_high_i8x16_u
         unchecked((uint)(160)), // INS_i32x4_abs
         unchecked((uint)(161)), // INS_i32x4_neg
         unchecked((uint)(163)), // INS_i32x4_all_true
         unchecked((uint)(164)), // INS_i32x4_bitmask
-        unchecked((uint)(167)), // INS_i32x4_extend_low_s_i16x8
-        unchecked((uint)(168)), // INS_i32x4_extend_high_s_i16x8
-        unchecked((uint)(169)), // INS_i32x4_extend_low_u_i16x8
-        unchecked((uint)(170)), // INS_i32x4_extend_high_u_i16x8
+        unchecked((uint)(167)), // INS_i32x4_extend_low_i16x8_s
+        unchecked((uint)(168)), // INS_i32x4_extend_high_i16x8_s
+        unchecked((uint)(169)), // INS_i32x4_extend_low_i16x8_u
+        unchecked((uint)(170)), // INS_i32x4_extend_high_i16x8_u
         unchecked((uint)(171)), // INS_i32x4_shl
         unchecked((uint)(172)), // INS_i32x4_shr_s
         unchecked((uint)(173)), // INS_i32x4_shr_u
@@ -394,28 +394,28 @@ public partial class Emitter
         unchecked((uint)(184)), // INS_i32x4_max_s
         unchecked((uint)(185)), // INS_i32x4_max_u
         unchecked((uint)(186)), // INS_i32x4_dot_i16x8_s
-        unchecked((uint)(188)), // INS_i32x4_extmul_low_s_i16x8
-        unchecked((uint)(189)), // INS_i32x4_extmul_high_s_i16x8
-        unchecked((uint)(190)), // INS_i32x4_extmul_low_u_i16x8
-        unchecked((uint)(191)), // INS_i32x4_extmul_high_u_i16x8
+        unchecked((uint)(188)), // INS_i32x4_extmul_low_i16x8_s
+        unchecked((uint)(189)), // INS_i32x4_extmul_high_i16x8_s
+        unchecked((uint)(190)), // INS_i32x4_extmul_low_i16x8_u
+        unchecked((uint)(191)), // INS_i32x4_extmul_high_i16x8_u
         unchecked((uint)(192)), // INS_i64x2_abs
         unchecked((uint)(193)), // INS_i64x2_neg
         unchecked((uint)(195)), // INS_i64x2_all_true
         unchecked((uint)(196)), // INS_i64x2_bitmask
-        unchecked((uint)(199)), // INS_i64x2_extend_low_s_i32x4
-        unchecked((uint)(200)), // INS_i64x2_extend_high_s_i32x4
-        unchecked((uint)(201)), // INS_i64x2_extend_low_u_i32x4
-        unchecked((uint)(202)), // INS_i64x2_extend_high_u_i32x4
+        unchecked((uint)(199)), // INS_i64x2_extend_low_i32x4_s
+        unchecked((uint)(200)), // INS_i64x2_extend_high_i32x4_s
+        unchecked((uint)(201)), // INS_i64x2_extend_low_i32x4_u
+        unchecked((uint)(202)), // INS_i64x2_extend_high_i32x4_u
         unchecked((uint)(203)), // INS_i64x2_shl
         unchecked((uint)(204)), // INS_i64x2_shr_s
         unchecked((uint)(205)), // INS_i64x2_shr_u
         unchecked((uint)(206)), // INS_i64x2_add
         unchecked((uint)(209)), // INS_i64x2_sub
         unchecked((uint)(213)), // INS_i64x2_mul
-        unchecked((uint)(220)), // INS_i64x2_extmul_low_s_i32x4
-        unchecked((uint)(221)), // INS_i64x2_extmul_high_s_i32x4
-        unchecked((uint)(222)), // INS_i64x2_extmul_low_u_i32x4
-        unchecked((uint)(223)), // INS_i64x2_extmul_high_u_i32x4
+        unchecked((uint)(220)), // INS_i64x2_extmul_low_i32x4_s
+        unchecked((uint)(221)), // INS_i64x2_extmul_high_i32x4_s
+        unchecked((uint)(222)), // INS_i64x2_extmul_low_i32x4_u
+        unchecked((uint)(223)), // INS_i64x2_extmul_high_i32x4_u
         unchecked((uint)(224)), // INS_f32x4_abs
         unchecked((uint)(225)), // INS_f32x4_neg
         unchecked((uint)(227)), // INS_f32x4_sqrt
@@ -438,14 +438,14 @@ public partial class Emitter
         unchecked((uint)(245)), // INS_f64x2_max
         unchecked((uint)(246)), // INS_f64x2_pmin
         unchecked((uint)(247)), // INS_f64x2_pmax
-        unchecked((uint)(248)), // INS_i32x4_trunc_sat_s_f32x4
-        unchecked((uint)(249)), // INS_i32x4_trunc_sat_u_f32x4
-        unchecked((uint)(250)), // INS_f32x4_convert_s_i32x4
-        unchecked((uint)(251)), // INS_f32x4_convert_u_i32x4
-        unchecked((uint)(252)), // INS_i32x4_trunc_sat_s_f64x2_zero
-        unchecked((uint)(253)), // INS_i32x4_trunc_sat_u_f64x2_zero
-        unchecked((uint)(254)), // INS_f64x2_convert_low_s_i32x4
-        unchecked((uint)(255)), // INS_f64x2_convert_low_u_i32x4
+        unchecked((uint)(248)), // INS_i32x4_trunc_sat_f32x4_s
+        unchecked((uint)(249)), // INS_i32x4_trunc_sat_f32x4_u
+        unchecked((uint)(250)), // INS_f32x4_convert_i32x4_s
+        unchecked((uint)(251)), // INS_f32x4_convert_i32x4_u
+        unchecked((uint)(252)), // INS_i32x4_trunc_sat_f64x2_s_zero
+        unchecked((uint)(253)), // INS_i32x4_trunc_sat_f64x2_u_zero
+        unchecked((uint)(254)), // INS_f64x2_convert_low_i32x4_s
+        unchecked((uint)(255)), // INS_f64x2_convert_low_i32x4_u
         unchecked((uint)(0x100)), // INS_i8x16_relaxed_swizzle
         unchecked((uint)(0x101)), // INS_i32x4_relaxed_trunc_f32x4_s
         unchecked((uint)(0x102)), // INS_i32x4_relaxed_trunc_f32x4_u
@@ -630,25 +630,25 @@ public partial class Emitter
         unchecked((byte)(0)), // INS_f64_max
         unchecked((byte)(0)), // INS_f64_copysign
         unchecked((byte)(0)), // INS_i32_wrap_i64
-        unchecked((byte)(0)), // INS_i32_trunc_s_f32
-        unchecked((byte)(0)), // INS_i32_trunc_u_f32
-        unchecked((byte)(0)), // INS_i32_trunc_s_f64
-        unchecked((byte)(0)), // INS_i32_trunc_u_f64
-        unchecked((byte)(0)), // INS_i64_extend_s_i32
-        unchecked((byte)(0)), // INS_i64_extend_u_i32
-        unchecked((byte)(0)), // INS_i64_trunc_s_f32
-        unchecked((byte)(0)), // INS_i64_trunc_u_f32
-        unchecked((byte)(0)), // INS_i64_trunc_s_f64
-        unchecked((byte)(0)), // INS_i64_trunc_u_f64
-        unchecked((byte)(0)), // INS_f32_convert_s_i32
-        unchecked((byte)(0)), // INS_f32_convert_u_i32
-        unchecked((byte)(0)), // INS_f32_convert_s_i64
-        unchecked((byte)(0)), // INS_f32_convert_u_i64
+        unchecked((byte)(0)), // INS_i32_trunc_f32_s
+        unchecked((byte)(0)), // INS_i32_trunc_f32_u
+        unchecked((byte)(0)), // INS_i32_trunc_f64_s
+        unchecked((byte)(0)), // INS_i32_trunc_f64_u
+        unchecked((byte)(0)), // INS_i64_extend_i32_s
+        unchecked((byte)(0)), // INS_i64_extend_i32_u
+        unchecked((byte)(0)), // INS_i64_trunc_f32_s
+        unchecked((byte)(0)), // INS_i64_trunc_f32_u
+        unchecked((byte)(0)), // INS_i64_trunc_f64_s
+        unchecked((byte)(0)), // INS_i64_trunc_f64_u
+        unchecked((byte)(0)), // INS_f32_convert_i32_s
+        unchecked((byte)(0)), // INS_f32_convert_i32_u
+        unchecked((byte)(0)), // INS_f32_convert_i64_s
+        unchecked((byte)(0)), // INS_f32_convert_i64_u
         unchecked((byte)(0)), // INS_f32_demote_f64
-        unchecked((byte)(0)), // INS_f64_convert_s_i32
-        unchecked((byte)(0)), // INS_f64_convert_u_i32
-        unchecked((byte)(0)), // INS_f64_convert_s_i64
-        unchecked((byte)(0)), // INS_f64_convert_u_i64
+        unchecked((byte)(0)), // INS_f64_convert_i32_s
+        unchecked((byte)(0)), // INS_f64_convert_i32_u
+        unchecked((byte)(0)), // INS_f64_convert_i64_s
+        unchecked((byte)(0)), // INS_f64_convert_i64_u
         unchecked((byte)(0)), // INS_f64_promote_f32
         unchecked((byte)(0)), // INS_i32_reinterpret_f32
         unchecked((byte)(0)), // INS_i64_reinterpret_f64
@@ -799,10 +799,10 @@ public partial class Emitter
         unchecked((byte)(0xFD)), // INS_i8x16_max_u
         unchecked((byte)(0xFD)), // INS_f64x2_trunc
         unchecked((byte)(0xFD)), // INS_i8x16_avgr_u
-        unchecked((byte)(0xFD)), // INS_i16x8_extadd_pairwise_s_i8x16
-        unchecked((byte)(0xFD)), // INS_i16x8_extadd_pairwise_u_i8x16
-        unchecked((byte)(0xFD)), // INS_i32x4_extadd_pairwise_s_i16x8
-        unchecked((byte)(0xFD)), // INS_i32x4_extadd_pairwise_u_i16x8
+        unchecked((byte)(0xFD)), // INS_i16x8_extadd_pairwise_i8x16_s
+        unchecked((byte)(0xFD)), // INS_i16x8_extadd_pairwise_i8x16_u
+        unchecked((byte)(0xFD)), // INS_i32x4_extadd_pairwise_i16x8_s
+        unchecked((byte)(0xFD)), // INS_i32x4_extadd_pairwise_i16x8_u
         unchecked((byte)(0xFD)), // INS_i16x8_abs
         unchecked((byte)(0xFD)), // INS_i16x8_neg
         unchecked((byte)(0xFD)), // INS_i16x8_q15mulr_sat_s
@@ -810,10 +810,10 @@ public partial class Emitter
         unchecked((byte)(0xFD)), // INS_i16x8_bitmask
         unchecked((byte)(0xFD)), // INS_i16x8_narrow_i32x4_s
         unchecked((byte)(0xFD)), // INS_i16x8_narrow_i32x4_u
-        unchecked((byte)(0xFD)), // INS_i16x8_extend_low_s_i8x16
-        unchecked((byte)(0xFD)), // INS_i16x8_extend_high_s_i8x16
-        unchecked((byte)(0xFD)), // INS_i16x8_extend_low_u_i8x16
-        unchecked((byte)(0xFD)), // INS_i16x8_extend_high_u_i8x16
+        unchecked((byte)(0xFD)), // INS_i16x8_extend_low_i8x16_s
+        unchecked((byte)(0xFD)), // INS_i16x8_extend_high_i8x16_s
+        unchecked((byte)(0xFD)), // INS_i16x8_extend_low_i8x16_u
+        unchecked((byte)(0xFD)), // INS_i16x8_extend_high_i8x16_u
         unchecked((byte)(0xFD)), // INS_i16x8_shl
         unchecked((byte)(0xFD)), // INS_i16x8_shr_s
         unchecked((byte)(0xFD)), // INS_i16x8_shr_u
@@ -830,18 +830,18 @@ public partial class Emitter
         unchecked((byte)(0xFD)), // INS_i16x8_max_s
         unchecked((byte)(0xFD)), // INS_i16x8_max_u
         unchecked((byte)(0xFD)), // INS_i16x8_avgr_u
-        unchecked((byte)(0xFD)), // INS_i16x8_extmul_low_s_i8x16
-        unchecked((byte)(0xFD)), // INS_i16x8_extmul_high_s_i8x16
-        unchecked((byte)(0xFD)), // INS_i16x8_extmul_low_u_i8x16
-        unchecked((byte)(0xFD)), // INS_i16x8_extmul_high_u_i8x16
+        unchecked((byte)(0xFD)), // INS_i16x8_extmul_low_i8x16_s
+        unchecked((byte)(0xFD)), // INS_i16x8_extmul_high_i8x16_s
+        unchecked((byte)(0xFD)), // INS_i16x8_extmul_low_i8x16_u
+        unchecked((byte)(0xFD)), // INS_i16x8_extmul_high_i8x16_u
         unchecked((byte)(0xFD)), // INS_i32x4_abs
         unchecked((byte)(0xFD)), // INS_i32x4_neg
         unchecked((byte)(0xFD)), // INS_i32x4_all_true
         unchecked((byte)(0xFD)), // INS_i32x4_bitmask
-        unchecked((byte)(0xFD)), // INS_i32x4_extend_low_s_i16x8
-        unchecked((byte)(0xFD)), // INS_i32x4_extend_high_s_i16x8
-        unchecked((byte)(0xFD)), // INS_i32x4_extend_low_u_i16x8
-        unchecked((byte)(0xFD)), // INS_i32x4_extend_high_u_i16x8
+        unchecked((byte)(0xFD)), // INS_i32x4_extend_low_i16x8_s
+        unchecked((byte)(0xFD)), // INS_i32x4_extend_high_i16x8_s
+        unchecked((byte)(0xFD)), // INS_i32x4_extend_low_i16x8_u
+        unchecked((byte)(0xFD)), // INS_i32x4_extend_high_i16x8_u
         unchecked((byte)(0xFD)), // INS_i32x4_shl
         unchecked((byte)(0xFD)), // INS_i32x4_shr_s
         unchecked((byte)(0xFD)), // INS_i32x4_shr_u
@@ -853,28 +853,28 @@ public partial class Emitter
         unchecked((byte)(0xFD)), // INS_i32x4_max_s
         unchecked((byte)(0xFD)), // INS_i32x4_max_u
         unchecked((byte)(0xFD)), // INS_i32x4_dot_i16x8_s
-        unchecked((byte)(0xFD)), // INS_i32x4_extmul_low_s_i16x8
-        unchecked((byte)(0xFD)), // INS_i32x4_extmul_high_s_i16x8
-        unchecked((byte)(0xFD)), // INS_i32x4_extmul_low_u_i16x8
-        unchecked((byte)(0xFD)), // INS_i32x4_extmul_high_u_i16x8
+        unchecked((byte)(0xFD)), // INS_i32x4_extmul_low_i16x8_s
+        unchecked((byte)(0xFD)), // INS_i32x4_extmul_high_i16x8_s
+        unchecked((byte)(0xFD)), // INS_i32x4_extmul_low_i16x8_u
+        unchecked((byte)(0xFD)), // INS_i32x4_extmul_high_i16x8_u
         unchecked((byte)(0xFD)), // INS_i64x2_abs
         unchecked((byte)(0xFD)), // INS_i64x2_neg
         unchecked((byte)(0xFD)), // INS_i64x2_all_true
         unchecked((byte)(0xFD)), // INS_i64x2_bitmask
-        unchecked((byte)(0xFD)), // INS_i64x2_extend_low_s_i32x4
-        unchecked((byte)(0xFD)), // INS_i64x2_extend_high_s_i32x4
-        unchecked((byte)(0xFD)), // INS_i64x2_extend_low_u_i32x4
-        unchecked((byte)(0xFD)), // INS_i64x2_extend_high_u_i32x4
+        unchecked((byte)(0xFD)), // INS_i64x2_extend_low_i32x4_s
+        unchecked((byte)(0xFD)), // INS_i64x2_extend_high_i32x4_s
+        unchecked((byte)(0xFD)), // INS_i64x2_extend_low_i32x4_u
+        unchecked((byte)(0xFD)), // INS_i64x2_extend_high_i32x4_u
         unchecked((byte)(0xFD)), // INS_i64x2_shl
         unchecked((byte)(0xFD)), // INS_i64x2_shr_s
         unchecked((byte)(0xFD)), // INS_i64x2_shr_u
         unchecked((byte)(0xFD)), // INS_i64x2_add
         unchecked((byte)(0xFD)), // INS_i64x2_sub
         unchecked((byte)(0xFD)), // INS_i64x2_mul
-        unchecked((byte)(0xFD)), // INS_i64x2_extmul_low_s_i32x4
-        unchecked((byte)(0xFD)), // INS_i64x2_extmul_high_s_i32x4
-        unchecked((byte)(0xFD)), // INS_i64x2_extmul_low_u_i32x4
-        unchecked((byte)(0xFD)), // INS_i64x2_extmul_high_u_i32x4
+        unchecked((byte)(0xFD)), // INS_i64x2_extmul_low_i32x4_s
+        unchecked((byte)(0xFD)), // INS_i64x2_extmul_high_i32x4_s
+        unchecked((byte)(0xFD)), // INS_i64x2_extmul_low_i32x4_u
+        unchecked((byte)(0xFD)), // INS_i64x2_extmul_high_i32x4_u
         unchecked((byte)(0xFD)), // INS_f32x4_abs
         unchecked((byte)(0xFD)), // INS_f32x4_neg
         unchecked((byte)(0xFD)), // INS_f32x4_sqrt
@@ -897,14 +897,14 @@ public partial class Emitter
         unchecked((byte)(0xFD)), // INS_f64x2_max
         unchecked((byte)(0xFD)), // INS_f64x2_pmin
         unchecked((byte)(0xFD)), // INS_f64x2_pmax
-        unchecked((byte)(0xFD)), // INS_i32x4_trunc_sat_s_f32x4
-        unchecked((byte)(0xFD)), // INS_i32x4_trunc_sat_u_f32x4
-        unchecked((byte)(0xFD)), // INS_f32x4_convert_s_i32x4
-        unchecked((byte)(0xFD)), // INS_f32x4_convert_u_i32x4
-        unchecked((byte)(0xFD)), // INS_i32x4_trunc_sat_s_f64x2_zero
-        unchecked((byte)(0xFD)), // INS_i32x4_trunc_sat_u_f64x2_zero
-        unchecked((byte)(0xFD)), // INS_f64x2_convert_low_s_i32x4
-        unchecked((byte)(0xFD)), // INS_f64x2_convert_low_u_i32x4
+        unchecked((byte)(0xFD)), // INS_i32x4_trunc_sat_f32x4_s
+        unchecked((byte)(0xFD)), // INS_i32x4_trunc_sat_f32x4_u
+        unchecked((byte)(0xFD)), // INS_f32x4_convert_i32x4_s
+        unchecked((byte)(0xFD)), // INS_f32x4_convert_i32x4_u
+        unchecked((byte)(0xFD)), // INS_i32x4_trunc_sat_f64x2_s_zero
+        unchecked((byte)(0xFD)), // INS_i32x4_trunc_sat_f64x2_u_zero
+        unchecked((byte)(0xFD)), // INS_f64x2_convert_low_i32x4_s
+        unchecked((byte)(0xFD)), // INS_f64x2_convert_low_i32x4_u
         unchecked((byte)(0xFD)), // INS_i8x16_relaxed_swizzle
         unchecked((byte)(0xFD)), // INS_i32x4_relaxed_trunc_f32x4_s
         unchecked((byte)(0xFD)), // INS_i32x4_relaxed_trunc_f32x4_u
@@ -1089,25 +1089,25 @@ public partial class Emitter
         insFormat.IF_WASM_OPCODE, // INS_f64_max
         insFormat.IF_WASM_OPCODE, // INS_f64_copysign
         insFormat.IF_WASM_OPCODE, // INS_i32_wrap_i64
-        insFormat.IF_WASM_OPCODE, // INS_i32_trunc_s_f32
-        insFormat.IF_WASM_OPCODE, // INS_i32_trunc_u_f32
-        insFormat.IF_WASM_OPCODE, // INS_i32_trunc_s_f64
-        insFormat.IF_WASM_OPCODE, // INS_i32_trunc_u_f64
-        insFormat.IF_WASM_OPCODE, // INS_i64_extend_s_i32
-        insFormat.IF_WASM_OPCODE, // INS_i64_extend_u_i32
-        insFormat.IF_WASM_OPCODE, // INS_i64_trunc_s_f32
-        insFormat.IF_WASM_OPCODE, // INS_i64_trunc_u_f32
-        insFormat.IF_WASM_OPCODE, // INS_i64_trunc_s_f64
-        insFormat.IF_WASM_OPCODE, // INS_i64_trunc_u_f64
-        insFormat.IF_WASM_OPCODE, // INS_f32_convert_s_i32
-        insFormat.IF_WASM_OPCODE, // INS_f32_convert_u_i32
-        insFormat.IF_WASM_OPCODE, // INS_f32_convert_s_i64
-        insFormat.IF_WASM_OPCODE, // INS_f32_convert_u_i64
+        insFormat.IF_WASM_OPCODE, // INS_i32_trunc_f32_s
+        insFormat.IF_WASM_OPCODE, // INS_i32_trunc_f32_u
+        insFormat.IF_WASM_OPCODE, // INS_i32_trunc_f64_s
+        insFormat.IF_WASM_OPCODE, // INS_i32_trunc_f64_u
+        insFormat.IF_WASM_OPCODE, // INS_i64_extend_i32_s
+        insFormat.IF_WASM_OPCODE, // INS_i64_extend_i32_u
+        insFormat.IF_WASM_OPCODE, // INS_i64_trunc_f32_s
+        insFormat.IF_WASM_OPCODE, // INS_i64_trunc_f32_u
+        insFormat.IF_WASM_OPCODE, // INS_i64_trunc_f64_s
+        insFormat.IF_WASM_OPCODE, // INS_i64_trunc_f64_u
+        insFormat.IF_WASM_OPCODE, // INS_f32_convert_i32_s
+        insFormat.IF_WASM_OPCODE, // INS_f32_convert_i32_u
+        insFormat.IF_WASM_OPCODE, // INS_f32_convert_i64_s
+        insFormat.IF_WASM_OPCODE, // INS_f32_convert_i64_u
         insFormat.IF_WASM_OPCODE, // INS_f32_demote_f64
-        insFormat.IF_WASM_OPCODE, // INS_f64_convert_s_i32
-        insFormat.IF_WASM_OPCODE, // INS_f64_convert_u_i32
-        insFormat.IF_WASM_OPCODE, // INS_f64_convert_s_i64
-        insFormat.IF_WASM_OPCODE, // INS_f64_convert_u_i64
+        insFormat.IF_WASM_OPCODE, // INS_f64_convert_i32_s
+        insFormat.IF_WASM_OPCODE, // INS_f64_convert_i32_u
+        insFormat.IF_WASM_OPCODE, // INS_f64_convert_i64_s
+        insFormat.IF_WASM_OPCODE, // INS_f64_convert_i64_u
         insFormat.IF_WASM_OPCODE, // INS_f64_promote_f32
         insFormat.IF_WASM_OPCODE, // INS_i32_reinterpret_f32
         insFormat.IF_WASM_OPCODE, // INS_i64_reinterpret_f64
@@ -1258,10 +1258,10 @@ public partial class Emitter
         insFormat.IF_WASM_OPCODE, // INS_i8x16_max_u
         insFormat.IF_WASM_OPCODE, // INS_f64x2_trunc
         insFormat.IF_WASM_OPCODE, // INS_i8x16_avgr_u
-        insFormat.IF_WASM_OPCODE, // INS_i16x8_extadd_pairwise_s_i8x16
-        insFormat.IF_WASM_OPCODE, // INS_i16x8_extadd_pairwise_u_i8x16
-        insFormat.IF_WASM_OPCODE, // INS_i32x4_extadd_pairwise_s_i16x8
-        insFormat.IF_WASM_OPCODE, // INS_i32x4_extadd_pairwise_u_i16x8
+        insFormat.IF_WASM_OPCODE, // INS_i16x8_extadd_pairwise_i8x16_s
+        insFormat.IF_WASM_OPCODE, // INS_i16x8_extadd_pairwise_i8x16_u
+        insFormat.IF_WASM_OPCODE, // INS_i32x4_extadd_pairwise_i16x8_s
+        insFormat.IF_WASM_OPCODE, // INS_i32x4_extadd_pairwise_i16x8_u
         insFormat.IF_WASM_OPCODE, // INS_i16x8_abs
         insFormat.IF_WASM_OPCODE, // INS_i16x8_neg
         insFormat.IF_WASM_OPCODE, // INS_i16x8_q15mulr_sat_s
@@ -1269,10 +1269,10 @@ public partial class Emitter
         insFormat.IF_WASM_OPCODE, // INS_i16x8_bitmask
         insFormat.IF_WASM_OPCODE, // INS_i16x8_narrow_i32x4_s
         insFormat.IF_WASM_OPCODE, // INS_i16x8_narrow_i32x4_u
-        insFormat.IF_WASM_OPCODE, // INS_i16x8_extend_low_s_i8x16
-        insFormat.IF_WASM_OPCODE, // INS_i16x8_extend_high_s_i8x16
-        insFormat.IF_WASM_OPCODE, // INS_i16x8_extend_low_u_i8x16
-        insFormat.IF_WASM_OPCODE, // INS_i16x8_extend_high_u_i8x16
+        insFormat.IF_WASM_OPCODE, // INS_i16x8_extend_low_i8x16_s
+        insFormat.IF_WASM_OPCODE, // INS_i16x8_extend_high_i8x16_s
+        insFormat.IF_WASM_OPCODE, // INS_i16x8_extend_low_i8x16_u
+        insFormat.IF_WASM_OPCODE, // INS_i16x8_extend_high_i8x16_u
         insFormat.IF_WASM_OPCODE, // INS_i16x8_shl
         insFormat.IF_WASM_OPCODE, // INS_i16x8_shr_s
         insFormat.IF_WASM_OPCODE, // INS_i16x8_shr_u
@@ -1289,18 +1289,18 @@ public partial class Emitter
         insFormat.IF_WASM_OPCODE, // INS_i16x8_max_s
         insFormat.IF_WASM_OPCODE, // INS_i16x8_max_u
         insFormat.IF_WASM_OPCODE, // INS_i16x8_avgr_u
-        insFormat.IF_WASM_OPCODE, // INS_i16x8_extmul_low_s_i8x16
-        insFormat.IF_WASM_OPCODE, // INS_i16x8_extmul_high_s_i8x16
-        insFormat.IF_WASM_OPCODE, // INS_i16x8_extmul_low_u_i8x16
-        insFormat.IF_WASM_OPCODE, // INS_i16x8_extmul_high_u_i8x16
+        insFormat.IF_WASM_OPCODE, // INS_i16x8_extmul_low_i8x16_s
+        insFormat.IF_WASM_OPCODE, // INS_i16x8_extmul_high_i8x16_s
+        insFormat.IF_WASM_OPCODE, // INS_i16x8_extmul_low_i8x16_u
+        insFormat.IF_WASM_OPCODE, // INS_i16x8_extmul_high_i8x16_u
         insFormat.IF_WASM_OPCODE, // INS_i32x4_abs
         insFormat.IF_WASM_OPCODE, // INS_i32x4_neg
         insFormat.IF_WASM_OPCODE, // INS_i32x4_all_true
         insFormat.IF_WASM_OPCODE, // INS_i32x4_bitmask
-        insFormat.IF_WASM_OPCODE, // INS_i32x4_extend_low_s_i16x8
-        insFormat.IF_WASM_OPCODE, // INS_i32x4_extend_high_s_i16x8
-        insFormat.IF_WASM_OPCODE, // INS_i32x4_extend_low_u_i16x8
-        insFormat.IF_WASM_OPCODE, // INS_i32x4_extend_high_u_i16x8
+        insFormat.IF_WASM_OPCODE, // INS_i32x4_extend_low_i16x8_s
+        insFormat.IF_WASM_OPCODE, // INS_i32x4_extend_high_i16x8_s
+        insFormat.IF_WASM_OPCODE, // INS_i32x4_extend_low_i16x8_u
+        insFormat.IF_WASM_OPCODE, // INS_i32x4_extend_high_i16x8_u
         insFormat.IF_WASM_OPCODE, // INS_i32x4_shl
         insFormat.IF_WASM_OPCODE, // INS_i32x4_shr_s
         insFormat.IF_WASM_OPCODE, // INS_i32x4_shr_u
@@ -1312,28 +1312,28 @@ public partial class Emitter
         insFormat.IF_WASM_OPCODE, // INS_i32x4_max_s
         insFormat.IF_WASM_OPCODE, // INS_i32x4_max_u
         insFormat.IF_WASM_OPCODE, // INS_i32x4_dot_i16x8_s
-        insFormat.IF_WASM_OPCODE, // INS_i32x4_extmul_low_s_i16x8
-        insFormat.IF_WASM_OPCODE, // INS_i32x4_extmul_high_s_i16x8
-        insFormat.IF_WASM_OPCODE, // INS_i32x4_extmul_low_u_i16x8
-        insFormat.IF_WASM_OPCODE, // INS_i32x4_extmul_high_u_i16x8
+        insFormat.IF_WASM_OPCODE, // INS_i32x4_extmul_low_i16x8_s
+        insFormat.IF_WASM_OPCODE, // INS_i32x4_extmul_high_i16x8_s
+        insFormat.IF_WASM_OPCODE, // INS_i32x4_extmul_low_i16x8_u
+        insFormat.IF_WASM_OPCODE, // INS_i32x4_extmul_high_i16x8_u
         insFormat.IF_WASM_OPCODE, // INS_i64x2_abs
         insFormat.IF_WASM_OPCODE, // INS_i64x2_neg
         insFormat.IF_WASM_OPCODE, // INS_i64x2_all_true
         insFormat.IF_WASM_OPCODE, // INS_i64x2_bitmask
-        insFormat.IF_WASM_OPCODE, // INS_i64x2_extend_low_s_i32x4
-        insFormat.IF_WASM_OPCODE, // INS_i64x2_extend_high_s_i32x4
-        insFormat.IF_WASM_OPCODE, // INS_i64x2_extend_low_u_i32x4
-        insFormat.IF_WASM_OPCODE, // INS_i64x2_extend_high_u_i32x4
+        insFormat.IF_WASM_OPCODE, // INS_i64x2_extend_low_i32x4_s
+        insFormat.IF_WASM_OPCODE, // INS_i64x2_extend_high_i32x4_s
+        insFormat.IF_WASM_OPCODE, // INS_i64x2_extend_low_i32x4_u
+        insFormat.IF_WASM_OPCODE, // INS_i64x2_extend_high_i32x4_u
         insFormat.IF_WASM_OPCODE, // INS_i64x2_shl
         insFormat.IF_WASM_OPCODE, // INS_i64x2_shr_s
         insFormat.IF_WASM_OPCODE, // INS_i64x2_shr_u
         insFormat.IF_WASM_OPCODE, // INS_i64x2_add
         insFormat.IF_WASM_OPCODE, // INS_i64x2_sub
         insFormat.IF_WASM_OPCODE, // INS_i64x2_mul
-        insFormat.IF_WASM_OPCODE, // INS_i64x2_extmul_low_s_i32x4
-        insFormat.IF_WASM_OPCODE, // INS_i64x2_extmul_high_s_i32x4
-        insFormat.IF_WASM_OPCODE, // INS_i64x2_extmul_low_u_i32x4
-        insFormat.IF_WASM_OPCODE, // INS_i64x2_extmul_high_u_i32x4
+        insFormat.IF_WASM_OPCODE, // INS_i64x2_extmul_low_i32x4_s
+        insFormat.IF_WASM_OPCODE, // INS_i64x2_extmul_high_i32x4_s
+        insFormat.IF_WASM_OPCODE, // INS_i64x2_extmul_low_i32x4_u
+        insFormat.IF_WASM_OPCODE, // INS_i64x2_extmul_high_i32x4_u
         insFormat.IF_WASM_OPCODE, // INS_f32x4_abs
         insFormat.IF_WASM_OPCODE, // INS_f32x4_neg
         insFormat.IF_WASM_OPCODE, // INS_f32x4_sqrt
@@ -1356,14 +1356,14 @@ public partial class Emitter
         insFormat.IF_WASM_OPCODE, // INS_f64x2_max
         insFormat.IF_WASM_OPCODE, // INS_f64x2_pmin
         insFormat.IF_WASM_OPCODE, // INS_f64x2_pmax
-        insFormat.IF_WASM_OPCODE, // INS_i32x4_trunc_sat_s_f32x4
-        insFormat.IF_WASM_OPCODE, // INS_i32x4_trunc_sat_u_f32x4
-        insFormat.IF_WASM_OPCODE, // INS_f32x4_convert_s_i32x4
-        insFormat.IF_WASM_OPCODE, // INS_f32x4_convert_u_i32x4
-        insFormat.IF_WASM_OPCODE, // INS_i32x4_trunc_sat_s_f64x2_zero
-        insFormat.IF_WASM_OPCODE, // INS_i32x4_trunc_sat_u_f64x2_zero
-        insFormat.IF_WASM_OPCODE, // INS_f64x2_convert_low_s_i32x4
-        insFormat.IF_WASM_OPCODE, // INS_f64x2_convert_low_u_i32x4
+        insFormat.IF_WASM_OPCODE, // INS_i32x4_trunc_sat_f32x4_s
+        insFormat.IF_WASM_OPCODE, // INS_i32x4_trunc_sat_f32x4_u
+        insFormat.IF_WASM_OPCODE, // INS_f32x4_convert_i32x4_s
+        insFormat.IF_WASM_OPCODE, // INS_f32x4_convert_i32x4_u
+        insFormat.IF_WASM_OPCODE, // INS_i32x4_trunc_sat_f64x2_s_zero
+        insFormat.IF_WASM_OPCODE, // INS_i32x4_trunc_sat_f64x2_u_zero
+        insFormat.IF_WASM_OPCODE, // INS_f64x2_convert_low_i32x4_s
+        insFormat.IF_WASM_OPCODE, // INS_f64x2_convert_low_i32x4_u
         insFormat.IF_WASM_OPCODE, // INS_i8x16_relaxed_swizzle
         insFormat.IF_WASM_OPCODE, // INS_i32x4_relaxed_trunc_f32x4_s
         insFormat.IF_WASM_OPCODE, // INS_i32x4_relaxed_trunc_f32x4_u

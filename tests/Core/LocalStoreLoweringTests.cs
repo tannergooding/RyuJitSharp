@@ -3,6 +3,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using NUnit.Framework;
+using static RyuJitSharp.BBKinds;
 
 namespace RyuJitSharp.UnitTests;
 
@@ -96,7 +97,7 @@ internal static unsafe class LocalStoreLoweringTests
             original._vnPair.SetBoth(456);
             var flags = original.Flags;
             var successor = new GenTreeUnOp(genTreeOps.GT_RETURN, var_types.TYP_VOID, null);
-            var block = new BasicBlock(null, null);
+            var block = new BasicBlock(null, null) { Kind = BBJ_RETURN };
             block.MakeLir(null, null);
             block.InsertAtEnd(value);
             block.InsertAtEnd(original);
@@ -127,7 +128,7 @@ internal static unsafe class LocalStoreLoweringTests
                     : bits;
                 Assert.That(store.Oper, Is.EqualTo(genTreeOps.GT_STORE_LCL_FLD));
                 Assert.That(store.Type, Is.EqualTo(type is var_types.TYP_FLOAT ? var_types.TYP_INT : var_types.TYP_LONG));
-                Assert.That(local.Op1.AsIntCon().IconValue, Is.EqualTo((nint)expectedBits));
+                Assert.That(local.Op1.AsIntConCommon().IntegralValue, Is.EqualTo(expectedBits));
                 Assert.That(value.Prev, Is.Null);
                 Assert.That(value.Next, Is.Null);
                 if (!fieldStore)
@@ -198,7 +199,7 @@ internal static unsafe class LocalStoreLoweringTests
             var store = compiler.gtNewStoreLclVarNode(0, original);
             store.Type = var_types.TYP_STRUCT;
             var successor = new GenTreeUnOp(genTreeOps.GT_RETURN, var_types.TYP_VOID, null);
-            var block = new BasicBlock(null, null);
+            var block = new BasicBlock(null, null) { Kind = BBJ_RETURN };
             block.MakeLir(null, null);
             block.InsertAtEnd(address);
             block.InsertAtEnd(original);

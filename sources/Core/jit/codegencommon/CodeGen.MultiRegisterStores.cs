@@ -9,6 +9,97 @@ namespace RyuJitSharp;
 
 public sealed partial class CodeGen
 {
+    public void genStoreLclVars(GenTreeStoreLclVars store)
+    {
+        if (Configuration.TARGET_WASM)
+        {
+            FatalJitException.ThrowFatalJitException(
+                CORJIT_SKIPPED,
+                FatalJitErrorCode.RegisterLocalStoresAreNotSupportedOnWasm);
+            return;
+        }
+
+        if (Configuration.TARGET_XARCH)
+        {
+            Emitter.RequireSupportedInstructionRecording();
+        }
+
+        var source = store.Data;
+        assert(source.IsMultiRegNode);
+        for (var index = 0; index < store.Count; index++)
+        {
+            var sourceReg = genConsumeReg(source, checked((byte)index));
+            ref var destination = ref store.GetDestination(index);
+            ref var descriptor = ref _compiler.lvaGetDesc(destination.LclNum);
+            var targetReg = destination.RegNum;
+            var writeThrough = descriptor.lvTracked && descriptor.IsAlwaysAliveInMemory;
+            var spill = (destination.Flags & GTF_SPILL) != 0;
+            var storeToStack = spill || writeThrough ||
+                ((targetReg == REG_NA) && ((destination.Flags & GTF_VAR_DEATH) == 0));
+            var type = descriptor.Type;
+            var storeReg = sourceReg;
+
+            if (varTypeIsSmall(type) &&
+                ((targetReg != REG_NA) || (storeToStack && descriptor.lvNormalizeOnStore)))
+            {
+                var normalizedReg = targetReg != REG_NA ? targetReg : sourceReg;
+                if (Configuration.TARGET_LOONGARCH64)
+                {
+                    if (varTypeIsUnsigned(type))
+                    {
+                        Emitter.emitIns_R_R_I_I(INS_bstrpick_d, EA_PTRSIZE, normalizedReg, sourceReg,
+                            checked((int)(genTypeSize(type) * 8 - 1)), 0);
+                    }
+                    else
+                    {
+                        Emitter.emitIns_R_R(varTypeIsByte(type) ? INS_ext_w_b : INS_ext_w_h,
+                            EA_PTRSIZE, normalizedReg, sourceReg);
+                    }
+                }
+                else if (Configuration.TARGET_RISCV64)
+                {
+                    var shift = checked((int)(Configuration.TARGET_POINTER_SIZE * 8 - genTypeSize(type) * 8));
+                    Emitter.emitIns_R_R_I(INS_slli, EA_PTRSIZE, normalizedReg, sourceReg, shift);
+                    Emitter.emitIns_R_R_I(varTypeIsUnsigned(type) ? INS_srli : INS_srai,
+                        EA_PTRSIZE, normalizedReg, normalizedReg, shift);
+                }
+                else
+                {
+                    var size = Configuration.TARGET_XARCH ? type.EmitSize : emitActualTypeSize(type);
+                    inst_Mov_Extend(type, srcInReg: true, normalizedReg, sourceReg,
+                        canSkip: false, size);
+                }
+
+                storeReg = normalizedReg;
+            }
+            else if (targetReg != REG_NA)
+            {
+                inst_Mov(type, targetReg, sourceReg, canSkip: true);
+            }
+
+            if (storeToStack)
+            {
+                var storeType = descriptor.lvNormalizeOnStore ? genActualType(type) : type;
+                Emitter.emitIns_S_R(ins_StoreFromSrc(storeReg, storeType), storeType.EmitSize,
+                    storeReg, destination.LclNum, 0);
+            }
+
+            assert(treeLifeUpdater is not null);
+            treeLifeUpdater.UpdateLifeScalar(store, destination.LclNum, ref destination.Flags, targetReg);
+            if (targetReg != REG_NA)
+            {
+                if ((destination.Flags & GTF_VAR_DEATH) == 0)
+                {
+                    GCInfo.gcMarkRegPtrVal(targetReg, type);
+                }
+            }
+            else
+            {
+                descriptor.RegNum = REG_STK;
+            }
+        }
+    }
+
     public void genMultiRegStoreToLocal(GenTreeLclVar lclNode)
     {
         if (Configuration.TARGET_WASM)
@@ -49,7 +140,7 @@ public sealed partial class CodeGen
         // conflicts with copies or spills in this order; consuming all sources first
         // could reload a later field over an earlier field's still-needed value.
         uint offset = 0;
-        var isMultiRegVar = lclNode.IsMultiRegLclVar;
+        var isMultiRegVar = lclNode.IsMultiRegStoreLclVar;
         var hasRegs = false;
         if (isMultiRegVar)
         {

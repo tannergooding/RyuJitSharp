@@ -65,6 +65,29 @@ public partial class Liveness<TLiveness>
 
     internal bool ComputeLifeLocal(nint[] life, ReadOnlySpan<nint> keepAliveVars, GenTree node)
     {
+        if (node.Oper is GT_STORE_LCL_VARS)
+        {
+            var store = node.AsStoreLclVars();
+            var allDead = true;
+            for (var index = store.Count; index != 0; index--)
+            {
+                ref var destination = ref store.GetDestination(index - 1);
+                ref var destinationDescriptor = ref _compiler.lvaGetDesc(destination.LclNum);
+                var dead = destinationDescriptor.lvTracked
+                    ? ComputeLifeTrackedLocalDef(life, keepAliveVars, in destinationDescriptor, node,
+                        ref destination.Flags, destination.LclNum)
+                    : TLiveness.EliminateDeadCode && TLiveness.IsLIR &&
+                        (destinationDescriptor.lvRefCnt() == 1) && !destinationDescriptor.lvPinned;
+                if (dead)
+                {
+                    destination.Flags |= GTF_VAR_DEATH;
+                }
+                allDead &= dead;
+            }
+
+            return allDead;
+        }
+
         var local = node.AsLclVarCommon();
         assert(local.LclNum < _compiler.lvaCount);
         ref var descriptor = ref _compiler.lvaTable[local.LclNum];
@@ -104,22 +127,31 @@ public partial class Liveness<TLiveness>
     private bool ComputeLifeTrackedLocalDef(nint[] life, ReadOnlySpan<nint> keepAliveVars,
         in LclVarDsc descriptor, GenTreeLclVarCommon node)
     {
+        var flags = node.Flags;
+        var dead = ComputeLifeTrackedLocalDef(life, keepAliveVars, in descriptor, node, ref flags, node.LclNum);
+        node.Flags = flags;
+        return dead;
+    }
+
+    private bool ComputeLifeTrackedLocalDef(nint[] life, ReadOnlySpan<nint> keepAliveVars,
+        in LclVarDsc descriptor, GenTree node, ref GenTreeFlags flags, int lclNum)
+    {
         assert(node is not null);
-        assert((node.Flags & GTF_VAR_DEF) != 0);
+        assert((flags & GTF_VAR_DEF) != 0);
         assert(descriptor.lvTracked);
 
         var index = descriptor._varIndex;
         if (VarSetOps.IsMember(_compiler, life, index))
         {
-            node.Flags &= ~GTF_VAR_DEATH;
-            if (((node.Flags & GTF_VAR_USEASG) == 0) && !VarSetOps.IsMember(_compiler, keepAliveVars, index))
+            flags &= ~GTF_VAR_DEATH;
+            if (((flags & GTF_VAR_USEASG) == 0) && !VarSetOps.IsMember(_compiler, keepAliveVars, index))
             {
                 VarSetOps.RemoveElemD(_compiler, life, index);
             }
         }
         else
         {
-            node.Flags |= GTF_VAR_DEATH;
+            flags |= GTF_VAR_DEATH;
             if (TLiveness.EliminateDeadCode)
             {
                 noway_assert(!VarSetOps.IsMember(_compiler, keepAliveVars, index));

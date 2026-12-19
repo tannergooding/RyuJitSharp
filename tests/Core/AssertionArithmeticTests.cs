@@ -185,7 +185,7 @@ internal static unsafe class AssertionArithmeticTests
     }
 
     [Test]
-    public static void WideningCastLearnsUnsignedInputWithoutRemovingRepresentationChange()
+    public static void WideningCastUnsignednessFollowsTargetWidth()
     {
         WithCompiler((compiler, store) =>
         {
@@ -199,7 +199,7 @@ internal static unsafe class AssertionArithmeticTests
 
             Assert.That(compiler.optAssertionProp_Cast(assertions, cast, statement,
                 new BasicBlock(null, null)), Is.Null);
-            Assert.That(cast.IsUnsigned, Is.True);
+            Assert.That(cast.IsUnsigned, Is.EqualTo(Configuration.TARGET_64BIT));
             Assert.That(statement.RootNode, Is.SameAs(cast));
         });
     }
@@ -234,6 +234,42 @@ internal static unsafe class AssertionArithmeticTests
                 new BasicBlock(null, null));
             Assert.That(result?.Oper, Is.EqualTo(sideEffect ? GT_STORE_LCL_VAR : GT_NOP));
             Assert.That(statement.RootNode, Is.SameAs(result));
+        });
+    }
+
+    [TestCase(2, 5, 0, 4, true)]
+    [TestCase(5, 2, 0, 4, false)]
+    [TestCase(int.MinValue, 0, 0, 4, false)]
+    [TestCase(2, 5, -1, 4, false)]
+    public static void PreviousIndexOffsetDropsCheckOnlyForPositiveNonWrappingDelta(
+        int currentOffset, int previousOffset, int currentLowerBound, int currentUpperBound, bool expected)
+    {
+        WithCompiler((compiler, store) =>
+        {
+            var baseVN = store.VNForExpr(null, TYP_INT);
+            var indexVN = store.VNForFuncNoFolding(
+                TYP_INT, VNF_ADD, baseVN, store.VNForIntCon(currentOffset));
+            var previousIndexVN = store.VNForFuncNoFolding(
+                TYP_INT, VNF_ADD, baseVN, store.VNForIntCon(previousOffset));
+            var lengthVN = store.VNForExpr(null, TYP_INT);
+            var index = compiler.gtNewLclvNode(TYP_INT, 0);
+            index._vnPair.SetBoth(indexVN);
+            var length = compiler.gtNewLclvNode(TYP_INT, 1);
+            length._vnPair.SetBoth(lengthVN);
+            var check = new GenTreeBoundsChk(index, length, SpecialCodeKind.SCK_RNGCHK_FAIL);
+            var statement = compiler.gtNewStmt(check);
+            var assertions = NewAssertions(compiler,
+                AssertionDsc.CreateCompareCheckedBound(
+                    compiler, VNF_LT_UN, previousIndexVN, lengthVN, 0, isVNNeverNegative: true),
+                AssertionDsc.CreateConstantBound(
+                    compiler, VNF_GE, indexVN, store.VNForIntCon(currentLowerBound)),
+                AssertionDsc.CreateConstantBound(
+                    compiler, VNF_LE, indexVN, store.VNForIntCon(currentUpperBound)));
+
+            var result = compiler.optAssertionProp_BndsChk(
+                assertions, check, statement, new BasicBlock(null, null));
+
+            Assert.That(result?.Oper is GT_NOP, Is.EqualTo(expected));
         });
     }
 
@@ -330,6 +366,29 @@ internal static unsafe class AssertionArithmeticTests
 
             Assert.That(compiler.optAssertionProp_BndsChk(assertions, check, statement,
                 new BasicBlock(null, null))?.Oper, Is.EqualTo(GT_NOP));
+        });
+    }
+
+    [Test]
+    public static void KnownBitsProveMaskedIndexIsWithinConstantLength()
+    {
+        WithCompiler((compiler, store) =>
+        {
+            var sourceVN = store.VNForExpr(null, TYP_INT);
+            var indexVN = store.VNForFunc(TYP_INT, VNF_AND, sourceVN, store.VNForIntCon(7));
+            var index = compiler.gtNewLclvNode(TYP_INT, 0);
+            index._vnPair.SetBoth(indexVN);
+            var length = compiler.gtNewIconNode(TYP_INT, 8);
+            length._vnPair.SetBoth(store.VNForIntCon(8));
+            var check = new GenTreeBoundsChk(index, length, SpecialCodeKind.SCK_RNGCHK_FAIL);
+            var statement = compiler.gtNewStmt(check);
+            var assertions = NewAssertions(compiler);
+
+            var result = compiler.optAssertionProp_BndsChk(
+                assertions, check, statement, new BasicBlock(null, null));
+
+            Assert.That(result?.Oper, Is.EqualTo(GT_NOP));
+            Assert.That(statement.RootNode, Is.SameAs(result));
         });
     }
 

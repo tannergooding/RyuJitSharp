@@ -27,22 +27,37 @@ public sealed class GenTreeIntCon : GenTreeIntConCommon
     internal GenTreeIntCon(var_types type, nint value, FieldSeq? fields = null)
         : base(GT_CNS_INT, type)
     {
-        _value.Icon = unchecked((nint)Target.CastToSignedSize((long)value));
+        SetIconValue(value);
         _fieldSeq = fields;
     }
 
     internal GenTreeIntCon(var_types type, nint value, FieldSeq? fields, GenTree source)
         : base(GT_CNS_INT, type, source)
     {
-        _value.Icon = unchecked((nint)Target.CastToSignedSize((long)value));
+        SetIconValue(value);
         _fieldSeq = fields;
     }
 
     internal GenTreeIntCon(var_types type, nint value, FieldSeq? fields, GenTree source, NodeThreading threading)
         : base(GT_CNS_INT, type, source, threading)
     {
-        _value.Icon = unchecked((nint)Target.CastToSignedSize((long)value));
+        SetIconValue(value);
         _fieldSeq = fields;
+    }
+
+    internal static GenTreeIntCon CreateLongConstant(var_types type, long value, FieldSeq? fields = null)
+    {
+        var constant = new GenTreeIntCon(type, unchecked((nint)value), fields);
+        constant._value.Lcon = value;
+        return constant;
+    }
+
+    internal static GenTreeIntCon CreateLongConstant(
+        var_types type, long value, FieldSeq? fields, GenTree source, NodeThreading threading)
+    {
+        var constant = new GenTreeIntCon(type, unchecked((nint)value), fields, source, threading);
+        constant._value.Lcon = value;
+        return constant;
     }
 
     public nint CompileTimeHandle
@@ -71,7 +86,7 @@ public sealed class GenTreeIntCon : GenTreeIntConCommon
         }
     }
 
-    public new bool FitsInI32 => !Configuration.TARGET_64BIT || Globals.FitsInI32(_value.Icon);
+    public new bool FitsInI32 => base.FitsInI32;
 
     public GenTreeFlags IconHandleFlag => (Flags & GTF_ICON_HDL_MASK);
 
@@ -84,7 +99,7 @@ public sealed class GenTreeIntCon : GenTreeIntConCommon
 
         set
         {
-            _value.Icon = unchecked((nint)Target.CastToSignedSize((long)value));
+            SetIconValue(value);
         }
     }
 

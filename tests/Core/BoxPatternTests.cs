@@ -75,6 +75,62 @@ internal static unsafe class BoxPatternTests
         });
     }
 
+    [TestCase(OPCODE.CEE_CEQ, 0)]
+    [TestCase(OPCODE.CEE_CGT_UN, 1)]
+    public static void NonNullableBoxComparisonWithNullFoldsToConstant(OPCODE comparison, int expected)
+    {
+        WithCompiler((compiler, state) => {
+            var bytes = new byte[] { (byte)OPCODE.CEE_LDNULL, (byte)OPCODE.CEE_PREFIX1, unchecked((byte)comparison) };
+            CORINFO_RESOLVED_TOKEN token = new() { hClass = (CORINFO_CLASS_STRUCT_*)1 };
+
+            fixed (byte* code = bytes)
+            {
+                Assert.That(compiler.impBoxPatternMatch(token, code, code + bytes.Length, BoxPatterns.None), Is.EqualTo(3));
+            }
+
+            Assert.That(compiler.stackState.esStackDepth, Is.EqualTo(1));
+            Assert.That(compiler.impStackTop().val.AsIntCon().IconValue, Is.EqualTo((nint)expected));
+        });
+    }
+
+    [TestCase(OPCODE.CEE_CEQ, genTreeOps.GT_EQ)]
+    [TestCase(OPCODE.CEE_CGT_UN, genTreeOps.GT_NE)]
+    public static void NullableBoxComparisonWithNullUsesHasValue(OPCODE comparison, genTreeOps expectedOperator)
+    {
+        WithCompiler((compiler, state) => {
+            state->BoxHelper = CorInfoHelpFunc.CORINFO_HELP_BOX_NULLABLE;
+            SetNullableValue(compiler);
+            var bytes = new byte[] { (byte)OPCODE.CEE_LDNULL, (byte)OPCODE.CEE_PREFIX1, unchecked((byte)comparison) };
+            CORINFO_RESOLVED_TOKEN token = new() { hClass = (CORINFO_CLASS_STRUCT_*)1 };
+
+            fixed (byte* code = bytes)
+            {
+                Assert.That(compiler.impBoxPatternMatch(token, code, code + bytes.Length, BoxPatterns.None), Is.EqualTo(3));
+            }
+
+            Assert.That(compiler.stackState.esStackDepth, Is.EqualTo(1));
+            Assert.That(compiler.impStackTop().val.Oper, Is.EqualTo(expectedOperator));
+            Assert.That(compiler.impStackTop().val.Type, Is.EqualTo(var_types.TYP_INT));
+        });
+    }
+
+    [Test]
+    public static void NullableBoxBranchUsesHasValue()
+    {
+        WithCompiler((compiler, state) => {
+            state->BoxHelper = CorInfoHelpFunc.CORINFO_HELP_BOX_NULLABLE;
+            SetNullableValue(compiler);
+            var bytes = stackalloc byte[] { (byte)OPCODE.CEE_BRTRUE_S, 0 };
+            CORINFO_RESOLVED_TOKEN token = new() { hClass = (CORINFO_CLASS_STRUCT_*)1 };
+
+            Assert.That(compiler.impBoxPatternMatch(token, bytes, bytes + 2, BoxPatterns.None), Is.Zero);
+
+            Assert.That(compiler.stackState.esStackDepth, Is.EqualTo(1));
+            Assert.That(compiler.impStackTop().val.Oper, Is.EqualTo(genTreeOps.GT_NE));
+            Assert.That(compiler.impStackTop().val.Type, Is.EqualTo(var_types.TYP_INT));
+        });
+    }
+
     [TestCase(TypeCompareState.MustNot, false, 5, var_types.TYP_REF, 0)]
     [TestCase(TypeCompareState.Must, false, 5, var_types.TYP_INT, 1)]
     [TestCase(TypeCompareState.Must, true, 8, var_types.TYP_INT, 1)]
@@ -115,6 +171,13 @@ internal static unsafe class BoxPatternTests
 
     private delegate void CompilerAction(Compiler compiler, TestEE* state);
 
+    private static void SetNullableValue(Compiler compiler)
+    {
+        compiler.lvaTable = [new LclVarDsc { Type = var_types.TYP_STRUCT }];
+        compiler.lvaCount = 1;
+        compiler.stackState.esStack[0].val = compiler.gtNewLclvNode(var_types.TYP_STRUCT, 0);
+    }
+
     private static void WithCompiler(CompilerAction action)
     {
         ICorJitInfo.Vtbl<ICorJitInfo> vtable = default;
@@ -126,7 +189,10 @@ internal static unsafe class BoxPatternTests
         vtable.Base.Base.isSharedInst = &IsNotSharedInst;
         vtable.Base.Base.isNullableType = &IsNullable;
         vtable.Base.Base.getBoxHelper = &GetBoxHelper;
-        TestEE state = new() { Info = new() { lpVtbl = &vtable } };
+        TestEE state = new() {
+            Info = new() { lpVtbl = &vtable },
+            BoxHelper = CorInfoHelpFunc.CORINFO_HELP_BOX,
+        };
         using var tls = TestConfiguration.CreateJitTls(&state.Info);
         var previous = JitTls.Compiler;
         var compiler = (Compiler)RuntimeHelpers.GetUninitializedObject(typeof(Compiler));
@@ -173,11 +239,12 @@ internal static unsafe class BoxPatternTests
     private static TypeCompareState IsNullable(ICorJitInfo* self, CORINFO_CLASS_STRUCT_* type) => TypeCompareState.MustNot;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
-    private static CorInfoHelpFunc GetBoxHelper(ICorJitInfo* self, CORINFO_CLASS_STRUCT_* type) => CorInfoHelpFunc.CORINFO_HELP_BOX;
+    private static CorInfoHelpFunc GetBoxHelper(ICorJitInfo* self, CORINFO_CLASS_STRUCT_* type) => ((TestEE*)self)->BoxHelper;
 
     private struct TestEE
     {
         public ICorJitInfo Info;
+        public CorInfoHelpFunc BoxHelper;
         public TypeCompareState Comparison;
         public CorInfoType Source;
         public CorInfoType Target;

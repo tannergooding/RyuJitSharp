@@ -238,6 +238,27 @@ internal static unsafe class CallTargetLoweringTests
     }
 
     [Test]
+    public static void WasmDelegateInvokeTargetIsNonFaultingAndOrdered()
+    {
+        Assume.That(Configuration.TARGET_WASM);
+        WithCompiler((compiler, block, lowering, _) => {
+            compiler.lvaTable = [new LclVarDsc { Type = TYP_REF }];
+            compiler.lvaCount = 1;
+            compiler.eeInfoInitialized = true;
+            compiler.eeInfo.offsetOfDelegateInstance = 16;
+            compiler.eeInfo.offsetOfDelegateFirstTarget = 24;
+            var (call, thisValue, putArg) = NewInstanceCall();
+            InsertInstanceCall(block, thisValue, putArg, call);
+
+            var target = Invoke(lowering, "LowerDelegateInvoke", call)?.AsIndir()
+                ?? throw new InvalidOperationException();
+
+            Assert.That((target.Flags & GTF_IND_NONFAULTING) != 0, Is.True);
+            Assert.That(target.HasOrderingSideEffect, Is.True);
+        });
+    }
+
+    [Test]
     public static void NonFixedRegisterVtableCallReplacesTheOwnedThisArgument()
     {
         Assume.That(!Configuration.HAS_FIXED_REGISTER_SET, "This test requires a non-fixed-register target.");
@@ -265,6 +286,53 @@ internal static unsafe class CallTargetLoweringTests
             Assert.That(target?.Oper, Is.EqualTo(GT_IND));
             Assert.That(call.Args.ThisArg?.Node.Oper, Is.EqualTo(GT_LCL_VAR));
             Assert.That(call.Args.ThisArg?.Node, Is.Not.SameAs(receiver));
+        });
+    }
+
+    [Test]
+    public static void NonFixedRegisterVtableCallsDoNotReuseTempsAcrossReceiverTypes()
+    {
+        Assume.That(!Configuration.HAS_FIXED_REGISTER_SET, "This test requires a non-fixed-register target.");
+
+        WithCompiler((compiler, block, lowering, ee) => {
+            compiler.lvaTable = [new LclVarDsc { Type = TYP_REF }];
+            compiler.lvaCount = 1;
+            ee->ChunkOffset = Globals.CORINFO_VIRTUALCALL_NO_CHUNK;
+            ee->SlotOffset = 24;
+
+            var firstAddress = compiler.gtNewIconNode(TYP_I_IMPL, 0x1000);
+            var firstReceiver = new GenTreeIndir(GT_IND, TYP_REF, firstAddress);
+            var firstCall = new GenTreeCall(TYP_VOID) {
+                _callType = CT_USER_FUNC,
+                _callMethHnd = (CORINFO_METHOD_STRUCT_*)0x1234,
+            };
+            _ = firstCall.Args.PushBack(NewCallArg.CreateForPrimitive(firstReceiver)
+                .WithWellKnownArg(WellKnownArg.ThisPointer));
+            block.InsertAtEnd(firstAddress);
+            block.InsertAtEnd(firstReceiver);
+            block.InsertAtEnd(firstCall);
+            _ = Invoke(lowering, "LowerVirtualVtableCall", firstCall);
+            var firstTemp = firstCall.Args.ThisArg?.Node.AsLclVarCommon().LclNum
+                ?? throw new InvalidOperationException();
+
+            var secondAddress = compiler.gtNewIconNode(TYP_I_IMPL, 0x2000);
+            var secondReceiver = new GenTreeIndir(GT_IND, TYP_I_IMPL, secondAddress);
+            var secondCall = new GenTreeCall(TYP_VOID) {
+                _callType = CT_USER_FUNC,
+                _callMethHnd = (CORINFO_METHOD_STRUCT_*)0x1234,
+            };
+            _ = secondCall.Args.PushBack(NewCallArg.CreateForPrimitive(secondReceiver)
+                .WithWellKnownArg(WellKnownArg.ThisPointer));
+            block.InsertAtEnd(secondAddress);
+            block.InsertAtEnd(secondReceiver);
+            block.InsertAtEnd(secondCall);
+            _ = Invoke(lowering, "LowerVirtualVtableCall", secondCall);
+            var secondTemp = secondCall.Args.ThisArg?.Node.AsLclVarCommon().LclNum
+                ?? throw new InvalidOperationException();
+
+            Assert.That(secondTemp, Is.Not.EqualTo(firstTemp));
+            Assert.That(compiler.lvaGetDesc(firstTemp).Type, Is.EqualTo(TYP_REF));
+            Assert.That(compiler.lvaGetDesc(secondTemp).Type, Is.EqualTo(TYP_I_IMPL));
         });
     }
 

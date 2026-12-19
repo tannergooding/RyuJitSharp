@@ -28,12 +28,23 @@ public readonly struct PromotedRangeLocalDef : ILocalDef
         _storeSize = storeSize;
     }
 
-    public GenTreeLclVarCommon DefNode { get; }
+    public GenTree DefNode { get; }
 
     public int LclNum { get; }
 
     public int MultiDefIndex => _index;
 
+    public GenTreeFlags Flags
+    {
+        get
+        {
+            return DefNode.Flags;
+        }
+        set
+        {
+            DefNode.Flags = value;
+        }
+    }
     public bool IsEntire(Compiler compiler) => _isEntire;
 
     public nint GetOffset(Compiler compiler) => _offset;

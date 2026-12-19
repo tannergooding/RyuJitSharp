@@ -1923,8 +1923,6 @@ public enum FatalJitErrorCode
     TryRegionEndedPrematurely = 938,
     /// <summary>Handler region ended prematurely.</summary>
     HandlerRegionEndedPrematurely = 939,
-    /// <summary>Finally return requires a statement.</summary>
-    FinallyReturnRequiresAStatement = 940,
     /// <summary>Finally return targets must be initialized.</summary>
     FinallyReturnTargetsMustBeInitialized = 941,
     /// <summary>Unexpected block kind {0}.</summary>
@@ -1941,8 +1939,6 @@ public enum FatalJitErrorCode
     FinallyHandlerRangeEndedPrematurely = 947,
     /// <summary>A subsequent clone needs its predecessor.</summary>
     SubsequentCloneNeedsItsPredecessor = 948,
-    /// <summary>A finally return requires a statement.</summary>
-    FinallyReturnRequiresAStatement2 = 949,
     /// <summary>The recorded operand is no longer present.</summary>
     RecordedOperandIsNoLongerPresent = 950,
     /// <summary>The visited operand is not owned by its parent.</summary>
@@ -3515,8 +3511,6 @@ public enum FatalJitErrorCode
     HardwareIntrinsicNodesAreUnsupportedOnThisTarget = 1804,
     /// <summary>Comparison operand sizes are only supported on xarch targets.</summary>
     ComparisonOperandSizesAreOnlySupportedOnXarchTargets = 1805,
-    /// <summary>Long-multiply shape checks are only supported on non-Wasm 32-bit targets.</summary>
-    LongMultiplyShapeChecksAreOnlySupportedOnNonWasm32BitTargets = 1806,
     /// <summary>GT_CCMP is only supported on x64 and ARM64.</summary>
     GTCCMPIsOnlySupportedOnX64AndARM64 = 1807,
     /// <summary>Argument load sizes are only supported on xarch targets.</summary>
@@ -6174,7 +6168,6 @@ public sealed class FatalJitException : SystemException
             FatalJitErrorCode.CallFinallyPairRequiresItsLeaveBlock => "A call-finally pair requires its leave block.",
             FatalJitErrorCode.TryRegionEndedPrematurely => "Try region ended prematurely.",
             FatalJitErrorCode.HandlerRegionEndedPrematurely => "Handler region ended prematurely.",
-            FatalJitErrorCode.FinallyReturnRequiresAStatement => "Finally return requires a statement.",
             FatalJitErrorCode.FinallyReturnTargetsMustBeInitialized => "Finally return targets must be initialized.",
             FatalJitErrorCode.UnexpectedBlockKindArgument => "Unexpected block kind {0}.",
             FatalJitErrorCode.FilterRegionEndedPrematurely => "Filter region ended prematurely.",
@@ -6183,7 +6176,6 @@ public sealed class FatalJitException : SystemException
             FatalJitErrorCode.PreSpilledRegisterArgumentsAreUnavailableForThisTarget => "Pre-spilled register arguments are unavailable for this target.",
             FatalJitErrorCode.FinallyHandlerRangeEndedPrematurely => "Finally handler range ended prematurely.",
             FatalJitErrorCode.SubsequentCloneNeedsItsPredecessor => "A subsequent clone needs its predecessor.",
-            FatalJitErrorCode.FinallyReturnRequiresAStatement2 => "A finally return requires a statement.",
             FatalJitErrorCode.RecordedOperandIsNoLongerPresent => "The recorded operand is no longer present.",
             FatalJitErrorCode.VisitedOperandIsNotOwnedByItsParent => "The visited operand is not owned by its parent.",
             FatalJitErrorCode.BlockWithALastStatementMustHaveAFirstStatement => "A block with a last statement must have a first statement.",
@@ -6970,7 +6962,6 @@ public sealed class FatalJitException : SystemException
             FatalJitErrorCode.MaskedHardwareIntrinsicsAreNotEnabledForThisTarget => "Masked hardware intrinsics are not enabled for this target.",
             FatalJitErrorCode.HardwareIntrinsicNodesAreUnsupportedOnThisTarget => "Hardware intrinsic nodes are unsupported on this target.",
             FatalJitErrorCode.ComparisonOperandSizesAreOnlySupportedOnXarchTargets => "Comparison operand sizes are only supported on xarch targets.",
-            FatalJitErrorCode.LongMultiplyShapeChecksAreOnlySupportedOnNonWasm32BitTargets => "Long-multiply shape checks are only supported on non-Wasm 32-bit targets.",
             FatalJitErrorCode.GTCCMPIsOnlySupportedOnX64AndARM64 => "GT_CCMP is only supported on x64 and ARM64.",
             FatalJitErrorCode.ArgumentLoadSizesAreOnlySupportedOnXarchTargets => "Argument load sizes are only supported on xarch targets.",
             FatalJitErrorCode.RMWStatusIsNotSupportedOnThisTarget => "RMW status is not supported on this target.",

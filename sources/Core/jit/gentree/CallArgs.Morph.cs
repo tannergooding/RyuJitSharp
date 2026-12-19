@@ -16,6 +16,47 @@ public partial struct CallArgs
         _flags |= Flags.NeedsTemps;
     }
 
+    private readonly bool IsArgEvaluatedBefore(CallArg previous, CallArg argument)
+    {
+        if (Configuration.TARGET_WASM)
+        {
+            return !argument.NeedTmp;
+        }
+
+        if (!Configuration.FEATURE_FIXED_OUT_ARGS)
+        {
+            return !previous.AbiInfo.HasAnyRegisterSegment;
+        }
+
+        return false;
+    }
+
+    private readonly bool CanEvaluateWasmCallArgInPlace(CallArg argument)
+    {
+        foreach (var previous in Args)
+        {
+            if (previous == argument)
+            {
+                return true;
+            }
+
+            var previousNode = previous.EarlyNode;
+            if ((previousNode is null) || !previousNode.IsValue)
+            {
+                return false;
+            }
+
+            if (!varTypeIsArithmetic(previousNode.Type) && (previousNode.Oper is not GT_LCL_ADDR) &&
+                !(previousNode.Oper is GT_LCL_VAR && varTypeIsGC(previousNode.Type)))
+            {
+                return false;
+            }
+        }
+
+        unreached();
+        return false;
+    }
+
     /// <summary>Decide which argument values must be evaluated before late argument placement.</summary>
     public void ArgsComplete(Compiler compiler, GenTreeCall call)
     {
@@ -51,7 +92,7 @@ public partial struct CallArgs
                     {
                         break;
                     }
-                    if (!Configuration.FEATURE_FIXED_OUT_ARGS && !previous.AbiInfo.HasAnyRegisterSegment)
+                    if (IsArgEvaluatedBefore(previous, argument))
                     {
                         continue;
                     }
@@ -98,7 +139,18 @@ public partial struct CallArgs
             {
                 if (canEvaluateToTemp)
                 {
-                    if (argumentCount > 1)
+                    if (Configuration.TARGET_WASM)
+                    {
+                        if (HasStackArgs || !CanEvaluateWasmCallArgInPlace(argument))
+                        {
+                            SetNeedsTemp(argument);
+                        }
+                        else
+                        {
+                            JITDUMP($"Evaluating call-containing arg [{node.TreeId:D6}] in place\n");
+                        }
+                    }
+                    else if (argumentCount > 1)
                     {
                         SetNeedsTemp(argument);
                     }
@@ -114,7 +166,7 @@ public partial struct CallArgs
                     {
                         break;
                     }
-                    if (!Configuration.FEATURE_FIXED_OUT_ARGS && !previous.AbiInfo.HasAnyRegisterSegment)
+                    if (IsArgEvaluatedBefore(previous, argument))
                     {
                         continue;
                     }
@@ -162,7 +214,7 @@ public partial struct CallArgs
                             {
                                 break;
                             }
-                            if (!Configuration.FEATURE_FIXED_OUT_ARGS && !previous.AbiInfo.HasAnyRegisterSegment)
+                            if (IsArgEvaluatedBefore(previous, argument))
                             {
                                 continue;
                             }
@@ -201,8 +253,39 @@ public partial struct CallArgs
                 assert(!compiler.gtTreeContainsOper(node, GT_QMARK));
                 if (!argument.NeedTmp && argument.AbiInfo.HasAnyRegisterSegment)
                 {
-                    if ((!Configuration.FEATURE_FIXED_OUT_ARGS && ((node.Flags & GTF_EXCEPT) != 0)) ||
-                        (compiler.compLocallocUsed && compiler.gtTreeContainsOper(node, GT_LCLHEAP)))
+                    if (Configuration.TARGET_WASM)
+                    {
+                        if (compiler.gtTreeContainsOper(node, GT_LCLHEAP))
+                        {
+                            SetNeedsTemp(argument);
+
+                            foreach (var previous in Args)
+                            {
+                                if (previous == argument)
+                                {
+                                    break;
+                                }
+
+                                if ((previous.EarlyNode is GenTree previousNode) &&
+                                    ((previousNode.Flags & GTF_ALL_EFFECT) != 0))
+                                {
+                                    SetNeedsTemp(previous);
+                                }
+                            }
+
+                            continue;
+                        }
+                    }
+                    else if (!Configuration.FEATURE_FIXED_OUT_ARGS)
+                    {
+                        if (((node.Flags & GTF_EXCEPT) != 0) ||
+                            (compiler.compLocallocUsed && compiler.gtTreeContainsOper(node, GT_LCLHEAP)))
+                        {
+                            SetNeedsTemp(argument);
+                            continue;
+                        }
+                    }
+                    else if (compiler.compLocallocUsed && compiler.gtTreeContainsOper(node, GT_LCLHEAP))
                     {
                         SetNeedsTemp(argument);
                         continue;

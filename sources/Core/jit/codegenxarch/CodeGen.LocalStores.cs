@@ -49,6 +49,8 @@ public sealed partial class CodeGen
         }
 
         genUpdateLifeStore(tree, targetReg, ref varDsc);
+        genReportSameRegGCStore(targetType, op1, op1.IsUsedFromReg ? op1.RegNum : regNumberExtensions.NotAvailable,
+            targetReg);
     }
 
     public void genCodeForStoreLclVarXarch(GenTreeLclVar tree)
@@ -143,6 +145,8 @@ public sealed partial class CodeGen
             }
 
             genUpdateLifeStore(tree, targetReg, ref varDsc);
+            genReportSameRegGCStore(
+                targetType, op1, op1.IsUsedFromReg ? op1.RegNum : regNumberExtensions.NotAvailable, targetReg);
         }
     }
 

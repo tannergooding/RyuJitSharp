@@ -92,6 +92,19 @@ internal static unsafe class ScalarFoldingTests
         });
     }
 
+    [Test]
+    public static void SubtractZeroDoesNotDropAnOperandWithDifferentActualType()
+    {
+        WithCompiler(compiler =>
+        {
+            var operand = compiler.gtNewLclvNode(TYP_INT, 0);
+            var zero = compiler.gtNewLconNode(0);
+            var tree = compiler.gtNewBinaryNode(GT_SUB, TYP_LONG, operand, zero);
+
+            Assert.That(compiler.gtFoldExprSpecial(tree), Is.SameAs(tree));
+        });
+    }
+
     [TestCase(GT_MUL)]
     [TestCase(GT_AND)]
     [TestCase(GT_LSH)]

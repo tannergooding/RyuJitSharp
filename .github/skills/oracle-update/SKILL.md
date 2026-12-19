@@ -76,6 +76,12 @@ file appears generated, unrelated, or platform-specific.
   `src/coreclr/jit/<stem>.{h,cpp}` to `sources/Core/jit/<stem>/` mapping is only
   a starting point. Shared `Compiler` partials may map to other native files.
   Add a sparse `sourceMap` entry only when the mapping is non-obvious.
+- New upstream files, definitions, and algorithms without managed counterparts
+  are expected porting work, not an out-of-scope disposition or a blocker by
+  themselves. Port the complete behavior and its caller, state, target,
+  testing, and generated-input/output dependency closure. Stop only for a
+  concrete unresolved semantic, ABI, ownership, or validation issue; name that
+  issue precisely rather than citing the missing C# implementation.
 - Port complete affected functions and their dependency closure. Preserve
   native phase order, target predicates, diagnostics, error paths, numeric
   semantics, and JIT/EE contracts. Update every managed target implementation

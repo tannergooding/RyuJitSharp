@@ -177,6 +177,72 @@ internal static unsafe class Arm64CodeGenBinaryTargetTests
         });
     }
 
+    [TestCase(GT_ADD, false, INS_OPTS_SXTW)]
+    [TestCase(GT_ADD, true, INS_OPTS_UXTW)]
+    [TestCase(GT_SUB, false, INS_OPTS_SXTW)]
+    [TestCase(GT_SUB, true, INS_OPTS_UXTW)]
+    public static void ContainedBitfieldInsertUsesExtendedOperandAndShift(
+        genTreeOps oper, bool isUnsigned, insOpts expected)
+    {
+        WithCodeGen((compiler, codeGen) =>
+        {
+            var left = Register(compiler, TYP_LONG, REG_ARM64_R0);
+            var castOperand = Register(compiler, TYP_INT, REG_ARM64_R1);
+            var cast = compiler.gtNewCastNode(TYP_LONG, castOperand, isUnsigned, TYP_LONG);
+            cast.IsContained = true;
+            var shift = compiler.gtNewIconNode(TYP_INT, 2);
+            shift.IsContained = true;
+            var bitfield = new GenTreeOp(GT_BFIZ, TYP_LONG, cast, shift)
+            {
+                IsContained = true,
+            };
+            var tree = new GenTreeOp(oper, TYP_LONG, left, bitfield)
+            {
+                RegNum = REG_ARM64_R2,
+            };
+
+            codeGen.genConsumeOperands(tree);
+            codeGen.genCodeForBinary(tree);
+
+            var descriptor = Descriptors(codeGen.Emitter).Single();
+            Assert.That(descriptor.idIns(), Is.EqualTo(oper is GT_ADD ? INS_add : INS_sub));
+            Assert.That(descriptor.idInsOpt(), Is.EqualTo(expected));
+            Assert.That(descriptor.idSmallCns(), Is.EqualTo(2));
+        });
+    }
+
+    [TestCase(false, INS_OPTS_SXTW)]
+    [TestCase(true, INS_OPTS_UXTW)]
+    public static void CompareUsesContainedBitfieldInsertExtensionAndShift(
+        bool isUnsigned, insOpts expected)
+    {
+        WithCodeGen((compiler, codeGen) =>
+        {
+            var left = Register(compiler, TYP_LONG, REG_ARM64_R0);
+            var castOperand = Register(compiler, TYP_INT, REG_ARM64_R1);
+            var cast = compiler.gtNewCastNode(TYP_LONG, castOperand, isUnsigned, TYP_LONG);
+            cast.IsContained = true;
+            var shift = compiler.gtNewIconNode(TYP_INT, 2);
+            shift.IsContained = true;
+            var bitfield = new GenTreeOp(GT_BFIZ, TYP_LONG, cast, shift)
+            {
+                IsContained = true,
+            };
+            var tree = new GenTreeOp(GT_LT, TYP_INT, left, bitfield)
+            {
+                RegNum = REG_ARM64_R2,
+            };
+
+            codeGen.genConsumeOperands(tree);
+            codeGen.genCodeForCompare(tree);
+
+            var descriptor = Descriptors(codeGen.Emitter).First();
+            Assert.That(descriptor.idIns(), Is.EqualTo(INS_cmp));
+            Assert.That(descriptor.idInsOpt(), Is.EqualTo(expected));
+            Assert.That(descriptor.idSmallCns(), Is.EqualTo(2));
+        });
+    }
+
     [Test]
     public static void WindowsNativeAotSectionRelocationRecordsTheTwoTlsAdds()
     {

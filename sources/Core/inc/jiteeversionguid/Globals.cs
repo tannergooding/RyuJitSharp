@@ -9,11 +9,11 @@ namespace RyuJitSharp;
 
 public partial class Globals
 {
-    // C77C1A0F-C8C6-4A68-90DB-4D8C1253C5EA
+    // C31FBC28-2E59-4770-B836-61C690978DC2
     public static readonly Guid JITEEVersionIdentifier = new Guid(
-        0xC77C1A0F,
-        0xC8C6,
-        0x4A68,
-        0x90, 0xDB, 0x4D, 0x8C, 0x12, 0x53, 0xC5, 0xEA
+        0xC31FBC28,
+        0x2E59,
+        0x4770,
+        0xB8, 0x36, 0x61, 0xC6, 0x90, 0x97, 0x8D, 0xC2
     );
 }

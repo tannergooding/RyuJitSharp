@@ -144,10 +144,6 @@ public static partial class Globals
                 case GT_MUL:
                 case GT_MUL_LONG when !Configuration.TARGET_64BIT:
                 {
-                    if ((tree.Flags & GTF_MUL_64RSLT) is not 0)
-                    {
-                        jitprintf("[64RSLT]");
-                    }
                     if ((tree.Flags & GTF_ADDRMODE_NO_CSE) is not 0)
                     {
                         jitprintf("[ADDRMODE_NO_CSE]");

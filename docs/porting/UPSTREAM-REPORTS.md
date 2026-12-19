@@ -37,6 +37,8 @@ deviation is explicitly approved.
 | B524 | `jitstd::list::merge` | When source nodes remain after merging, native links the source tail into the destination but does not clear the source's head, tail, or size. Both lists then share nodes, making later traversal/destruction unsafe. The pinned JIT has no `list.merge` call sites. | Clear the source list after transferring the remaining chain, while preserving merge ordering. | Preserve pinned managed behavior until the upstream correction is incorporated; the defect was reported in [dotnet/runtime#135435](https://github.com/dotnet/runtime/issues/135435). |
 | B526 | `CodeGenInterface::dumpSiVarLoc` (`src/coreclr/jit/scopeinfo.cpp`) | Confirmed at 7462 and reproduced at reconciled 5a518 in Windows-x64 Checked: native and managed CoreLib FullDump captures reach `System.Double:Hypot` with a live XMM16 local. XMM16 is deliberately represented as `VLT_INVALID` because it cannot be encoded in debugger scope info, but the Debug variable-live-range printer has no `VLT_INVALID` case and asserts in its default branch after emitting the block. | Print an explicit unavailable marker for `VLT_INVALID`, or omit such ranges from diagnostic history consistently with the scope-info publication filter. | Preserve the pinned diagnostic behavior until an upstream correction is incorporated; all three captures are incomplete. |
 | B527 | `Compiler::gtDispVN` (`src/coreclr/jit/gentree.cpp`) | Reproduced at reconciled 5a518 in Windows-x64 Checked: native, native-repeat, and managed FullDump captures reach `OrderedDictionary.RemoveEntryFromBucket` during value numbering, then assert because a tree has a liberal VN but no conservative VN. The assertion occurs in the tree-dump helper; no generated-code difference is established. | Determine whether a liberal-only VN pair is valid at this dump point. If it is, make the diagnostic printer handle an unavailable conservative VN; otherwise fix the VN assignment before printing. | Preserve pinned diagnostic behavior. All captures stop before codegen; the cause of the missing conservative VN remains unresolved. |
+| B528 | Wasm `emitter::emitIns_I` (`src/coreclr/jit/emitwasm.cpp`) | In both reconciled `c2e4466c` and proposed target `a8f588a4`, the same-local `local.set; local.get` pair is replaced by `nop` when the get is marked `isLastUse`. `local.set` consumes the stack operand and `local.get` produces one, so removing both does not preserve the stack result. The managed port preserves the stack with `local.tee`; focused Debug/Release emitter tests pass, but no generated Wasm was executed. | For `setGet`, rewrite the set to `local.tee` and suppress the get regardless of `isLastUse`; reserve paired-instruction elision for the `local.get; local.set` self-copy. | Preserve the stack result in managed code as accepted deviation D021; the native defect remains recorded and no runtime-execution parity is claimed. |
+| B529 | RBO jump-threading flowgraph refresh (`src/coreclr/jit/redundantbranchopts.cpp`) | The pinned source contains two consecutive identical `if (optRboNeedsSsaRebuild)` blocks. Each removes unreachable blocks, rebuilds dominators and natural loops, and marks loops non-canonical; the source-sync commit `2cf5a2d5980` added the duplicate after `bc931801452` introduced the first block. The second pass repeats the same work and diagnostic without an intervening state change. | Remove the duplicate refresh block. | Preserve both passes and diagnostics in the managed port until an upstream correction is incorporated. |
 
 ## Detailed reports
 
@@ -266,3 +268,22 @@ evidence of a generated-code or runtime mismatch. The native/managed raw dump
 comparison first differs at the D015 profile diagnostic; no canonicalization
 was applied. Keep FullDump coverage blocked until the VN-pair lifecycle or
 printer behavior is resolved.
+
+### B528: Wasm last-use local set/get elision drops the stack value
+
+The emitter at both the reconciled revision
+`c2e4466c30252873ebb828f1d95803d79ac8f03d` and proposed target
+`a8f588a4a559f446820db4b870dfea9d0acbd3f7` handles a matching
+`local.set L; local.get L` pair by changing the set to `nop` and returning
+without emitting the get when `isLastUse` is true in the same instruction
+group. Wasm `local.set` consumes its stack operand while `local.get` produces
+one, so this transformation does not preserve the pair's stack effect.
+`WasmEmitterOracleRefreshTests.LastUseLocalGetRewritesTheSetToTeeAndPreservesTheStackValue`
+now verifies the stack-preserving managed behavior and passes in both Debug
+and Release. These checks establish the source and emitter behavior only; no
+generated Wasm module was executed.
+
+The managed port rewrites the set to `local.tee` and suppresses the get,
+preserving the pair's stack effect. This is the accepted managed correctness
+difference D021; no generated Wasm module was executed, so the report does not
+claim runtime miscompilation evidence.

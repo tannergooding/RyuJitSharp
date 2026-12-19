@@ -30,15 +30,15 @@ public sealed partial class IndirectCallTransformer
         var count = 0;
         foreach (var stmt in block.Statements)
         {
-            if (_compiler.MethodHasFatPointer && ContainsFatCalli(stmt))
+            if (_compiler.MethodHasGuardedDevirtualization && ContainsGuardedDevirtualizationCandidate(stmt))
             {
-                var transformer = new FatPointerCallTransformer(_compiler, block, stmt);
+                var transformer = new GuardedDevirtualizationTransformer(_compiler, block, stmt);
                 transformer.Run();
                 count++;
             }
-            else if (_compiler.MethodHasGuardedDevirtualization && ContainsGuardedDevirtualizationCandidate(stmt))
+            else if (_compiler.MethodHasFatPointer && ContainsFatCalli(stmt))
             {
-                var transformer = new GuardedDevirtualizationTransformer(_compiler, block, stmt);
+                var transformer = new FatPointerCallTransformer(_compiler, block, stmt);
                 transformer.Run();
                 count++;
             }

@@ -450,6 +450,99 @@ public partial class Compiler
             }
         }
 
+        // Express eligible Block intervals as structured if or if/else constructs.
+        //
+        var wasmCursor = 0;
+        var numIfs = 0;
+
+        for (var cursor = 0; cursor < numBlocks; cursor++)
+        {
+            var firstOpened = wasmCursor;
+            while ((wasmCursor < fgWasmIntervals.Count) &&
+                (fgWasmIntervals[wasmCursor].Chain().Start() <= unchecked((uint)cursor)))
+            {
+                wasmCursor++;
+            }
+
+            var numOpened = wasmCursor - firstOpened;
+            if (numOpened == 0)
+            {
+                continue;
+            }
+
+            var block = initialLayout[cursor];
+            var next = initialLayout[cursor + 1];
+            if ((block.Kind is not BBJ_COND) || (block.FalseTarget != next) ||
+                !block.CanRemoveJumpToTarget(next, this))
+            {
+                continue;
+            }
+
+            var jtrue = block.LastLIRNode;
+            if ((jtrue is null) || !jtrue.OperIs(GT_JTRUE) ||
+                !jtrue.AsUnOp().Op1.Oper.IsCompare)
+            {
+                continue;
+            }
+
+            var trueNum = block.TrueTarget.bbPreorderNum;
+            if ((trueNum <= cursor + 1) || (trueNum >= numBlocks))
+            {
+                continue;
+            }
+
+            var trueTarget = initialLayout[trueNum];
+            if (trueTarget.HasFlag(BBF_THROW_HELPER))
+            {
+                continue;
+            }
+
+            var inner = fgWasmIntervals[wasmCursor - 1];
+            if (!inner.IsBlock() || inner.IsExnRefWrapper() ||
+                (inner.Start() != unchecked((uint)cursor)) ||
+                (inner.End() != unchecked((uint)trueNum)))
+            {
+                continue;
+            }
+
+            var isIfElse = false;
+            if (numOpened >= 2)
+            {
+                var outer = fgWasmIntervals[wasmCursor - 2];
+                if (outer.IsBlock() && !outer.IsExnRefWrapper() &&
+                    (outer.End() < unchecked((uint)numBlocks)))
+                {
+                    var thenLast = initialLayout[trueNum - 1];
+                    var join = initialLayout[unchecked((int)outer.End())];
+
+                    if ((thenLast.Kind is BBJ_ALWAYS) && (thenLast.Target == join) &&
+                        (trueTarget.GetUniquePred(this) == block) && !join.HasFlag(BBF_THROW_HELPER))
+                    {
+                        JITDUMP(
+                            $"Block intervals [{outer.Start()},{outer.End()}] and " +
+                            $"[{inner.Start()},{inner.End()}] become if/else at {FMT_BB(block.bbNum)}\n");
+                        outer.SetIfElse(unchecked((uint)trueNum));
+                        inner.SetIfInner();
+                        isIfElse = true;
+                    }
+                }
+            }
+
+            if (!isIfElse)
+            {
+                JITDUMP(
+                    $"Block interval [{inner.Start()},{inner.End()}] becomes if at {FMT_BB(block.bbNum)}\n");
+                inner.SetIf();
+            }
+
+            var condition = gtReverseCond(jtrue.AsUnOp().Op1);
+            assert(ReferenceEquals(condition, jtrue.AsUnOp().Op1));
+            (block.TrueEdgeRef, block.FalseEdgeRef) = (block.FalseEdge, block.TrueEdge);
+            numIfs++;
+        }
+
+        JITDUMP($"Formed {numIfs} wasm if{(numIfs == 1 ? "" : "s")}\n");
+
         fgIndexToBlockMap = initialLayout;
 
         if (Configuration.DEBUG)

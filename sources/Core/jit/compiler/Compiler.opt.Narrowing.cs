@@ -202,11 +202,6 @@ public partial class Compiler
 
                 if (doIt)
                 {
-                    if (operation is GT_MUL)
-                    {
-                        tree.Flags &= ~GTF_MUL_64RSLT;
-                    }
-
                     tree.Type = destinationType.ActualType;
                     tree._vnPair = narrowedValueNumbers;
                 }

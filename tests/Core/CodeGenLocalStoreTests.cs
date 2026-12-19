@@ -1,5 +1,6 @@
 // Copyright (c) Tanner Gooding and Contributors. Licensed under the MIT License (MIT). See License.md in the repository root for more information.
 
+using System.Runtime.CompilerServices;
 using NUnit.Framework;
 using static RyuJitSharp.GenTreeFlags;
 using static RyuJitSharp.Globals;
@@ -261,6 +262,29 @@ internal static class CodeGenLocalStoreTests
         });
     }
 
+    [Test]
+    public static void RegisterStorePublishesSameRegisterGcState()
+    {
+        Assume.That(Configuration.TARGET_AMD64);
+        CodeGenBinaryTests.WithCodeGen((compiler, codeGen) =>
+        {
+            compiler.lvaTable[0].Type = TYP_REF;
+            compiler.lvaTable[0].lvLRACandidate = true;
+            compiler.lvaTable[0].RegNum = REG_RCX;
+            codeGen.Interruptible = true;
+            codeGen.GCInfo.gcVarPtrSetCur = VarSetOps.MakeEmpty(compiler);
+            codeGen.GCInfo.gcMarkRegPtrVal(REG_RCX, TYP_REF);
+
+            var source = Register(compiler, TYP_I_IMPL, REG_RCX);
+            var store = compiler.gtNewStoreLclVarNode(0, source);
+            store.RegNum = REG_RCX;
+
+            codeGen.genCodeForStoreLclVar(store);
+
+            Assert.That(CurrentGcRefRegs(codeGen.Emitter), Is.EqualTo(SRBM_RCX));
+        });
+    }
+
     [TestCase(TYP_BYTE, true, INS_movsx)]
     [TestCase(TYP_UBYTE, false, INS_movzx)]
     [TestCase(TYP_LONG, true, INS_mov)]
@@ -295,4 +319,7 @@ internal static class CodeGenLocalStoreTests
             Assert.That(diagnostic, Does.Contain("xor"));
         });
     }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "emitThisGCrefRegs")]
+    private static extern ref regMask CurrentGcRefRegs(Emitter emitter);
 }

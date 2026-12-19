@@ -22,7 +22,7 @@ public sealed unsafe partial class GcInfoEncoder
             return;
         }
 
-        if (!Configuration.TARGET_AMD64)
+        if (!Configuration.TARGET_AMD64 && !Configuration.TARGET_WASM)
         {
             JitExceptionHelpers.ThrowPlatformNotSupportedException(FatalJitErrorCode.OnlyTheAMD64GCInfoEncodingIsImplemented);
         }
@@ -208,6 +208,11 @@ public sealed unsafe partial class GcInfoEncoder
 
     public void SetSizeOfStackOutgoingAndScratchArea(uint size)
     {
+        if (!HAS_FIXED_STACK_PARAMETER_SCRATCH_AREA)
+        {
+            return;
+        }
+
         EnsureMutable();
         assert(size != NO_REGISTER_OR_AREA);
         assert(m_SizeOfStackOutgoingAndScratchArea == NO_REGISTER_OR_AREA || m_SizeOfStackOutgoingAndScratchArea == size);

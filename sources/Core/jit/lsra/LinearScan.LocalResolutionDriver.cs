@@ -301,7 +301,11 @@ public sealed partial class LinearScan
                 }
 
                 writeRegisters(reference, tree);
-                if (tree.Oper is GT_LCL_VAR or GT_STORE_LCL_VAR && interval.isLocalVar)
+                if (interval.isLocalVar && (tree.Oper is GT_STORE_LCL_VARS))
+                {
+                    resolveLocalRef(block, tree, reference);
+                }
+                else if (interval.isLocalVar && (tree.Oper is GT_LCL_VAR or GT_STORE_LCL_VAR))
                 {
                     resolveLocalRef(block, tree.AsLclVar(), reference);
                 }

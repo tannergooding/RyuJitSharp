@@ -16,64 +16,6 @@ public partial class Compiler
         }
 
         JITDUMP("Optimizing via jump threading\n");
-        assert(vnStore is not null);
-        foreach (var phiUse in info.PhiUses)
-        {
-            if (phiUse.ReplacementSsaNum == SsaConfig.RESERVED_SSA_NUM)
-            {
-                continue;
-            }
-
-            var use = phiUse.Use;
-            var localNumber = use.LclNum;
-            assert(use.SsaNum != phiUse.ReplacementSsaNum);
-            JITDUMP($"Updating [{use.TreeId:D6}] in {FMT_BB(phiUse.Block.bbNum)} " +
-                $"from u:{use.SsaNum} to u:{phiUse.ReplacementSsaNum}\n");
-            ref var replacement = ref lvaGetDesc(localNumber).GetPerSsaData(phiUse.ReplacementSsaNum);
-            use.SsaNum = phiUse.ReplacementSsaNum;
-            if (use._vnPair != replacement._vnPair)
-            {
-                var newVNPair = replacement._vnPair;
-                if (use.Oper is GT_LCL_FLD)
-                {
-                    var field = use.AsLclFld();
-                    newVNPair = vnStore.VNPairForLoad(
-                        replacement._vnPair, lvaLclValueSize(localNumber),
-                        field.Type, field.LclOffs, field.ValueSize);
-                }
-                else
-                {
-                    assert(use.Oper is GT_LCL_VAR);
-                }
-
-                if (Configuration.DEBUG && verbose)
-                {
-                    JITDUMP($"Updating [{use.TreeId:D6}] VN from ");
-                    vnpPrint(use._vnPair, 1);
-                    JITDUMP(" to ");
-                    vnpPrint(newVNPair, 1);
-                    JITDUMP("\n");
-                }
-
-                use._vnPair = newVNPair;
-                // The rewritten local's value also flows through COMMA right operands.
-                foreach (var comma in phiUse.CommaParents)
-                {
-                    JITDUMP($" Updating COMMA parent VN [{comma.TreeId:D6}]\n");
-                    comma._vnPair = vnStore.VNPWithExc(
-                        comma.Op2._vnPair, vnStore.VNPExceptionSet(comma.Op1._vnPair));
-                }
-            }
-
-            replacement.AddUse(phiUse.Block);
-        }
-
-        for (var index = info.PhiDefsToRemove.Count - 1; index >= 0; index--)
-        {
-            JITDUMP($"Removing redundant phi def from {FMT_BB(info.Block.bbNum)}\n");
-            fgRemoveStmt(info.Block, info.PhiDefsToRemove[index]);
-        }
-
         var setNoCseIn = false;
         if (info.IsPhiBased)
         {
@@ -143,6 +85,7 @@ public partial class Compiler
         if ((ambiguousBlock is not null) && (info.Block.Kind is BBJ_COND) &&
             (info.Block.GetUniquePred(this) == ambiguousBlock))
         {
+            assert(vnStore is not null);
             JITDUMP($"{FMT_BB(info.Block.bbNum)} has just one remaining predecessor {FMT_BB(ambiguousBlock.bbNum)}\n");
             var statement = info.Block.LastStmt;
             assert(statement is not null && statement.RootNode.Oper is GT_JTRUE);
@@ -157,6 +100,7 @@ public partial class Compiler
             JITDUMP($"Updating [{compare.TreeId:D6}] liberal VN from ${oldVN:x} to ${compare._vnPair.Liberal:x}\n");
         }
 
+        optRboNeedsSsaRebuild = true;
         Metrics.JumpThreadingsPerformed++;
         fgModified = true;
         return true;

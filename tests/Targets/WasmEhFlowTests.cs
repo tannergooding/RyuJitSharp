@@ -92,6 +92,7 @@ internal static unsafe class WasmEhFlowTests
             Assert.That(tryEntry.Kind, Is.EqualTo(BBJ_COND));
             Assert.That(tryEntry.TrueTarget, Is.SameAs(dispatch));
             Assert.That(tryEntry.LastNode?.Oper, Is.EqualTo(GT_WASM_JEXCEPT));
+            Assert.That(tryEntry.FalseTarget.HasFlag(BBF_DONT_REMOVE), Is.True);
             Assert.That(tryEntry.FalseTarget.LastNode, Is.SameAs(normalPathStore));
 
             var resumeIndexStoreNode = catchRet.LastNode

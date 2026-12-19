@@ -28,7 +28,11 @@ internal static unsafe class CompilerFinalizationTests
         WithCompiler(compiler => {
             ReportMetrics(ref JitConfig) = enabled ? 1 : 0;
             compiler.Metrics.ActualCodeBytes = 43;
+            compiler.Metrics.CseDeniedCount = 7;
+            compiler.Metrics.GlobalAssertionCount = 11;
+            compiler.Metrics.GlobalAssertionOverflow = 2;
             compiler.Metrics.PerfScore = 12.25;
+            compiler.Metrics.WasmLocals = 5;
             compiler.Metrics.BytesAllocated = 91;
             var start = GC.GetAllocatedBytesForCurrentThread();
             AllocationStart(compiler) = start;
@@ -42,7 +46,11 @@ internal static unsafe class CompilerFinalizationTests
                 Assert.That(s_metadata.Keys, Is.EqualTo(typeof(JitMetrics).GetFields(BindingFlags.Public | BindingFlags.Instance)
                     .OrderBy(field => field.MetadataToken).Select(field => field.Name)));
                 Assert.That(BitConverter.ToInt32(s_metadata[nameof(JitMetrics.ActualCodeBytes)]), Is.EqualTo(43));
+                Assert.That(BitConverter.ToInt32(s_metadata[nameof(JitMetrics.CseDeniedCount)]), Is.EqualTo(7));
+                Assert.That(BitConverter.ToInt32(s_metadata[nameof(JitMetrics.GlobalAssertionCount)]), Is.EqualTo(11));
+                Assert.That(BitConverter.ToInt32(s_metadata[nameof(JitMetrics.GlobalAssertionOverflow)]), Is.EqualTo(2));
                 Assert.That(BitConverter.ToDouble(s_metadata[nameof(JitMetrics.PerfScore)]), Is.EqualTo(12.25));
+                Assert.That(BitConverter.ToInt32(s_metadata[nameof(JitMetrics.WasmLocals)]), Is.EqualTo(5));
                 Assert.That(BitConverter.ToInt64(s_metadata[nameof(JitMetrics.BytesAllocated)]),
                     Is.InRange(4096, GC.GetAllocatedBytesForCurrentThread() - start));
                 Assert.That(s_metadata.Values.All(bytes => bytes.Length is 4 or 8), Is.True);

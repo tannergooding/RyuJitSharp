@@ -672,6 +672,14 @@ public partial class Compiler
         /// <summary>Collect 64 bit counts for PGO data.</summary>
         public bool compCollect64BitCounts;
 
+        public bool compPgoInterlocked;
+
+        public bool compPgoScalable;
+
+        public bool compPgoMinimal;
+
+        public int compPgoCounterSlots;
+
         /// <summary>Allow inlining of methods with EH.</summary>
         public bool compInlineMethodsWithEH;
     }

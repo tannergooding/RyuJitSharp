@@ -205,18 +205,6 @@ public sealed partial class LinearScan
         var dstCount = 1;
         var dstCandidates = SRBM_NONE;
 
-        if (Configuration.TARGET_X86)
-        {
-            if (tree.Oper is not GT_MUL_LONG)
-            {
-                assert((tree.Flags & GTF_MUL_64RSLT) == 0);
-            }
-        }
-        else
-        {
-            assert((tree.Flags & GTF_MUL_64RSLT) == 0);
-        }
-
         if (useMulx)
         {
             var srcCandidates1 = SRBM_NONE;

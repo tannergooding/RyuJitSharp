@@ -2374,7 +2374,7 @@ public partial class Compiler
         // Keep the signed shift and minimum: a high-bit input has a negative nearestPow2.
         var nearestPow2 = unchecked(1 << BitOperations.Log2(size));
 
-        switch (int.Min(nearestPow2, Configuration.REGSIZE_BYTES))
+        switch (int.Min(nearestPow2, Configuration.MAX_GPR_SIZE_BYTES))
         {
             case 1:
             {
@@ -2394,7 +2394,7 @@ public partial class Compiler
             case 8:
             {
 #pragma warning disable CA1508 // Native retains this register-width assertion even when the target constant proves it.
-                assert(Configuration.REGSIZE_BYTES == 8);
+                assert(Configuration.MAX_GPR_SIZE_BYTES == 8);
 #pragma warning restore CA1508
                 return TYP_LONG;
             }
@@ -2653,15 +2653,8 @@ public partial class Compiler
         assert(opts.optRepeat);
         assert(JitConfig.JitOptRepeatCount > 0);
         fgResetForSsa(deepClean: true);
-        vnStore = null;
-        fgInvalidateFlowGraphAnalysis(
-            FlowGraphAnalysisInvalidation.ExceptionalPredecessors |
-            FlowGraphAnalysisInvalidation.DominancePredecessors);
         fgSsaPassesCompleted = 0;
-        fgVNPassesCompleted = 0;
-        fgInvalidateFlowGraphAnalysis(
-            FlowGraphAnalysisInvalidation.SsaValidity |
-            FlowGraphAnalysisInvalidation.LoopMemoryBlockMap);
+        fgSsaValid = false;
 
         foreach (var block in Blocks)
         {
@@ -2669,7 +2662,6 @@ public partial class Compiler
             {
                 foreach (var tree in statement.TreeList)
                 {
-                    tree._vnPair.SetBoth(ValueNumStore.NoVN);
                     tree.ClearAssertion();
                     tree._cseNum = NO_CSE;
                 }

@@ -48,6 +48,64 @@ internal static class CodeGenMultiRegisterStoreTests
         });
     }
 
+    [Test]
+    public static void StoreLclVarsPreservesInputOrderWhenDestinationsRepeat()
+    {
+        Assume.That(Configuration.TARGET_AMD64);
+        CodeGenBinaryTests.WithCodeGen((compiler, codeGen) =>
+        {
+            ConfigureScalarLocals(compiler, codeGen);
+            var source = Source(compiler, TYP_INT);
+            var destinations = new[]
+            {
+                new GenTreeStoreLclVars.Destination { LclNum = 0, RegNum = REG_X64_R8 },
+                new GenTreeStoreLclVars.Destination { LclNum = 0, RegNum = REG_X64_R8 },
+            };
+            var store = compiler.gtNewStoreLclVarsNode(source, destinations);
+
+            codeGen.genStoreLclVars(store);
+
+            var descriptors = Descriptors(codeGen);
+            Assert.That(descriptors, Has.Count.EqualTo(2));
+            Assert.That(descriptors[0].idInsFmt(), Is.EqualTo(IF_XARCH_RWR_RRD));
+            Assert.That(descriptors[0].idReg1(), Is.EqualTo(REG_X64_R8));
+            Assert.That(descriptors[0].idReg2(), Is.EqualTo(REG_X64_RAX));
+            Assert.That(descriptors[1].idInsFmt(), Is.EqualTo(IF_XARCH_RWR_RRD));
+            Assert.That(descriptors[1].idReg1(), Is.EqualTo(REG_X64_R8));
+            Assert.That(descriptors[1].idReg2(), Is.EqualTo(REG_X64_RDX));
+            Assert.That(compiler.compCurLifeTree, Is.SameAs(store));
+        });
+    }
+
+    [Test]
+    public static void StoreLclVarsWritesUnallocatedDestinationToItsStackHome()
+    {
+        Assume.That(Configuration.TARGET_AMD64);
+        CodeGenBinaryTests.WithCodeGen((compiler, codeGen) =>
+        {
+            ConfigureScalarLocals(compiler, codeGen);
+            var source = Source(compiler, TYP_INT);
+            var destinations = new[]
+            {
+                new GenTreeStoreLclVars.Destination { LclNum = 0, RegNum = REG_X64_R8 },
+                new GenTreeStoreLclVars.Destination { LclNum = 1, RegNum = REG_X64_NA },
+            };
+            var store = compiler.gtNewStoreLclVarsNode(source, destinations);
+
+            codeGen.genStoreLclVars(store);
+
+            var descriptors = Descriptors(codeGen);
+            Assert.That(descriptors, Has.Count.EqualTo(2));
+            Assert.That(descriptors[0].idInsFmt(), Is.EqualTo(IF_XARCH_RWR_RRD));
+            Assert.That(descriptors[0].idReg1(), Is.EqualTo(REG_X64_R8));
+            Assert.That(descriptors[0].idReg2(), Is.EqualTo(REG_X64_RAX));
+            Assert.That(descriptors[1].idInsFmt(), Is.EqualTo(IF_XARCH_SWR_RRD));
+            Assert.That(descriptors[1].idReg1(), Is.EqualTo(REG_X64_RDX));
+            Assert.That(descriptors[1].idAddr().iiaLclVar.lvaVarNum(), Is.EqualTo(1));
+            Assert.That(compiler.lvaTable[1].RegNum, Is.EqualTo(REG_X64_STK));
+        });
+    }
+
     [TestCase(REG_X64_RAX, REG_X64_RDX, 0)]
     [TestCase(REG_X64_R8, REG_X64_R9, 2)]
     [TestCase(REG_X64_R8, REG_X64_NA, 2)]
@@ -364,7 +422,7 @@ internal static class CodeGenMultiRegisterStoreTests
     {
         var store = new GenTreeLclVar(TYP_STRUCT, 0, source);
         store.Flags |= GTF_VAR_DEF;
-        store.SetMultiReg();
+        store.SetMultiRegStore();
         store.SetRegNumByIdx(first, 0);
         store.SetRegNumByIdx(second, 1);
 
@@ -377,6 +435,23 @@ internal static class CodeGenMultiRegisterStoreTests
         compiler.lvaTable[0].Layout = new ClassLayout(size);
         compiler.lvaTable[0].lvTracked = false;
         compiler.lvaTable[0].RegNum = REG_X64_RAX;
+    }
+
+    private static void ConfigureScalarLocals(Compiler compiler, CodeGen codeGen)
+    {
+        compiler.lvaCount = 2;
+        compiler.info.compLocalsCount = 2;
+        compiler.lvaTable =
+        [
+            new() { Type = TYP_INT, RegNum = REG_X64_R8 },
+            new() { Type = TYP_INT, RegNum = REG_X64_STK,
+                lvOnFrame = true, lvFramePointerBased = true, StackOffset = -8 },
+        ];
+        compiler.compCurLife = VarSetOps.MakeEmpty(compiler);
+        codeGen.GCInfo.gcTrkStkPtrLcls = VarSetOps.MakeEmpty(compiler);
+        codeGen.GCInfo.gcVarPtrSetCur = VarSetOps.MakeEmpty(compiler);
+        LifeUpdater(codeGen) = new TreeLifeUpdater(compiler, forCodeGen: true);
+        codeGen.initializeVariableLiveKeeper();
     }
 
     private static void ConfigureFields(Compiler compiler, CodeGen codeGen, var_types first, var_types second)

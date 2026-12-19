@@ -53,6 +53,13 @@ public partial class Compiler
                 _ = activeIntervals.Pop();
             }
 
+            if (!activeIntervals.Empty() && activeIntervals.Top().IsIfElse() &&
+                (activeIntervals.Top().ElseIndex() == cursor))
+            {
+                JITDUMP($"ELSE   ({activeIntervals.Top().End()})\n");
+            }
+
+            WasmInterval? pendingIf = null;
             if (wasmCursor < intervals.Count)
             {
                 var interval = intervals[wasmCursor];
@@ -60,10 +67,17 @@ public partial class Compiler
 
                 while (chain.Start() <= cursor)
                 {
-                    JITDUMP($"{interval.KindString()} ({interval.End()})\n");
-
                     wasmCursor++;
-                    activeIntervals.Push(interval);
+
+                    if (interval.IsIf())
+                    {
+                        pendingIf = interval;
+                    }
+                    else if (!interval.IsIfInner())
+                    {
+                        JITDUMP($"{interval.KindString()} ({interval.End()})\n");
+                        activeIntervals.Push(interval);
+                    }
 
                     if (wasmCursor >= intervals.Count)
                     {
@@ -136,6 +150,10 @@ public partial class Compiler
                     {
                         JITDUMP("FALLTHROUGH\n");
                     }
+                    else if (WasmInterval.CanFallThroughElse(activeIntervals, cursor + 1, succNum))
+                    {
+                        JITDUMP("FALLTHROUGH-else\n");
+                    }
                     else
                     {
                         var isBackedge = succNum <= cursor;
@@ -169,6 +187,15 @@ public partial class Compiler
                         var isBackedge = trueNum <= cursor;
                         var depth = FindDepth(trueNum, isBackedge, out var blockNum);
                         JITDUMP($"BR_IF {depth} ({blockNum}){(isBackedge ? "be" : "")}\n");
+                    }
+
+                    if (pendingIf is not null)
+                    {
+                        assert(trueNum == (cursor + 1));
+                        JITDUMP($"{pendingIf.KindString()} ({pendingIf.End()})\n");
+                        activeIntervals.Push(pendingIf);
+                        pendingIf = null;
+                        break;
                     }
 
                     if (falseNum == (cursor + 1))

@@ -14,7 +14,7 @@ namespace RyuJitSharp.UnitTests;
 internal static class SsaResetTests
 {
     [Test]
-    public static void OptimizationResetClearsDeepStateAndRemainingTrees([Values(0, 2)] int bodyCount)
+    public static void OptimizationResetClearsSsaAndAssertionsButPreservesAnalysisCachesAndValueNumbers([Values(0, 2)] int bodyCount)
     {
         SsaLivenessTests.WithCompiler(2, compiler => {
             compiler.opts.optRepeat = true;
@@ -46,22 +46,26 @@ internal static class SsaResetTests
 
             _ = compiler.lvaTable[0].lvPerSsaData.AllocSsaNum();
             _ = MemoryDefinitions(compiler).AllocSsaNum();
-            compiler.vnStore = (ValueNumStore)RuntimeHelpers.GetUninitializedObject(typeof(ValueNumStore));
-            compiler._blockToEHPreds = new Dictionary<BasicBlock, FlowEdge?> { [block] = null };
-            compiler._dominancePreds = new Dictionary<BasicBlock, FlowEdge?> { [last] = null };
-            compiler._nodeToLoopMemoryBlockMap = new Dictionary<GenTree, BasicBlock> { [phi.RootNode] = block };
+            var valueNumberStore = (ValueNumStore)RuntimeHelpers.GetUninitializedObject(typeof(ValueNumStore));
+            var ehPredecessors = new Dictionary<BasicBlock, FlowEdge?> { [block] = null };
+            var dominancePredecessors = new Dictionary<BasicBlock, FlowEdge?> { [last] = null };
+            var loopMemoryBlockMap = new Dictionary<GenTree, BasicBlock> { [phi.RootNode] = block };
+            compiler.vnStore = valueNumberStore;
+            compiler._blockToEHPreds = ehPredecessors;
+            compiler._dominancePreds = dominancePredecessors;
+            compiler._nodeToLoopMemoryBlockMap = loopMemoryBlockMap;
             compiler.fgSsaPassesCompleted = 2;
             compiler.fgVNPassesCompleted = 3;
             compiler.fgSsaValid = true;
 
             ResetOptAnnotations(compiler);
 
-            Assert.That(compiler.vnStore, Is.Null);
-            Assert.That(compiler._blockToEHPreds, Is.Null);
-            Assert.That(compiler._dominancePreds, Is.Null);
-            Assert.That(compiler._nodeToLoopMemoryBlockMap, Is.Null);
+            Assert.That(compiler.vnStore, Is.SameAs(valueNumberStore));
+            Assert.That(compiler._blockToEHPreds, Is.SameAs(ehPredecessors));
+            Assert.That(compiler._dominancePreds, Is.SameAs(dominancePredecessors));
+            Assert.That(compiler._nodeToLoopMemoryBlockMap, Is.SameAs(loopMemoryBlockMap));
             Assert.That(compiler.fgSsaPassesCompleted, Is.Zero);
-            Assert.That(compiler.fgVNPassesCompleted, Is.Zero);
+            Assert.That(compiler.fgVNPassesCompleted, Is.EqualTo(3));
             Assert.That(compiler.fgSsaValid, Is.False);
             Assert.That(compiler.lvaTable[0].lvPerSsaData.Count, Is.Zero);
             Assert.That(MemoryDefinitions(compiler).Count, Is.Zero);
@@ -70,8 +74,8 @@ internal static class SsaResetTests
             Assert.That(trees.Count, Is.EqualTo(bodyCount * 4));
             foreach (var tree in trees)
             {
-                Assert.That(tree._vnPair.Liberal, Is.EqualTo(ValueNumStore.NoVN));
-                Assert.That(tree._vnPair.Conservative, Is.EqualTo(ValueNumStore.NoVN));
+                Assert.That(tree._vnPair.Liberal, Is.EqualTo(17));
+                Assert.That(tree._vnPair.Conservative, Is.EqualTo(17));
                 Assert.That(tree.AssertionInfo.AssertionIndex, Is.Zero);
                 Assert.That(tree._cseNum, Is.Zero);
                 Assert.That(tree.AsLclVarCommon().SsaNum, Is.EqualTo(SsaConfig.RESERVED_SSA_NUM));

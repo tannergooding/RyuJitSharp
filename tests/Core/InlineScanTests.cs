@@ -17,9 +17,10 @@ namespace RyuJitSharp.UnitTests;
 [NonParallelizable]
 internal static class InlineScanTests
 {
-    [TestCase(false)]
-    [TestCase(true)]
-    public static unsafe void RejectsMethodEntryInsideHandlerOrFilter(bool filter)
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public static unsafe void RejectsInvalidHandlerOrFilterOffsets(bool filter, bool filterAtEnd)
     {
 #if DEBUG
         using var jitTls = new JitTls(null);
@@ -38,6 +39,7 @@ internal static class InlineScanTests
         JitFlags flags = default;
         compiler.opts.jitFlags = &flags;
         s_filterEntryClause = filter;
+        s_filterOffsetAtEnd = filterAtEnd;
         ICorJitInfo.Vtbl<ICorJitInfo> vtable = default;
         vtable.Base.Base.getEHinfo = &GetEntryClause;
         ICorJitInfo jitInfo = new() { lpVtbl = &vtable };
@@ -60,6 +62,239 @@ internal static class InlineScanTests
             });
 
             Assert.That(error!.Result, Is.EqualTo(CorJitResult.CORJIT_BADCODE));
+        }
+        finally
+        {
+            JitTls.Compiler = previous;
+        }
+    }
+
+    [Test]
+    public static unsafe void FilterBlocksUseSortedExceptionHandlerIndices()
+    {
+#if DEBUG
+        using var jitTls = new JitTls(null);
+#endif
+        var previous = JitTls.Compiler;
+        var compiler = (Compiler)RuntimeHelpers.GetUninitializedObject(typeof(Compiler));
+        compiler.compHndBBtab = [];
+        compiler.info.compXcptnsCount = 2;
+        compiler.info.compILCodeSize = 13;
+        compiler.info.compIsStatic = true;
+        compiler.compInlineContext = (InlineContext)RuntimeHelpers.GetUninitializedObject(typeof(InlineContext));
+        compiler.compInlineContext._ilSize = compiler.info.compILCodeSize;
+        CORINFO_METHOD_INFO methodInfo = default;
+        compiler.info.compMethodInfo = &methodInfo;
+        JitFlags flags = default;
+        compiler.opts.jitFlags = &flags;
+        s_nestedFilterClauses = [
+            new CORINFO_EH_CLAUSE {
+                Flags = CORINFO_EH_CLAUSE_FILTER,
+                TryOffset = 0,
+                TryLength = 2,
+                HandlerOffset = 5,
+                HandlerLength = 7,
+                FilterOffset = 2,
+            },
+            new CORINFO_EH_CLAUSE {
+                TryOffset = 6,
+                TryLength = 2,
+                HandlerOffset = 8,
+                HandlerLength = 2,
+                ClassToken = 1,
+            },
+        ];
+        ICorJitInfo.Vtbl<ICorJitInfo> vtable = default;
+        vtable.Base.Base.getEHinfo = &GetNestedFilterClause;
+        ICorJitInfo jitInfo = new() { lpVtbl = &vtable };
+        compiler.info.compCompHnd = &jitInfo;
+        JitTls.Compiler = compiler;
+#if DEBUG
+        JitTls.LogEnv.Compiler = compiler;
+#endif
+        byte[] il = [0xDE, 0x0A, 0x14, 0xFE, 0x11, 0x00, 0xDE, 0x02, 0x14, 0x7A, 0x14, 0x7A, 0x2A];
+
+        try
+        {
+            fixed (byte* code = il)
+            {
+                compiler.info.compCode = code;
+                compiler.fgFindBasicBlocks();
+            }
+
+            var filterClauseIndex = Array.FindIndex(compiler.compHndBBtab, clause => clause.HasFilter);
+            Assert.That(filterClauseIndex, Is.EqualTo(1));
+            var filterClause = compiler.compHndBBtab[filterClauseIndex];
+
+            Assert.That(filterClause.ebdFilter, Is.Not.Null);
+            Assert.That(filterClause.ebdFilter!.HndIndex, Is.EqualTo(filterClauseIndex));
+        }
+        finally
+        {
+            JitTls.Compiler = previous;
+        }
+    }
+
+    [TestCaseSource(nameof(InvalidNonInlineVariableAccessCases))]
+    public static unsafe void InvalidNonInlineVariableAccessesAreBadCode(byte[] il, int argCount)
+    {
+        using var jitTls = TestConfiguration.CreateJitTls();
+        var previous = JitTls.Compiler;
+        CORINFO_METHOD_INFO methodInfo = default;
+        methodInfo.locals.numArgs = 0;
+        var compiler = (Compiler)RuntimeHelpers.GetUninitializedObject(typeof(Compiler));
+        compiler.compInlineContext = (InlineContext)RuntimeHelpers.GetUninitializedObject(typeof(InlineContext));
+        compiler.compInlineContext._ilSize = il.Length;
+        compiler.info = new Compiler.Info {
+            compILCodeSize = il.Length,
+            compILargsCount = argCount,
+            compMethodInfo = &methodInfo,
+        };
+        JitFlags flags = default;
+        compiler.opts.jitFlags = &flags;
+        JitTls.Compiler = compiler;
+        TestConfiguration.SetJitTlsLogCompiler(compiler);
+
+        try
+        {
+            var error = Assert.Throws<FatalJitException>(() =>
+            {
+                fixed (byte* code = il)
+                {
+                    compiler.fgFindJumpTargets(code, il.Length, new BitArray(il.Length), makeInlineObservations: false);
+                }
+            });
+
+            Assert.That(error!.Result, Is.EqualTo(CorJitResult.CORJIT_BADCODE));
+        }
+        finally
+        {
+            JitTls.Compiler = previous;
+        }
+    }
+
+    [TestCaseSource(nameof(InvalidInlineVariableAccessCases))]
+    public static unsafe void InvalidInlineVariableAccessesAreRejected(
+        byte[] il, int argCount, InlineObservation expected)
+    {
+        using var jitTls = TestConfiguration.CreateJitTls();
+        var previous = JitTls.Compiler;
+        var compiler = (Compiler)RuntimeHelpers.GetUninitializedObject(typeof(Compiler));
+        var policy = new RecordingPolicy(compiler);
+        var result = (InlineResult)RuntimeHelpers.GetUninitializedObject(typeof(InlineResult));
+        var policyField = typeof(InlineResult).GetField("_policy", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("InlineResult policy field was not found.");
+        policyField.SetValue(result, policy);
+        compiler.compInlineResult = result;
+        compiler.compInlineContext = (InlineContext)RuntimeHelpers.GetUninitializedObject(typeof(InlineContext));
+        compiler.compInlineContext._ilSize = il.Length;
+        compiler.impInlineInfo = new InlineInfo {
+            argCnt = argCount,
+            iciBlock = new BasicBlock(null, null),
+        };
+        compiler.info.compILCodeSize = il.Length;
+        compiler.info.compILargsCount = argCount;
+        CORINFO_METHOD_INFO methodInfo = default;
+        methodInfo.locals.numArgs = 0;
+        compiler.info.compMethodInfo = &methodInfo;
+        JitFlags flags = default;
+        compiler.opts.jitFlags = &flags;
+        JitTls.Compiler = compiler;
+
+        try
+        {
+            fixed (byte* code = il)
+            {
+                compiler.fgFindJumpTargets(code, il.Length, new BitArray(il.Length), makeInlineObservations: true);
+            }
+
+            Assert.That(result.IsFailure, Is.True);
+            Assert.That(result.Observation, Is.EqualTo(expected));
+        }
+        finally
+        {
+            JitTls.Compiler = previous;
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public static void PreciseComparisonRejectsOutOfRangeArgumentSlots(bool invalidFirstOperand)
+    {
+        using var jitTls = TestConfiguration.CreateJitTls();
+        var previous = JitTls.Compiler;
+        var compiler = (Compiler)RuntimeHelpers.GetUninitializedObject(typeof(Compiler));
+        var policy = new RecordingPolicy(compiler);
+        var result = (InlineResult)RuntimeHelpers.GetUninitializedObject(typeof(InlineResult));
+        var policyField = typeof(InlineResult).GetField("_policy", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("InlineResult policy field was not found.");
+        policyField.SetValue(result, policy);
+        compiler.compInlineResult = result;
+        compiler.impInlineInfo = new InlineInfo {
+            argCnt = 0,
+            iciBlock = new BasicBlock(null, null),
+        };
+        var stack = new FgStack();
+
+        if (invalidFirstOperand)
+        {
+            stack.PushArgument(0);
+            stack.PushConstant();
+        }
+        else
+        {
+            stack.PushConstant();
+            stack.PushArgument(0);
+        }
+
+        var observe = typeof(Compiler).GetMethods(BindingFlags.Static | BindingFlags.NonPublic)
+            .Single(method => method.Name.Contains("g__ObserveComparisonPrecise|", StringComparison.Ordinal));
+        object[] arguments = [compiler, stack];
+        JitTls.Compiler = compiler;
+
+        try
+        {
+            _ = observe.Invoke(null, arguments);
+
+            Assert.That(result.IsFailure, Is.True);
+            Assert.That(result.Observation, Is.EqualTo(CALLEE_BAD_ARGUMENT_NUMBER));
+        }
+        finally
+        {
+            JitTls.Compiler = previous;
+        }
+    }
+
+    [Test]
+    public static void PreciseUnaryBranchRejectsOutOfRangeArgumentSlot()
+    {
+        using var jitTls = TestConfiguration.CreateJitTls();
+        var previous = JitTls.Compiler;
+        var compiler = (Compiler)RuntimeHelpers.GetUninitializedObject(typeof(Compiler));
+        var policy = new RecordingPolicy(compiler);
+        var result = (InlineResult)RuntimeHelpers.GetUninitializedObject(typeof(InlineResult));
+        var policyField = typeof(InlineResult).GetField("_policy", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("InlineResult policy field was not found.");
+        policyField.SetValue(result, policy);
+        compiler.compInlineResult = result;
+        compiler.impInlineInfo = new InlineInfo {
+            argCnt = 0,
+            iciBlock = new BasicBlock(null, null),
+        };
+        var stack = new FgStack();
+        stack.PushArgument(0);
+
+        var observe = typeof(Compiler).GetMethods(BindingFlags.Static | BindingFlags.NonPublic)
+            .Single(method => method.Name.Contains("g__ObserveBranchPrecise|", StringComparison.Ordinal));
+        object[] arguments = [compiler, stack];
+        JitTls.Compiler = compiler;
+
+        try
+        {
+            _ = observe.Invoke(null, arguments);
+
+            Assert.That(result.IsFailure, Is.True);
+            Assert.That(result.Observation, Is.EqualTo(CALLEE_BAD_ARGUMENT_NUMBER));
         }
         finally
         {
@@ -171,7 +406,33 @@ internal static class InlineScanTests
             [0x02, 0x03, 0x04, 0x9C, 0x7D, 0, 0, 0, 0, 0x2A], 3, 0, CALLEE_ARG_FEEDS_RANGE_CHECK);
     }
 
+    private static IEnumerable<TestCaseData> InvalidInlineVariableAccessCases()
+    {
+        yield return new TestCaseData(new byte[] { 0x02, 0x2A }, 0, CALLEE_BAD_ARGUMENT_NUMBER)
+            .SetName("InvalidInlineScan_ldarg_0");
+        yield return new TestCaseData(new byte[] { 0x0E, 0x01, 0x2A }, 1, CALLEE_BAD_ARGUMENT_NUMBER)
+            .SetName("InvalidInlineScan_ldarg_s");
+        yield return new TestCaseData(new byte[] { 0x10, 0x00, 0x2A }, 0, CALLEE_BAD_ARGUMENT_NUMBER)
+            .SetName("InvalidInlineScan_starg_s");
+        yield return new TestCaseData(new byte[] { 0x0F, 0x00, 0x2A }, 0, CALLEE_BAD_ARGUMENT_NUMBER)
+            .SetName("InvalidInlineScan_ldarga_s");
+        yield return new TestCaseData(new byte[] { 0x12, 0x00, 0x2A }, 0, CALLEE_BAD_LOCAL_NUMBER)
+            .SetName("InvalidInlineScan_ldloca_s");
+        yield return new TestCaseData(new byte[] { 0x13, 0x00, 0x2A }, 0, CALLEE_BAD_LOCAL_NUMBER)
+            .SetName("InvalidInlineScan_stloc_s");
+    }
+
+    private static IEnumerable<TestCaseData> InvalidNonInlineVariableAccessCases()
+    {
+        yield return new TestCaseData(new byte[] { 0x10, 0x00, 0x2A }, 0)
+            .SetName("InvalidNonInlineScan_starg_s");
+        yield return new TestCaseData(new byte[] { 0x13, 0x00, 0x2A }, 0)
+            .SetName("InvalidNonInlineScan_stloc_s");
+    }
+
     private static bool s_filterEntryClause;
+    private static bool s_filterOffsetAtEnd;
+    private static CORINFO_EH_CLAUSE[] s_nestedFilterClauses = [];
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
     private static unsafe void GetEntryClause(ICorJitInfo* self, CORINFO_METHOD_STRUCT_* method,
@@ -184,7 +445,7 @@ internal static class InlineScanTests
                 TryLength = 1,
                 HandlerOffset = 1,
                 HandlerLength = 1,
-                FilterOffset = 0,
+                FilterOffset = s_filterOffsetAtEnd ? 3 : 0,
             }
             : new CORINFO_EH_CLAUSE {
                 TryOffset = 1,
@@ -192,6 +453,13 @@ internal static class InlineScanTests
                 HandlerOffset = 0,
                 HandlerLength = 1,
             };
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
+    private static unsafe void GetNestedFilterClause(ICorJitInfo* self, CORINFO_METHOD_STRUCT_* method,
+        int index, CORINFO_EH_CLAUSE* clause)
+    {
+        *clause = s_nestedFilterClauses[index];
     }
 
     private static TestCaseData ScanCase(string name, byte[] il, int invariantArgs, params InlineObservation[] expected)

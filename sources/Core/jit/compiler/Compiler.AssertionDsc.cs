@@ -95,7 +95,7 @@ public partial class Compiler
         {
             private readonly Compiler _compiler;
             private readonly ValueNum _vn;
-            private readonly nint _iconVal;
+            private readonly long _iconVal;
             private readonly double _dconVal;
             private readonly int _lclNum;
             private readonly IntegralRange _range;
@@ -105,7 +105,7 @@ public partial class Compiler
             private FieldSeq? _fieldSeq;
 
             internal AssertionDscOp2(Compiler compiler, optOp2Kind kind, ValueNum vn,
-                nint iconVal = 0, double dconVal = 0, int lclNum = 0, IntegralRange range = default,
+                long iconVal = 0, double dconVal = 0, int lclNum = 0, IntegralRange range = default,
                 byte[]? simdValue = null, bool isVNNeverNegative = false,
                 GenTreeFlags iconFlags = GTF_EMPTY, FieldSeq? fieldSeq = null)
             {
@@ -169,7 +169,7 @@ public partial class Compiler
 
             public readonly int SimdSize => SimdConstant.Length;
 
-            public readonly nint IntConstant
+            public readonly long IntConstant
             {
                 get
                 {
@@ -586,7 +586,7 @@ public partial class Compiler
         {
             assert(op1VN != ValueNumStore.NoVN);
             assert(comp.vnStore is not null);
-            var isConstant = comp.vnStore.IsVNIntegralConstant(cnsVN, out nint constant);
+            var isConstant = comp.vnStore.IsVNIntegralConstant(cnsVN, out long constant);
             assert(isConstant);
             return new(FromVNFunc(relop), new(comp, optOp1Kind.O1K_VN, op1VN),
                 new(comp, optOp2Kind.O2K_CONST_INT, cnsVN, iconVal: constant));

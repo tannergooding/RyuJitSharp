@@ -227,13 +227,7 @@ public sealed partial class LinearScan
             }
 
             assert(tree.Type is TYP_STRUCT);
-            assert((tree.Flags & GTF_VAR_MULTIREG) != 0);
-            assert(false, "GetRegTypeByIndex is not valid for a multi-register struct local.");
-            FatalJitException.ThrowFatalJitException(
-        CORJIT_INTERNALERROR,
-        FatalJitErrorCode.GetRegTypeByIndexCannotDetermineAMultiRegisterLocalFieldType
-    );
-            return default!;
+            assert(false, "GetRegTypeByIndex for LclVar.");
         }
 
         assert(false, "Multi-register definition has no per-register type implementation.");
@@ -345,23 +339,6 @@ public sealed partial class LinearScan
                 var varIndex = interval.getVarIndex(_compiler);
                 VarSetOps.RemoveElemD(_compiler, _currentLiveVariables, checked((int)varIndex));
                 updatePreferencesOfDyingLocal(interval);
-            }
-
-            if (Configuration.FEATURE_PARTIAL_SIMD_CALLEE_SAVE)
-            {
-                buildUpperVectorRestoreRefPosition(interval, _referenceBuildLocation, operand, true,
-                    checked((uint)multiRegIndex));
-            }
-        }
-        else if (operand.IsMultiRegLclVar)
-        {
-            assert(_compiler.lvaEnregMultiRegVars);
-            ref var local = ref _compiler.lvaGetDesc(operand.AsLclVar().LclNum);
-            ref var fieldLocal = ref _compiler.lvaGetDesc(checked(local.lvFieldLclStart + multiRegIndex));
-            interval = getIntervalForLocalVar(fieldLocal._varIndex);
-            if (operand.AsLclVar().IsLastUse(multiRegIndex))
-            {
-                VarSetOps.RemoveElemD(_compiler, _currentLiveVariables, fieldLocal._varIndex);
             }
 
             if (Configuration.FEATURE_PARTIAL_SIMD_CALLEE_SAVE)

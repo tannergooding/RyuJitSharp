@@ -106,7 +106,7 @@ public interface ICodeGen
 
     void inst_TT_RV(instruction ins, emitAttr size, GenTree tree, regNumber reg);
 
-    void genSpillVar(GenTree tree);
+    void genSpillVar(GenTree tree, int varNum, ref GenTreeFlags flags);
 
     void genUpdateLife(GenTree tree);
 

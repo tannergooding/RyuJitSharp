@@ -2524,6 +2524,11 @@ public partial class Compiler
             return 16;
         }
 
+        if (Configuration.FEATURE_SIMD && (varDsc.Type is TYP_SIMD12) && varDsc.lvIsOSRLocal && varDsc.lvIsStructField)
+        {
+            return varDsc.lvExactSize;
+        }
+
         return roundUp(varDsc.lvExactSize, Configuration.TARGET_POINTER_SIZE);
     }
 

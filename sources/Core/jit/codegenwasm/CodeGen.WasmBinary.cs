@@ -275,9 +275,9 @@ public sealed partial class CodeGen
                 var isUnsigned = treeNode.IsUnsigned;
                 // Operands are I32 values on the stack; widen both before multiplying to retain overflow bits.
                 GetEmitter().emitIns(INS_drop);
-                GetEmitter().emitIns(isUnsigned ? INS_i64_extend_u_i32 : INS_i64_extend_s_i32);
+                GetEmitter().emitIns(isUnsigned ? INS_i64_extend_i32_u : INS_i64_extend_i32_s);
                 genEmitLocalGet(op2Reg, treeNode.Type);
-                GetEmitter().emitIns(isUnsigned ? INS_i64_extend_u_i32 : INS_i64_extend_s_i32);
+                GetEmitter().emitIns(isUnsigned ? INS_i64_extend_i32_u : INS_i64_extend_i32_s);
                 GetEmitter().emitIns(INS_i64_mul);
 
                 // Keep the full product for range checking, then return its low I32 when it fits.

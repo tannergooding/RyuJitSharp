@@ -93,6 +93,14 @@ public sealed partial class CodeGen
                 break;
             }
 
+            case GT_STORE_LCL_VARS:
+            {
+                FatalJitException.ThrowFatalJitException(
+                    CORJIT_SKIPPED,
+                    FatalJitErrorCode.RegisterLocalStoresAreNotSupportedOnWasm);
+                return;
+            }
+
             case GT_PHYSREG:
             {
                 genCodeForPhysRegWasm(treeNode.AsPhysReg());
@@ -663,7 +671,7 @@ public sealed partial class CodeGen
         {
             var canUseValueDirectly = treeNode.OperIs(GT_NE) &&
                 ((treeNode.Flags & GTF_RELOP_JMP_USED) != 0) &&
-                (genActualType(value.Type) == TYP_INT);
+                (regNumberExtensions.ActualTypeToWasmValueType(value.Type) is WasmValueType.I32);
             if (!canUseValueDirectly)
             {
                 GetEmitter().emitIns(genActualType(value.Type) == TYP_LONG ? INS_i64_eqz : INS_i32_eqz);
@@ -940,7 +948,7 @@ public sealed partial class CodeGen
 
     private void genCodeForLclVarWasm(GenTreeLclVar tree)
     {
-        assert(tree.OperIs(GT_LCL_VAR) && !tree.IsMultiReg);
+        assert(tree.OperIs(GT_LCL_VAR));
         ref var varDsc = ref _compiler.lvaGetDesc(tree.LclNum);
 
         // Wasm cannot reload at the point of use without inserting into an emitted instruction group.
@@ -1631,7 +1639,15 @@ public sealed partial class CodeGen
 
     private void genCodeForNullCheckWasm(GenTreeIndir tree)
     {
-        genConsumeAddress(tree.Addr);
+        var address = tree.Addr;
+        if (address.IsContained && address.IsIntegralConst(0))
+        {
+            assert((tree.Flags & GTF_IND_NONFAULTING) == 0);
+            genJumpToThrowHlpBlk(SCK_NULL_CHECK, unconditional: true);
+            return;
+        }
+
+        genConsumeAddress(address);
 
         if ((tree.Flags & GTF_IND_NONFAULTING) == 0)
         {
@@ -1741,7 +1757,7 @@ public sealed partial class CodeGen
             if (genTypeSize(genActualType(size.Type)) < Configuration.TARGET_POINTER_SIZE)
             {
                 assert(Configuration.TARGET_POINTER_SIZE == 8);
-                GetEmitter().emitIns(INS_i64_extend_u_i32);
+                GetEmitter().emitIns(INS_i64_extend_i32_u);
             }
 
             var internalRegisterCount = GetWasmInternalRegisterCount(tree);
@@ -1826,6 +1842,9 @@ public sealed partial class CodeGen
             var baseReg = GetMultiUseOperandReg(baseAddress);
             var indexReg = GetMultiUseOperandReg(index);
 
+            // The array length load does not fault on a null reference in Wasm.
+            genEmitNullCheck(baseReg, baseAddress.Type);
+
             // Fetch the index, then the array length.
             genEmitLocalGet(indexReg, index.Type);
             genEmitLocalGet(baseReg, WasmValueType.I);
@@ -1834,7 +1853,7 @@ public sealed partial class CodeGen
             // If the index type is long, extend the array length.
             if (indexType == TYP_LONG)
             {
-                GetEmitter().emitIns(INS_i64_extend_u_i32);
+                GetEmitter().emitIns(INS_i64_extend_i32_u);
             }
 
             GetEmitter().emitIns(indexType == TYP_LONG ? INS_i64_ge_u : INS_i32_ge_u);
@@ -1844,7 +1863,7 @@ public sealed partial class CodeGen
         // Zero extend the index if necessary.
         if (indexType != TYP_I_IMPL)
         {
-            GetEmitter().emitIns(INS_i64_extend_u_i32);
+            GetEmitter().emitIns(INS_i64_extend_i32_u);
         }
 
         // The result is the address of the array element.
@@ -2104,7 +2123,7 @@ public sealed partial class CodeGen
         genWasmZeroInit(blkOp.Size);
     }
 
-    private void genWasmZeroInit(nuint size)
+    private void genWasmZeroInit(nuint size, nuint offset = 0)
     {
         var store = INS_invalid;
         switch (size)
@@ -2144,6 +2163,12 @@ public sealed partial class CodeGen
         }
 
         var emit = GetEmitter();
+        if ((store is INS_invalid) && (offset != 0))
+        {
+            emit.emitIns_I(WasmInstructions.INS_I_const, EA_PTRSIZE, unchecked((nint)offset));
+            emit.emitIns(WasmInstructions.INS_I_add);
+        }
+
         var valueAttribute = (size == 8) ? EA_8BYTE : EA_4BYTE;
         emit.emitIns_I((size == 8) ? INS_i64_const : INS_i32_const, valueAttribute, 0);
 
@@ -2155,7 +2180,7 @@ public sealed partial class CodeGen
 
         if (store is not INS_invalid)
         {
-            emit.emitIns_I(store, valueAttribute, 0);
+            emit.emitIns_I(store, valueAttribute, unchecked((nint)offset));
         }
         else
         {
@@ -2349,7 +2374,7 @@ public sealed partial class CodeGen
         }
         else if (needsExtension)
         {
-            GetEmitter().emitIns(INS_i64_extend_u_i32);
+            GetEmitter().emitIns(INS_i64_extend_i32_u);
         }
 
         WasmProduceReg(tree);

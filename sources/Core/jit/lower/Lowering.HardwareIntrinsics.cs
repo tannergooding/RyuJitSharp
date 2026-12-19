@@ -212,7 +212,8 @@ public sealed partial class Lowering
             if (isNot && CompilerInstance.compOpportunisticallyDependsOn(InstructionSet_AVX512))
             {
                 BlockRange().Remove(op2);
-                if (op1 is GenTreeHWIntrinsic { HWIntrinsicId: NI_AVX512_TernaryLogic } inner)
+                if (op1 is GenTreeHWIntrinsic { HWIntrinsicId: NI_AVX512_TernaryLogic } inner &&
+                    (inner.Type == simdType))
                 {
                     var control = inner.GetOp(4);
                     if (control.Oper.IsCnsIntOrI)
@@ -1031,7 +1032,11 @@ public sealed partial class Lowering
                         _ => null,
                     };
                     // VSIB selects xmm/ymm from the index operand's own width.
-                    if (gatherIndex != node)
+                    var maskConversion = node.GetOp(1);
+                    var isNarrowMaskConversion = maskConversion.IsConvertMaskToVector &&
+                        (node.HWIntrinsicId is NI_Vector_GetLower or NI_Vector_GetLower128) &&
+                        (user.SimdSize < maskConversion.AsHWIntrinsic().SimdSize);
+                    if ((gatherIndex != node) && !isNarrowMaskConversion)
                     {
                         var operand = node.GetOp(1);
                         var next = node.Next;

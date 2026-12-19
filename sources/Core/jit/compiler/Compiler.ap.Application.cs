@@ -160,13 +160,21 @@ public partial class Compiler
     public GenTree? optAssertionProp_Ind(ASSERT_TP? assertions, GenTree tree, Statement? statement)
     {
         assert(tree.Oper.IsIndirOrArrMetaData);
-        var updated = optNonNullAssertionProp_Ind(assertions, tree);
+        var nonNull = optNonNullAssertionProp_Ind(assertions, tree);
+        var updated = false;
         if (tree.Oper is GT_STOREIND)
         {
-            updated |= optWriteBarrierAssertionProp_StoreInd(assertions, tree.AsStoreInd());
+            updated = optWriteBarrierAssertionProp_StoreInd(assertions, tree.AsStoreInd());
         }
 
-        return updated ? optAssertionProp_Update(tree, tree, statement) : null;
+        if (nonNull && !updated && (statement is not null))
+        {
+            optAssertionPropagated = true;
+            optAssertionPropNonFaultingCurrentStmt = true;
+            return null;
+        }
+
+        return (updated || nonNull) ? optAssertionProp_Update(tree, tree, statement) : null;
     }
 
     public GenTree? optNonNullAssertionProp_Call(ASSERT_TP? assertions, GenTreeCall call)

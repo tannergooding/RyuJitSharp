@@ -10,6 +10,33 @@ namespace RyuJitSharp;
 
 internal partial struct LocalAddressVisitor
 {
+    private readonly struct EarlyLocalDefVisitor(LocalAddressVisitor owner, GenTree node, GenTree? user)
+        : ILocalDefVisitor
+    {
+        public GenTree.VisitResult Visit<TDef>(TDef def) where TDef : struct, ILocalDef
+        {
+            var lclNum = def.LclNum;
+            owner.UpdateEarlyRefCount(lclNum, node, user);
+            ref var varDsc = ref owner._compiler.lvaGetDesc(lclNum);
+            if (varDsc.lvIsStructField)
+            {
+                assert(!owner._compiler.lvaIsImplicitByRefLocal(lclNum));
+                owner.UpdateEarlyRefCount(varDsc.lvParentLcl, node, user);
+            }
+
+            return GenTree.VisitResult.Continue;
+        }
+    }
+
+    private readonly struct ClearLocalAssertionVisitor(LocalEqualsLocalAddrAssertions assertions) : ILocalDefVisitor
+    {
+        public GenTree.VisitResult Visit<TDef>(TDef def) where TDef : struct, ILocalDef
+        {
+            assertions.Clear(def.LclNum);
+            return GenTree.VisitResult.Continue;
+        }
+    }
+
     private readonly List<Value> _valueStack = [];
     private Statement? _statement;
     private bool _madeChanges;
@@ -139,6 +166,13 @@ internal partial struct LocalAddressVisitor
                 break;
             }
 
+            case GT_STORE_LCL_VARS:
+            {
+                var visitor = new EarlyLocalDefVisitor(this, use, user);
+                _ = use.VisitLogicalLocalDefs(_compiler, ref visitor);
+                break;
+            }
+
             case GT_QMARK:
             {
                 return HandleQMarkSubTree(ref use, user);
@@ -177,6 +211,19 @@ internal partial struct LocalAddressVisitor
 
         switch (node.Oper)
         {
+            case GT_STORE_LCL_VARS:
+            {
+                EscapeValue(ref TopValue(0), node);
+                PopValue();
+                if (_lclAddrAssertions is not null)
+                {
+                    var visitor = new ClearLocalAssertionVisitor(_lclAddrAssertions);
+                    _ = node.VisitLogicalLocalDefs(_compiler, ref visitor);
+                }
+                SequenceLocal(node);
+                break;
+            }
+
             case GT_STORE_LCL_FLD:
             {
                 if (node.AsLclFld().IsPartial(_compiler))
@@ -464,6 +511,7 @@ internal partial struct LocalAddressVisitor
                     TopValue(0).Consume();
                     PopValue();
                     _stmtModified = true;
+                    _stmtSideEffectsModified = true;
                 }
                 else
                 {

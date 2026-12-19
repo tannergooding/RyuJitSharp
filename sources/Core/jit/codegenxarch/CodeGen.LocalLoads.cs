@@ -40,7 +40,7 @@ public sealed partial class CodeGen
 
         // Register candidates spilled by allocation are reloaded at their use.
         // Non-candidates are loaded here unless consumption owns the reload.
-        if (!varDsc.lvIsRegCandidate && !tree.IsMultiReg && ((tree.Flags & GTF_SPILLED) == 0))
+        if (!varDsc.lvIsRegCandidate && ((tree.Flags & GTF_SPILLED) == 0))
         {
             if (Configuration.FEATURE_SIMD && Configuration.TARGET_X86 && (tree.Type is TYP_SIMD12))
             {

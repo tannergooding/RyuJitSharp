@@ -16,7 +16,7 @@ public partial struct CILJit
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)], EntryPoint = "getJit")]
     private static unsafe ICorJitCompiler* getJit() => s_isJitInitialized ? (ICorJitCompiler*)(s_instance) : null;
 
-    private static void jitShutdown(bool processIsTerminating)
+    private static void jitShutdown()
     {
         if (!s_isJitInitialized)
         {
@@ -53,16 +53,6 @@ public partial struct CILJit
                 s_jitHost = jitHost;
             }
             return;
-        }
-
-        if (!Configuration.HOST_WINDOWS)
-        {
-            var err = PAL_InitializeDLL();
-
-            if (err != 0)
-            {
-                return;
-            }
         }
 
         s_jitHost = jitHost;

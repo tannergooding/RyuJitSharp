@@ -128,7 +128,7 @@ public sealed partial class RangeCheck
         }
 
         var assertionRange = new Range(new Limit(LimitType.Unknown));
-        MergeAssertion(block, local, ref assertionRange);
+        MergeAssertion(block, local, ref assertionRange, monotonicallyIncreasing: false);
         var merged = RangeOps.Merge(range, assertionRange, false);
         // Widen resolves dependent limits later assuming the definitions don't overflow.
         if (!range.LowerLimit.IsDependent && !range.UpperLimit.IsDependent &&

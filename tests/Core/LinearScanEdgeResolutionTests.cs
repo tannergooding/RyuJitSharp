@@ -512,7 +512,7 @@ internal static class LinearScanEdgeResolutionTests
                 Is.EqualTo(reloadAtJoin ? REG_F2 : REG_F0));
             Assert.That((regNumber)allocator.getOutVarToRegMap((uint)source.bbNum)![1], Is.EqualTo(REG_F1));
             Assert.That((regNumber)allocator.getInVarToRegMap((uint)join.bbNum)![0],
-                Is.EqualTo(reloadAtJoin ? REG_X64_STK : REG_F0));
+                Is.EqualTo(reloadAtJoin ? REG_STK : REG_F0));
             Assert.That(join.FirstNode is not null, Is.EqualTo(reloadAtJoin));
             if (reloadAtJoin)
             {

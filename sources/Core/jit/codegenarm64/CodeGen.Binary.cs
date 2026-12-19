@@ -154,12 +154,25 @@ public sealed partial class CodeGen
             genProduceReg(treeNode);
             return;
         }
-        else if ((op2.Oper is GT_CAST) && op2.IsContained)
+        else if ((op2.Oper is GT_CAST or GT_BFIZ) && op2.IsContained)
         {
             assert(varTypeIsIntegral(targetType) || targetType == TYP_BYREF);
 
             var a = op1;
-            var cast = op2.AsCast();
+            GenTreeCast cast;
+            uint shift = 0;
+            if (op2.Oper is GT_BFIZ)
+            {
+                var bitfield = op2.AsOp();
+                cast = bitfield.Op1.AsCast();
+                shift = unchecked((uint)bitfield.Op2.AsIntConCommon().IntegralValue);
+                assert(cast.IsContained && (shift <= 4));
+            }
+            else
+            {
+                cast = op2.AsCast();
+            }
+
             var b = cast.CastOp;
             var ins = genGetInsForOper(treeNode.Oper, targetType);
 
@@ -201,7 +214,8 @@ public sealed partial class CodeGen
                     ? (isZeroExtending ? INS_OPTS_UXTH : INS_OPTS_SXTH)
                     : (isZeroExtending ? INS_OPTS_UXTW : INS_OPTS_SXTW);
 
-            emit.emitIns_R_R_R(ins, emitActualTypeSize(treeNode), targetReg, a.RegNum, b.RegNum, opt);
+            emit.emitIns_R_R_R_IArm64(
+                ins, emitActualTypeSize(treeNode), targetReg, a.RegNum, b.RegNum, unchecked((nint)shift), opt);
             genProduceReg(treeNode);
             return;
         }

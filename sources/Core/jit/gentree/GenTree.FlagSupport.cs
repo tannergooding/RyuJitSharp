@@ -13,11 +13,6 @@ public partial class GenTree
         Flags &= ~GTF_OVERFLOW;
     }
 
-    public void Set64RsltMul()
-    {
-        Flags |= GTF_MUL_64RSLT;
-    }
-
     // A false result does not promise to preserve ZF. Callers consuming the
     // result's zero flag must mark the producer with GTF_SET_FLAGS.
     public bool SupportsSettingZeroFlag()

@@ -70,7 +70,10 @@ internal static unsafe class CodeGenTestSupport
             var codeGen = new CodeGen(compiler) { IsFramePointerUsed = true };
             compiler.codeGen = codeGen;
             codeGen.initializeVariableLiveKeeper();
-            codeGen.RegSet.SetMaskVars(codeGen.genGetRegMask(in compiler.lvaTable[0]));
+            if (Configuration.HAS_FIXED_REGISTER_SET)
+            {
+                codeGen.RegSet.SetMaskVars(codeGen.genGetRegMask(in compiler.lvaTable[0]));
+            }
             codeGen.GCInfo.gcTrkStkPtrLcls = VarSetOps.MakeEmpty(compiler);
             codeGen.GCInfo.gcVarPtrSetCur = VarSetOps.MakeEmpty(compiler);
             codeGen.Emitter.emitBegCG(compiler, default);

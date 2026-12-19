@@ -390,6 +390,31 @@ internal static unsafe class LivenessOrchestrationLIRTests
     }
 
     [Test]
+    public static void DeadIndirectStoreRecomputesLiveInAfterRemovingVisitedStoreData()
+    {
+        WithCompiler(2, false, compiler => {
+            var block = Blocks(compiler, 1)[0];
+            if (TestConfiguration.IsDebug)
+            {
+                compiler.SetLocalDebugFlag(0, LocalDebugFlags.DefinedViaAddress, true);
+            }
+
+            var address = compiler.gtNewLclAddrNode(TYP_BYREF, 0, 0);
+            address.Flags |= GTF_VAR_DEF;
+            var data = compiler.gtNewLclvNode(TYP_INT, 1);
+            var store = new GenTreeStoreInd(TYP_INT, address, data);
+            Append(compiler, block, store);
+            SetDfs(compiler);
+
+            new Liveness<PostLowerPolicy>(compiler).RunLIR();
+
+            Assert.That(block.FirstNode, Is.Null);
+            Assert.That((int)SetOps.Count(compiler, block.bbVarUse), Is.Zero);
+            Assert.That((int)SetOps.Count(compiler, block.bbLiveIn), Is.Zero);
+        });
+    }
+
+    [Test]
     public static void NativeRepeatConditionRequiresBothRemovalAndChangedLiveIn()
     {
         Assume.That(TestConfiguration.IsDebug);

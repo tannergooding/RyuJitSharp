@@ -59,11 +59,17 @@ public sealed partial class LinearScan
                 case GT_STORE_LCL_FLD:
                 case GT_STORE_LCL_VAR:
                 {
-                    if (tree.IsMultiRegLclVar && isCandidateMultiRegLclVar(tree.AsLclVar()))
+                    if (tree.IsMultiRegStoreLclVar && isCandidateMultiRegStoreLclVar(tree.AsLclVar()))
                     {
                         destinationCount = _compiler.lvaGetDesc(tree.AsLclVar().LclNum).lvFieldCnt;
                     }
                     sourceCount = buildStoreLoc(tree.AsLclVarCommon());
+                    break;
+                }
+
+                case GT_STORE_LCL_VARS:
+                {
+                    sourceCount = buildStoreLclVars(tree.AsStoreLclVars());
                     break;
                 }
 
@@ -722,16 +728,16 @@ public sealed partial class LinearScan
         _pendingDelayFree = false;
     }
 
-    private bool isCandidateMultiRegLclVar(GenTreeLclVar local)
+    private bool isCandidateMultiRegStoreLclVar(GenTreeLclVar local)
     {
-        assert(_compiler.lvaEnregMultiRegVars && local.IsMultiReg);
+        assert(_compiler.lvaEnregMultiRegVars && local.IsMultiRegStore);
         ref var descriptor = ref _compiler.lvaGetDesc(local.LclNum);
         assert(descriptor.lvPromoted);
         var isMultiReg = _compiler.lvaGetPromotionType(in descriptor) is
             Compiler.lvaPromotionType.PROMOTION_TYPE_INDEPENDENT;
         if (!isMultiReg)
         {
-            local.ClearMultiReg();
+            local.ClearMultiRegStore();
         }
 
         if (Configuration.DEBUG)
@@ -748,22 +754,8 @@ public sealed partial class LinearScan
     private bool checkContainedOrCandidateLclVar(GenTreeLclVar local)
     {
         assert(!local.IsContained);
-        bool isCandidate;
-        bool makeContained;
-        if (local.IsMultiReg)
-        {
-            isCandidate = isCandidateMultiRegLclVar(local);
-            if (isCandidate)
-            {
-                assert(!local.IsRegOptional);
-            }
-            makeContained = !isCandidate;
-        }
-        else
-        {
-            isCandidate = _compiler.lvaGetDesc(local.LclNum).lvLRACandidate;
-            makeContained = !isCandidate && local.IsRegOptional;
-        }
+        var isCandidate = _compiler.lvaGetDesc(local.LclNum).lvLRACandidate;
+        var makeContained = !isCandidate && local.IsRegOptional;
 
         if (makeContained)
         {

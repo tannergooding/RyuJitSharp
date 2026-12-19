@@ -74,7 +74,13 @@ public static partial class genTreeOpsExtensions
                 }
 
                 assert(s_debugKinds.Length == (int)(GT_COUNT));
-                return s_debugKinds[(int)(oper)];
+                var debugKind = s_debugKinds[(int)(oper)];
+                if ((oper is GT_MUL_LONG) && Configuration.TARGET_ARM64)
+                {
+                    debugKind |= DBK_NOTHIR;
+                }
+
+                return debugKind;
             }
         }
 
@@ -345,7 +351,7 @@ public static partial class genTreeOpsExtensions
 
         public bool IsSpecial => (oper.Kind & GTK_KINDMASK) == GTK_SPECIAL;
 
-        public bool IsSsaDef => oper is GT_STORE_LCL_VAR or GT_STORE_LCL_FLD or GT_CALL;
+        public bool IsSsaDef => oper is GT_STORE_LCL_VAR or GT_STORE_LCL_FLD or GT_STORE_LCL_VARS or GT_CALL;
 
         public bool IsStore => (oper.Kind & GTK_STORE) != 0;
 

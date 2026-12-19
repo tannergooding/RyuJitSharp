@@ -192,34 +192,18 @@ internal static unsafe class LinearScanNodeBuildingTests
         });
     }
 
-    [TestCase(false)]
-    [TestCase(true)]
-    public static void MultiRegisterLocalsRetainOnlyIndependentPromotion(bool independent)
+    [Test]
+    public static void MultiRegisterStorePredicateDoesNotClassifyLocalLoads()
     {
-        AssumeNonX86Target();
+        WithAllocator((_, _) => {
+            var source = new GenTreeLclVar(TYP_INT, 1);
+            var load = new GenTreeLclVar(TYP_STRUCT, 0);
+            var store = new GenTreeLclVar(TYP_STRUCT, 0, source);
+            store.SetMultiRegStore();
 
-        WithAllocator((compiler, allocator) => {
-            compiler.lvaEnregMultiRegVars = true;
-            compiler.lvaTable = [
-                new() {
-                    Type = TYP_STRUCT, lvPromoted = true, lvFieldCnt = 2, lvFieldLclStart = 1,
-                    lvDoNotEnregister = !independent,
-                },
-                new() { Type = TYP_INT, lvLRACandidate = independent },
-                new() { Type = TYP_INT, lvLRACandidate = independent },
-            ];
-            compiler.lvaCount = 3;
-            var local = compiler.gtNewLclvNode(TYP_STRUCT, 0);
-            local.Flags |= GTF_VAR_MULTIREG;
-
-            Assert.That(Build(allocator, local), Is.Zero);
-            Assert.That(local.IsMultiReg, Is.EqualTo(independent));
-            Assert.That(local.IsContained, Is.EqualTo(!independent));
-            Assert.That(allocator.refPositions, Is.Empty);
-            if (independent)
-            {
-                Assert.That(local.GetRegisterDstCount(compiler), Is.EqualTo(2));
-            }
+            Assert.That(load.IsMultiRegStoreLclVar, Is.False);
+            Assert.That(store.IsMultiRegStoreLclVar, Is.True);
+            Assert.That(source.IsMultiRegStoreLclVar, Is.False);
         });
     }
 

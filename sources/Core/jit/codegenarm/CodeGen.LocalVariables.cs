@@ -15,7 +15,7 @@ public sealed partial class CodeGen
         assert((tree.Flags & GTF_VAR_DEF) == 0);
 
         ref var varDsc = ref _compiler.lvaGetDesc(tree.LclNum);
-        if (!varDsc.lvIsRegCandidate && !tree.IsMultiReg && ((tree.Flags & GTF_SPILLED) == 0))
+        if (!varDsc.lvIsRegCandidate && ((tree.Flags & GTF_SPILLED) == 0))
         {
             var type = varDsc.GetRegisterType(tree);
             Emitter.emitIns_R_S(ins_Load(type), type.EmitSize, tree.RegNum, tree.LclNum, 0);
@@ -133,5 +133,6 @@ public sealed partial class CodeGen
         }
 
         genUpdateLifeStore(tree, targetReg, ref varDsc);
+        genReportSameRegGCStore(targetType, data, dataReg, targetReg);
     }
 }

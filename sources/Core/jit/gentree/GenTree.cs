@@ -164,7 +164,7 @@ public partial class GenTree
             assert(Debugger.IsAttached || IsLirOp);
             var result = true;
 
-            if (IsMultiRegLclVar)
+            if (IsMultiRegStoreLclVar)
             {
                 result = false;
             }
@@ -223,6 +223,10 @@ public partial class GenTree
         {
             if (_oper.IsStore)
             {
+                if (_oper is GT_STORE_LCL_VARS)
+                {
+                    return AsStoreLclVars().Data;
+                }
                 if (_oper.IsLocalStore)
                 {
                     return AsLclVarCommon().Data;
@@ -246,6 +250,10 @@ public partial class GenTree
         {
             if (_oper.IsStore)
             {
+                if (_oper is GT_STORE_LCL_VARS)
+                {
+                    return ref AsStoreLclVars().DataRef;
+                }
                 if (_oper.IsLocalStore)
                 {
                     return ref AsLclVarCommon().DataRef;
@@ -314,6 +322,10 @@ public partial class GenTree
     {
         get
         {
+            if (_oper is GT_STORE_LCL_VARS)
+            {
+                return AsStoreLclVars().HasAnyDestinationLastUse;
+            }
             assert(Debugger.IsAttached || _oper.IsAnyLocal || _oper.IsCopyOrReload);
             return (_flags & (GTF_VAR_DEATH_MASK)) is not 0;
         }
@@ -693,7 +705,7 @@ public partial class GenTree
             return HWIntrinsicInfo.GetMultiRegCount(AsHWIntrinsic().HWIntrinsicId);
         }
 
-        if (IsMultiRegLclVar)
+        if (IsMultiRegStoreLclVar)
         {
             return AsLclVar().GetFieldCount(compiler);
         }
@@ -734,12 +746,12 @@ public partial class GenTree
                 return HWIntrinsicInfo.IsMultiReg(AsHWIntrinsic().HWIntrinsicId);
             }
 
-            return IsMultiRegLclVar;
+            return IsMultiRegStoreLclVar;
         }
     }
 
     /// <summary>whether a local var node defines multiple registers</summary>
-    public bool IsMultiRegLclVar => _oper.IsScalarLocal && AsLclVar().IsMultiReg;
+    public bool IsMultiRegStoreLclVar => _oper is GT_STORE_LCL_VAR && AsLclVar().IsMultiRegStore;
 
     public bool IsNothingNode => _oper is GT_NOP;
 
@@ -1034,6 +1046,7 @@ public partial class GenTree
     public bool RequiresAsgFlag => _oper switch {
         GT_STORE_LCL_VAR => true,
         GT_STORE_LCL_FLD => true,
+        GT_STORE_LCL_VARS => true,
         GT_MEMORYBARRIER => true,
         GT_LOCKADD => true,
         GT_XAND => true,
@@ -1228,7 +1241,7 @@ public partial class GenTree
         }
     }
 
-    public bool Is64RsltMul => (Flags & GTF_MUL_64RSLT) != 0;
+    internal ref GenTreeFlags FlagsRef => ref _flags;
 
     public static unsafe bool Compare(GenTree? op1, GenTree? op2, bool swapOk = false)
     {
@@ -1384,6 +1397,29 @@ public partial class GenTree
                         if (op1.AsLclVarCommon().LclNum != op2.AsLclVarCommon().LclNum)
                         {
                             return false;
+                        }
+
+                        break;
+                    }
+
+                    case GT_STORE_LCL_VARS:
+                    {
+                        var first = op1.AsStoreLclVars();
+                        var second = op2.AsStoreLclVars();
+                        if (first.Count != second.Count)
+                        {
+                            return false;
+                        }
+
+                        for (var index = 0; index < first.Count; index++)
+                        {
+                            var firstDestination = first.GetDestination(index);
+                            var secondDestination = second.GetDestination(index);
+                            if ((firstDestination.LclNum != secondDestination.LclNum) ||
+                                (firstDestination.Offset != secondDestination.Offset))
+                            {
+                                return false;
+                            }
                         }
 
                         break;
@@ -1857,7 +1893,7 @@ public partial class GenTree
 
             case GT_CALL:
             {
-                return AsCall().CallExceptions(comp);
+                return AsCall().CallExceptions();
             }
 
             case GT_LOCKADD:
@@ -2085,7 +2121,7 @@ public partial class GenTree
             return HWIntrinsicInfo.GetMultiRegCount(AsHWIntrinsic().HWIntrinsicId);
         }
 
-        if (IsMultiRegLclVar)
+        if (IsMultiRegStoreLclVar)
         {
             assert(comp is not null);
             return AsLclVar().GetFieldCount(comp);
@@ -2101,6 +2137,8 @@ public partial class GenTree
     /// <remarks>All targets that support multi-reg ops of any kind also support multi-reg return values for calls. Should that change with a future target, this method will need to change accordingly.</remarks>
     public regNumber GetRegByIndex(byte regIndex)
     {
+        assert(_oper is not GT_STORE_LCL_VARS);
+
         if (regIndex is 0)
         {
             return RegNum;
@@ -2431,7 +2469,7 @@ public partial class GenTree
                 }
             }
         }
-        else if (IsMultiRegLclVar)
+        else if (IsMultiRegStoreLclVar)
         {
             assert(compiler is not null);
 
@@ -2535,10 +2573,14 @@ public partial class GenTree
         return false;
     }
 
-    public bool IsIntegralConst(nint value) => _oper.IsIntegralConst && AsIntConCommon().IsIntegralConst(value);
+    public bool IsIntegralConst(long value) => _oper.IsIntegralConst && AsIntConCommon().IsIntegralConst(value);
 
     public bool IsLastUse(int fieldIndex)
     {
+        if (_oper is GT_STORE_LCL_VARS)
+        {
+            return (AsStoreLclVars().GetDestination(fieldIndex).Flags & GTF_VAR_DEATH) != 0;
+        }
         assert(_oper.IsAnyLocal || _oper.IsCopyOrReload);
         return (_flags & GetLastUseBit(fieldIndex)) is not 0;
     }
@@ -2866,6 +2908,12 @@ public partial class GenTree
 
     public void SetLastUse(int fieldIndex, bool value)
     {
+        if (_oper is GT_STORE_LCL_VARS)
+        {
+            ref var destination = ref AsStoreLclVars().GetDestination(fieldIndex);
+            destination.Flags = (destination.Flags & ~GTF_VAR_DEATH) | (value ? GTF_VAR_DEATH : 0);
+            return;
+        }
         assert(_oper.IsAnyLocal || _oper.IsCopyOrReload);
         var lastUseBit = GetLastUseBit(fieldIndex);
         _flags = (_flags & ~lastUseBit) | (value ? lastUseBit : 0);
@@ -2948,13 +2996,6 @@ public partial class GenTree
             case GT_CNS_INT:
                 AsIntCon().FieldSeq = null;
                 AsIntCon().ResetTargetHandle();
-                break;
-            case GT_MUL_LONG:
-                if (Configuration.TARGET_ARM)
-                {
-                    AsMultiRegOp().OtherReg = REG_NA;
-                    AsMultiRegOp().ClearOtherRegFlags();
-                }
                 break;
             case GT_LCL_FLD:
             case GT_STORE_LCL_FLD:

@@ -137,13 +137,23 @@ internal static unsafe class BlockSplittingTests
             var duplicates = Array.ConvertAll(successors, edge => edge.DupCount);
             source.setBBProfileWeight(42);
             source.SetFlags(BBF_INTERNAL | BBF_COLD | BBF_KEEP_BBJ_ALWAYS | BBF_OSR_PATCHPOINT |
-                BBF_BACKWARD_JUMP_TARGET | BBF_LOOP_ALIGN | BBF_GC_SAFE_POINT | BBF_HAS_JMP | BBF_RETLESS_CALL);
+                BBF_BACKWARD_JUMP_TARGET | BBF_LOOP_ALIGN | BBF_GC_SAFE_POINT | BBF_DONT_REMOVE |
+                BBF_HAS_JMP | BBF_RETLESS_CALL);
             var originalFlags = source.FlagsRaw;
             var count = compiler.fgBBcount;
 
             var split = atBeginning ? compiler.fgSplitBlockAtBeginning(source) : compiler.fgSplitBlockAtEnd(source);
             var removed = BBF_KEEP_BBJ_ALWAYS | BBF_OSR_PATCHPOINT | BBF_BACKWARD_JUMP_TARGET | BBF_LOOP_ALIGN;
             var sourceRemoved = BBF_HAS_JMP | BBF_RETLESS_CALL;
+
+            if (kind is BBJ_EHFILTERRET)
+            {
+                sourceRemoved |= BBF_DONT_REMOVE;
+            }
+            else
+            {
+                removed |= BBF_DONT_REMOVE;
+            }
 
             if (atBeginning)
             {

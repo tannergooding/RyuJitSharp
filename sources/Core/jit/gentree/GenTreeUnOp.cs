@@ -42,7 +42,6 @@ public class GenTreeUnOp : GenTree
 
     public bool IsNullOp1Legal => !Oper.IsSimple || Oper switch {
         GT_LEA => true,
-        GT_RETFILT => true,
         GT_FIELD_ADDR => true,
         GT_RETURN => Type is TYP_VOID,
         _ => false,

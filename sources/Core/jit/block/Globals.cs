@@ -7,7 +7,7 @@ namespace RyuJitSharp;
 
 public partial class Globals
 {
-    public const int EXPSET_SZ = 64;
+    public const int EXPSET_SZ = 127;
 
     /// <summary>We use the following format when printing the BasicBlock number: bbNum </summary>
     public static string FMT_BB(int bbNum) => $"BB{bbNum:D2}";

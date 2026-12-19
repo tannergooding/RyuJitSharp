@@ -28,7 +28,11 @@ public partial class Liveness<TLiveness>
                 var isUse = false;
                 var storeRemoved = false;
                 var localNumber = 0;
-                if (tree is GenTreeCall call)
+                if (tree.Oper is GT_STORE_LCL_VARS)
+                {
+                    _ = ComputeLifeLocal(life, keepAliveVars, tree);
+                }
+                else if (tree is GenTreeCall call)
                 {
                     var partialDef = ComputeLifeCall(life, keepAliveVars, call);
                     if (partialDef is not null)

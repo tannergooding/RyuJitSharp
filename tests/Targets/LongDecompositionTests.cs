@@ -46,6 +46,11 @@ internal sealed unsafe class LongDecompositionTests
             ?? throw new AssertionException("DecomposeRange is unavailable."))
         .CreateDelegate<Action<Compiler, Lowering, LIR.Range>>();
 
+    private static readonly Func<Compiler, GenTreeOp, GenTreeMultiRegOp?> s_morphLongMultiply =
+        (typeof(Compiler).GetMethod("fgRecognizeAndMorphLongMul", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new AssertionException("Long multiply morph is unavailable."))
+        .CreateDelegate<Func<Compiler, GenTreeOp, GenTreeMultiRegOp?>>();
+
     [TestCase(0L)]
     [TestCase(-1L)]
     [TestCase(long.MinValue)]
@@ -445,7 +450,7 @@ internal sealed unsafe class LongDecompositionTests
 
     [TestCase(false)]
     [TestCase(true)]
-    public static void LongMultiplyConsumesTheSkippedCastAndMarksItsStoreMultiRegister(bool constantSecond)
+    public static void LongMultiplyMorphCreatesMultiRegisterNodeFromWideningCasts(bool constantSecond)
     {
         WithLowering((compiler, block, lowering) =>
         {
@@ -456,37 +461,84 @@ internal sealed unsafe class LongDecompositionTests
                 ? compiler.gtNewLconNode(-7)
                 : new GenTreeCast(TYP_LONG, compiler.gtNewLclvNode(TYP_INT, 0), false, TYP_LONG);
             var multiply = compiler.gtNewBinaryNode(GT_MUL, TYP_LONG, firstCast, second);
-            multiply.Flags |= GTF_MUL_64RSLT;
             var multiplyTreeId = TestConfiguration.IsDebug ? multiply.TreeId : 0;
-            var destination = compiler.lvaGrabTemp(false, "long multiply destination");
-            compiler.lvaGetDesc(destination).Type = TYP_LONG;
-            var store = compiler.gtNewStoreLclVarNode(destination, multiply);
-            block.InsertAtEnd(first);
-            block.InsertAtEnd(firstCast);
-            if (second is GenTreeCast secondCast)
+            var multiRegMultiply = s_morphLongMultiply(compiler, multiply.AsOp());
+            Assert.That(multiRegMultiply, Is.InstanceOf<GenTreeMultiRegOp>());
+            Assert.That(multiRegMultiply?.Oper, Is.EqualTo(GT_MUL_LONG));
+            Assert.That(multiRegMultiply?.Type, Is.EqualTo(TYP_LONG));
+            Assert.That(multiRegMultiply?.Op1, Is.SameAs(first));
+            Assert.That(multiRegMultiply?.Op2.Type, Is.EqualTo(TYP_INT));
+            if (constantSecond)
             {
-                block.InsertAtEnd(secondCast.CastOp);
+                Assert.That(multiRegMultiply?.Op2.IsIntegralConst(-7), Is.True);
             }
 
-            block.InsertAtEnd(second);
-            block.InsertAtEnd(multiply);
+            var destination = compiler.lvaGrabTemp(false, "long multiply destination");
+            compiler.lvaGetDesc(destination).Type = TYP_LONG;
+            var store = compiler.gtNewStoreLclVarNode(destination, multiRegMultiply!);
+            block.InsertAtEnd(first);
+            if (multiRegMultiply!.Op2.Oper is not GT_CNS_INT)
+            {
+                block.InsertAtEnd(multiRegMultiply.Op2);
+            }
+            else
+            {
+                block.InsertAtEnd(multiRegMultiply.Op2);
+            }
+            block.InsertAtEnd(multiRegMultiply);
             block.InsertAtEnd(store);
             s_decompose(compiler, lowering, block);
 
-            var multiRegMultiply = store.Op1.AsOp();
-            Assert.That(multiRegMultiply, Is.InstanceOf<GenTreeMultiRegOp>());
-            Assert.That(multiRegMultiply.Oper, Is.EqualTo(GT_MUL_LONG));
-            Assert.That(multiRegMultiply.Type, Is.EqualTo(TYP_LONG));
-            Assert.That(multiRegMultiply.Op1, Is.SameAs(first));
-            Assert.That(multiRegMultiply.Op2.Type, Is.EqualTo(TYP_INT));
-            Assert.That(multiRegMultiply.Is64RsltMul, Is.True);
             Assert.That(store.Op1, Is.SameAs(multiRegMultiply));
             if (TestConfiguration.IsDebug)
             {
-                Assert.That(multiRegMultiply.TreeId, Is.EqualTo(multiplyTreeId));
+                Assert.That(multiRegMultiply.TreeId, Is.Not.EqualTo(multiplyTreeId));
             }
             Assert.That(compiler.lvaGetDesc(destination).IsMultiRegDest, Is.True);
-            Assert.That(block.Any(node => node == firstCast), Is.False);
+            CheckLir(compiler, block);
+        });
+    }
+
+    [Test]
+    public static void LongDestinationsOfMultiLocalStoresSplitIntoIntHalvesAndReassemble()
+    {
+        WithLowering((compiler, block, lowering) =>
+        {
+            compiler.lvaTable = [
+                new LclVarDsc { Type = TYP_LONG },
+                new LclVarDsc { Type = TYP_INT },
+            ];
+            compiler.lvaCount = 2;
+
+            var source = compiler.gtNewIconNode(TYP_INT, 1);
+            var store = compiler.gtNewStoreLclVarsNode(source, 2);
+            store.GetDestination(0).LclNum = 0;
+            store.GetDestination(0).Offset = 0;
+            store.GetDestination(1).LclNum = 1;
+            store.GetDestination(1).Offset = 8;
+            store.GetDestination(1).Flags |= GTF_VAR_DEATH;
+            block.InsertAtEnd(source);
+            block.InsertAtEnd(store);
+
+            s_decompose(compiler, lowering, block);
+
+            Assert.That(store.Count, Is.EqualTo(3));
+            var low = store.GetDestination(0);
+            var high = store.GetDestination(1);
+            var unchanged = store.GetDestination(2);
+            Assert.That(compiler.lvaGetDesc(low.LclNum).Type, Is.EqualTo(TYP_INT));
+            Assert.That(compiler.lvaGetDesc(high.LclNum).Type, Is.EqualTo(TYP_INT));
+            Assert.That(low.Offset, Is.EqualTo(0));
+            Assert.That(high.Offset, Is.EqualTo(4));
+            Assert.That(unchanged.LclNum, Is.EqualTo(1));
+            Assert.That(unchanged.Offset, Is.EqualTo(8));
+            Assert.That(unchanged.Flags & GTF_VAR_DEATH, Is.EqualTo(GTF_VAR_DEATH));
+
+            var reassembly = block.Single(node => node.Oper is GT_STORE_LCL_VAR).AsLclVar();
+            Assert.That(reassembly.LclNum, Is.EqualTo(0));
+            Assert.That(reassembly.Data.Oper, Is.EqualTo(GT_LONG));
+            Assert.That(reassembly.Data.AsOp().Op1.AsLclVar().LclNum, Is.EqualTo(low.LclNum));
+            Assert.That(reassembly.Data.AsOp().Op2.AsLclVar().LclNum, Is.EqualTo(high.LclNum));
             CheckLir(compiler, block);
         });
     }

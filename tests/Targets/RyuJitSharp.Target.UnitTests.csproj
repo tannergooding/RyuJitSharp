@@ -54,6 +54,9 @@
     <Compile Include="..\Core\GenTreeCallRegisterStateTests.cs" Link="GenTreeCallRegisterStateTests.cs" />
     <Compile Include="..\Core\FuncletCreationTargetTests.cs" Link="FuncletCreationTargetTests.cs" />
     <Compile Include="..\Core\FlowGraphDfsTests.cs" Link="FlowGraphDfsTests.cs" />
+    <Compile Include="..\Core\KnownBitsTargetTests.cs" Link="KnownBitsTargetTests.cs" />
+    <Compile Include="..\Core\PhysicalPromotionTargetTests.cs" Link="PhysicalPromotionTargetTests.cs" />
+    <Compile Include="..\Core\TargetCompilerTestSupport.cs" Link="TargetCompilerTestSupport.cs" />
     <Compile Include="..\Core\HWIntrinsicCodegenClassificationTests.cs" Link="HWIntrinsicCodegenClassificationTests.cs" />
     <Compile Include="..\Core\InstructionOptionIdentityTests.cs" Link="InstructionOptionIdentityTests.cs" />
     <Compile Include="..\Core\InstructionFlagModelTests.cs" Link="InstructionFlagModelTests.cs" />
@@ -113,6 +116,7 @@
   </ItemGroup>
 
   <ItemGroup Condition="$(RyuJitTargetRuntimeIdentifier.EndsWith('-arm')) or ('$(RyuJitTargetRuntimeIdentifier)' == '' and $(TargetRuntimeIdentifier.EndsWith('-arm')))">
+    <Compile Include="..\Core\CodeGenLifeTransitionTests.cs" Link="CodeGenLifeTransitionTests.cs" />
     <Compile Include="..\Core\EmitterMethodStatisticsTests.cs" Link="EmitterMethodStatisticsTests.cs" />
     <Compile Include="..\Core\Arm32CodeGenAsyncResumeInfoTests.cs" Link="Arm32CodeGenAsyncResumeInfoTests.cs" />
     <Compile Include="..\Core\ArmArchEpilogTests.cs" Link="ArmArchEpilogTests.cs" />
@@ -145,6 +149,12 @@
     <Compile Include="..\Core\Arm32CodeGenUnsupportedNodesTests.cs" Link="Arm32CodeGenUnsupportedNodesTests.cs" />
     <Compile Include="..\Core\Arm32FuncletPrologEpilogTests.cs" Link="Arm32FuncletPrologEpilogTests.cs" />
     <Compile Include="..\Core\Arm32LocalHeapAndFrameSetupTests.cs" Link="Arm32LocalHeapAndFrameSetupTests.cs" />
+    <Compile Include="..\Core\CodeGenSpillVariableTests.cs" Link="CodeGenSpillVariableTests.cs" />
+    <Compile Include="..\Core\InstructionRecordingTestSupport.cs" Link="InstructionRecordingTestSupport.cs" />
+    <Compile Include="..\Core\LinearScanEdgeResolutionTests.cs" Link="LinearScanEdgeResolutionTests.cs" />
+    <Compile Include="..\Core\LinearScanLocalCandidatesTests.cs" Link="LinearScanLocalCandidatesTests.cs" />
+    <Compile Include="..\Core\LinearScanMinimalCandidatesTests.cs" Link="LinearScanMinimalCandidatesTests.cs" />
+    <Compile Include="..\Core\LinearScanTestSupport.cs" Link="LinearScanTestSupport.cs" />
     <Compile Include="..\Core\CodeGenSiVarLocDiagnosticsTests.cs" Link="CodeGenSiVarLocDiagnosticsTests.cs" />
     <Compile Include="..\Core\ArmUnwindPortTests.cs" Link="ArmUnwindPortTests.cs" />
   </ItemGroup>

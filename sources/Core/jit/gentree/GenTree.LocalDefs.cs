@@ -108,6 +108,20 @@ public partial class GenTree
     public unsafe VisitResult VisitLogicalLocalDefsInternal<TVisitor>(Compiler compiler, ref TVisitor visitor)
         where TVisitor : struct, ILocalDefVisitor
     {
+        if (Oper is GT_STORE_LCL_VARS)
+        {
+            var store = AsStoreLclVars();
+            for (var index = 0; index < store.Count; index++)
+            {
+                if (visitor.Visit(new StoreLclVarsDef(store, index)) == VisitResult.Abort)
+                {
+                    return VisitResult.Abort;
+                }
+            }
+
+            return VisitResult.Continue;
+        }
+
         if (Oper is GT_STORE_LCL_VAR)
         {
             return VisitLocalDef(compiler, AsLclVarCommon(), ref visitor);

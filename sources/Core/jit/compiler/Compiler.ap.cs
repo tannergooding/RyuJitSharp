@@ -165,6 +165,7 @@ public partial class Compiler
 
     public unsafe void optAssertionInit(bool isLocalProp)
     {
+        optKnownBitsPhiCache = null;
         var maxTrackedLocals = JitConfig.JitMaxLocalsToTrack;
         optLocalAssertionProp = isLocalProp;
         optCrossBlockLocalAssertionProp = isLocalProp;
@@ -295,7 +296,42 @@ public partial class Compiler
         var func = app.Func;
         var op1 = app.GetArg(0);
         var op2 = app.GetArg(1);
-        if ((vnStore.TypeOfVN(op1).ActualType != TYP_INT) || (vnStore.TypeOfVN(op2).ActualType != TYP_INT))
+        var op1Type = vnStore.TypeOfVN(op1).ActualType;
+        var op2Type = vnStore.TypeOfVN(op2).ActualType;
+        if ((op1Type is TYP_LONG) && (op2Type is TYP_LONG) && !isEquality)
+        {
+            var op1IsTargetSizeConstant = Configuration.TARGET_64BIT
+                ? vnStore.IsVNIntegralConstant<long>(op1, out _)
+                : vnStore.IsVNIntegralConstant<int>(op1, out _);
+            if (op1IsTargetSizeConstant)
+            {
+                (op1, op2) = (op2, op1);
+                func = ValueNumStore.SwapRelop(func);
+            }
+
+            long longBoundValue;
+            bool hasTargetSizeBound;
+            if (Configuration.TARGET_64BIT)
+            {
+                hasTargetSizeBound = vnStore.IsVNIntegralConstant(op2, out longBoundValue);
+            }
+            else
+            {
+                hasTargetSizeBound = vnStore.IsVNIntegralConstant(op2, out int targetSizeBound);
+                longBoundValue = targetSizeBound;
+            }
+
+            if (hasTargetSizeBound && (!isUnsigned || (longBoundValue > 0)))
+            {
+                var index = optAddAssertion(AssertionDsc.CreateConstantBound(this, func, op1, op2));
+                optCreateComplementaryAssertion(index);
+                return new(index);
+            }
+
+            return new(NO_ASSERTION_INDEX);
+        }
+
+        if ((op1Type is not TYP_INT) || (op2Type is not TYP_INT))
         {
             return new(NO_ASSERTION_INDEX);
         }
@@ -801,7 +837,7 @@ public partial class Compiler
                 }
                 else if (assertion.Op2.HasIconFlag)
                 {
-                    jitprintf($"[{unchecked((nuint)dspPtr((void*)assertion.Op2.IntConstant)):x}]");
+                    jitprintf($"[{unchecked((nuint)dspPtr((void*)unchecked((nint)assertion.Op2.IntConstant))):x}]");
                 }
                 else
                 {

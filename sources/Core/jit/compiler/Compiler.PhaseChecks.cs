@@ -154,7 +154,7 @@ public partial class Compiler
                 var nodeIndex = 0;
                 for (var current = first; current is not null; current = current.Next)
                 {
-                    success &= current.Oper.IsAnyLocal;
+                    success &= current.Oper.IsAnyLocal || (current.Oper is GT_STORE_LCL_VARS);
                     success &= (nodeIndex < expected.Count) && (current == expected[nodeIndex]);
                     nodeIndex++;
                 }
@@ -256,7 +256,7 @@ public partial class Compiler
         public readonly fgWalkResult PostOrderVisit(ref GenTree use, GenTree? user)
         {
             var node = use;
-            if (node.Oper.IsAnyLocal &&
+            if (ShouldLink(node) &&
                 ((user is null) || !user.Oper.IsCall || !IsDefinedByCall(user.AsCall(), node)))
             {
                 Locals.Add(node);
@@ -266,7 +266,7 @@ public partial class Compiler
             {
                 var locals = Locals;
                 _ = node.AsCall().VisitCallLocalDefNodes(_compiler, definition => {
-                    assert(definition.Oper.IsAnyLocal);
+                    assert(ShouldLink(definition));
                     locals.Add(definition);
                     return GenTree.VisitResult.Continue;
                 });
@@ -278,6 +278,9 @@ public partial class Compiler
         private readonly bool IsDefinedByCall(GenTreeCall call, GenTree node)
             => call.VisitCallLocalDefNodes(_compiler, definition => node == definition
                 ? GenTree.VisitResult.Abort : GenTree.VisitResult.Continue) is GenTree.VisitResult.Abort;
+
+        private static bool ShouldLink(GenTree node)
+            => node.Oper.IsAnyLocal || (node.Oper is GT_STORE_LCL_VARS);
 
         public fgWalkResult WalkTree(ref GenTree use, GenTree? user)
             => IGenTreeVisitor<DebugLocalSequencer>.WalkTree(ref this, ref use, user);

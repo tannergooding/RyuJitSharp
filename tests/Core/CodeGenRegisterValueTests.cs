@@ -1,6 +1,5 @@
 // Copyright (c) Tanner Gooding and Contributors. Licensed under the MIT License (MIT). See License.md in the repository root for more information.
 
-using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using NUnit.Framework;
 using static RyuJitSharp.Globals;
@@ -232,61 +231,6 @@ internal static class CodeGenRegisterValueTests
         });
     }
 
-    [Test]
-    public static void MultiRegisterCopyPrecedesAReloadIntoTheOldSourceRegister()
-    {
-        CodeGenSpillVariableTests.WithCompiler(TYP_INT, REG_X64_RAX, (compiler, codeGen, _) =>
-        {
-            compiler.lvaCount = 3;
-            compiler.info.compLocalsCount = 3;
-            compiler.lvaTrackedCount = 2;
-            compiler.lvaTrackedToVarNum = [1, 2];
-            compiler.lvaEnregMultiRegVars = true;
-            compiler.lvaTable = [
-                new() { Type = TYP_STRUCT, lvPromoted = true, lvFieldLclStart = 1, lvFieldCnt = 2 },
-                new()
-                {
-                    Type = TYP_LONG, lvIsStructField = true, lvTracked = true, lvLRACandidate = true,
-                    RegNum = REG_X64_RAX, lvOnFrame = true, lvFramePointerBased = true, StackOffset = -16, _varIndex = 0,
-                },
-                new()
-                {
-                    Type = TYP_REF, lvIsStructField = true, lvTracked = true, lvLRACandidate = true,
-                    RegNum = REG_X64_STK, lvOnFrame = true, lvFramePointerBased = true, StackOffset = -8, _varIndex = 1,
-                },
-            ];
-            PrepareLife(compiler, codeGen);
-            VarSetOps.AddElemD(compiler, compiler.compCurLife, 0);
-            VarSetOps.AddElemD(compiler, compiler.compCurLife, 1);
-            VarSetOps.AddElemD(compiler, codeGen.GCInfo.gcTrkStkPtrLcls, 1);
-            VarSetOps.AddElemD(compiler, codeGen.GCInfo.gcVarPtrSetCur, 1);
-            codeGen.initializeVariableLiveKeeper();
-            var local = compiler.gtNewLclvNode(TYP_STRUCT, 0).AsLclVar();
-            local.SetMultiReg();
-            local.SetRegNumByIdx(REG_X64_RAX, 0);
-            local.SetRegNumByIdx(REG_X64_RAX, 1);
-            local.Flags |= GTF_SPILLED;
-            local.SetRegSpillFlagByIdx(GTF_SPILLED, 1);
-            local.SetLastUse(1, true);
-            var copy = new GenTreeCopyOrReload(GT_COPY, TYP_STRUCT, local) { RegNum = REG_X64_RDX };
-
-            codeGen.genRegCopy(copy);
-
-            var descriptors = CurrentDescriptors(codeGen.Emitter) ?? throw new AssertionException("Missing descriptors.");
-            Assert.That(descriptors, Has.Count.EqualTo(2));
-            Assert.That(descriptors[0].idInsFmt(), Is.EqualTo(Emitter.insFormat.IF_XARCH_RWR_RRD));
-            Assert.That(descriptors[0].idReg1(), Is.EqualTo(REG_X64_RDX));
-            Assert.That(descriptors[0].idReg2(), Is.EqualTo(REG_X64_RAX));
-            Assert.That(descriptors[1].idInsFmt(), Is.EqualTo(Emitter.insFormat.IF_XARCH_RWR_SRD));
-            Assert.That(descriptors[1].idReg1(), Is.EqualTo(REG_X64_RAX));
-            Assert.That(descriptors[1].idAddr().iiaLclVar.lvaVarNum(), Is.EqualTo(2));
-            Assert.That(compiler.lvaTable[1].RegNum, Is.EqualTo(REG_X64_RDX));
-            Assert.That(codeGen.RegSet.GetMaskVars(), Is.EqualTo(Mask(REG_X64_RDX)));
-            Assert.That(VarSetOps.IsMember(compiler, compiler.compCurLife, 1), Is.False);
-            Assert.That(codeGen.GCInfo.gcRegGCrefSetCur.IsEmpty, Is.True);
-        });
-    }
-
     [TestCase(REG_X64_RAX, TYP_LONG, INS_mov)]
     [TestCase(REG_X64_XMM0, TYP_LONG, INS_movd64)]
     [TestCase(REG_X64_XMM0, TYP_INT, INS_movd32)]
@@ -375,6 +319,4 @@ internal static class CodeGenRegisterValueTests
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "emitLastIns")]
     private static extern ref Emitter.instrDesc? LastInstruction(Emitter emitter);
 
-    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "emitCurIGfreeBase")]
-    private static extern ref List<Emitter.instrDesc>? CurrentDescriptors(Emitter emitter);
 }

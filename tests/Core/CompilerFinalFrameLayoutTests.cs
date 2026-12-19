@@ -229,6 +229,27 @@ internal static unsafe class CompilerFinalFrameLayoutTests
         });
     }
 
+    [TestCase(false, false, 16)]
+    [TestCase(true, false, 16)]
+    [TestCase(true, true, 12)]
+    public static void OsrSimd12FieldsKeepTheirExactFrameHome(
+        bool isOsrLocal, bool isStructField, int expectedSize)
+    {
+        Assume.That(Configuration.FEATURE_SIMD && Configuration.TARGET_64BIT);
+
+        WithFrame((compiler, _) =>
+        {
+            compiler.lvaTable[0] = new LclVarDsc
+            {
+                Type = TYP_SIMD12,
+                lvIsOSRLocal = isOsrLocal,
+                lvIsStructField = isStructField,
+            };
+
+            Assert.That(compiler.lvaLclStackHomeSize(0), Is.EqualTo(expectedSize));
+        });
+    }
+
     [Test]
     public static void OSRLayoutReusesTheOriginalFrameWithoutAllocatingAnotherLocal()
     {

@@ -919,7 +919,7 @@ internal static unsafe class ImporterCallTests
     [TestCase(InfoAccessType.IAT_PVALUE, true, false)]
     public static void NativeAotVirtualLookupUsesDispatchCell(InfoAccessType accessType, bool isInterface, bool isGeneric)
     {
-        Assume.That(isGeneric || Configuration.TARGET_WASM);
+        Assume.That(isGeneric || Configuration.TARGET_WASM || Configuration.TARGET_X86);
 
         ICorJitInfo.Vtbl<ICorJitInfo> vtable = default;
         vtable.Base.Base.getEEInfo = &GetEEInfo;
@@ -945,7 +945,7 @@ internal static unsafe class ImporterCallTests
             var call = result?.AsCall() ?? throw new InvalidOperationException("Missing virtual lookup helper.");
             var argument = call.Args.GetArgByIndex(1) ?? throw new InvalidOperationException("Missing dispatch cell argument.");
             var handle = accessType == InfoAccessType.IAT_VALUE ? argument.Node : argument.Node.AsIndir().Addr;
-            var useInterfaceHelper = Configuration.TARGET_WASM && isInterface && !isGeneric;
+            var useInterfaceHelper = (Configuration.TARGET_WASM || Configuration.TARGET_X86) && isInterface && !isGeneric;
 
             Assert.Multiple(() => {
                 Assert.That(call.IsHelperCall(useInterfaceHelper

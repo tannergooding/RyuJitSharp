@@ -82,6 +82,7 @@ internal static unsafe class ValueNumMemoryTests
             compiler._dfsTree = compiler.fgComputeDfs();
             compiler._loops = FlowGraphNaturalLoops.Find(compiler._dfsTree);
             compiler._blockToLoop = BlockToNaturalLoopMap.Build(compiler._loops);
+            store.SetLoops(compiler._loops);
             Assert.That(compiler._loops.NumLoops, Is.EqualTo(1));
             var expected = inLoop ? compiler._loops.GetLoopByIndex(0) : null;
             var block = blocks[inLoop ? 1 : 0];

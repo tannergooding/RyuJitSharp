@@ -282,9 +282,11 @@ public partial class Compiler
             var fieldSize = field.Size;
             var localSize = lvaLclExactSize(localNumber);
             assert(fieldSize <= localSize);
-            // Long/double bitcasts are not supported on 32-bit targets.
+            // Other 32-bit targets do not support long/double bitcasts.
             var canFold = fieldSize == localSize &&
-                          (Configuration.TARGET_64BIT || (localSize <= Configuration.REGSIZE_BYTES));
+                          (Configuration.TARGET_64BIT ||
+                           (Configuration.TARGET_WASM ? !varTypeIsSimd(descriptor.Type) :
+                               localSize <= Configuration.REGSIZE_BYTES));
 
             if (canFold)
             {

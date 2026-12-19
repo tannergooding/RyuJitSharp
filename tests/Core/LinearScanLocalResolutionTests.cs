@@ -246,7 +246,7 @@ internal static class LinearScanLocalResolutionTests
         WithResolution(2, (compiler, allocator, block, _) =>
         {
             var tree = new GenTreeLclVar(TYP_STRUCT, 0, compiler.gtNewIconNode(TYP_INT, 3));
-            tree.SetMultiReg();
+            tree.SetMultiRegStore();
             var interval = new Interval(TYP_INT, SRBM_RCX)
             {
                 isLocalVar = true,
@@ -303,69 +303,6 @@ internal static class LinearScanLocalResolutionTests
             Assert.That(interval.isActive, Is.True);
             Assert.That(interval.physReg, Is.EqualTo(REG_RCX));
             Assert.That(allocator.physRegs[(int)REG_RCX].assignedInterval, Is.SameAs(interval));
-        });
-    }
-
-    [Test]
-    public static void PromotedMultiRegisterParentReceivesFieldHome()
-    {
-        WithResolution(3, (compiler, allocator, block, _) =>
-        {
-            compiler.lvaEnregMultiRegVars = true;
-            compiler.lvaTable[0].lvPromoted = true;
-            compiler.lvaTable[0].lvFieldLclStart = 1;
-            compiler.lvaTable[0].lvFieldCnt = 2;
-            var tree = new GenTreeLclVar(TYP_STRUCT, 0);
-            tree.SetMultiReg();
-            var interval = new Interval(TYP_INT, SRBM_RCX | SRBM_RDX)
-            {
-                isLocalVar = true,
-                varNum = 2,
-            };
-            var reference = MakeReference(interval, tree, RefType.RefTypeUse, REG_RDX);
-            reference.copyReg = true;
-            reference.isFixedRegRef = true;
-            reference.setMultiRegIdx(1);
-            Assign(allocator, allocator.physRegs[(int)REG_RCX], interval);
-
-            Resolve(allocator, block, tree, reference);
-
-            Assert.That(tree.GetRegNumByIdx(1), Is.EqualTo(REG_RCX));
-            Assert.That(interval.physReg, Is.EqualTo(REG_RCX));
-            Assert.That(allocator.physRegs[(int)REG_RCX].assignedInterval, Is.SameAs(interval));
-        });
-    }
-
-    [Test]
-    public static void ExistingMultiRegisterCopyReceivesOnlyTheRequestedRegister()
-    {
-        WithResolution(2, (compiler, allocator, block, _) =>
-        {
-            compiler.lvaEnregMultiRegVars = true;
-            compiler.lvaTable[0].lvPromoted = true;
-            compiler.lvaTable[0].lvFieldLclStart = 1;
-            compiler.lvaTable[0].lvFieldCnt = 1;
-            var tree = new GenTreeLclVar(TYP_STRUCT, 0);
-            tree.SetMultiReg();
-            var copy = new GenTreeCopyOrReload(GT_COPY, TYP_STRUCT, tree);
-            block.InsertAtEnd(tree);
-            block.InsertAtEnd(copy);
-            var interval = new Interval(TYP_INT, SRBM_RCX | SRBM_RDX)
-            {
-                isLocalVar = true,
-                varNum = 1,
-            };
-            var reference = MakeReference(interval, tree, RefType.RefTypeUse, REG_RDX);
-            reference.copyReg = true;
-            Assign(allocator, allocator.physRegs[(int)REG_RCX], interval);
-
-            Resolve(allocator, block, tree, reference);
-
-            Assert.That(tree.RegNum, Is.EqualTo(REG_RCX));
-            Assert.That(copy.RegNum, Is.EqualTo(REG_RDX));
-            Assert.That(copy.Op1, Is.SameAs(tree));
-            Assert.That(tree.Next, Is.SameAs(copy));
-            Assert.That(interval.physReg, Is.EqualTo(REG_RCX));
         });
     }
 
@@ -459,7 +396,7 @@ internal static class LinearScanLocalResolutionTests
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "resolveLocalRef")]
     private static extern void Resolve(LinearScan allocator, BasicBlock? block,
-        GenTreeLclVar? tree, RefPosition reference);
+        GenTree? tree, RefPosition reference);
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "assignPhysReg")]
     private static extern void Assign(LinearScan allocator, RegRecord record, Interval interval);

@@ -54,6 +54,27 @@ internal static unsafe class IndirectStoreCoalescingTests
     }
 
     [Test]
+    public static void X64ObjectHeaderNullProbeUsesDwordWidth()
+    {
+        Assume.That(Configuration.TARGET_AMD64);
+        WithCompiler(optimized: true, compiler => {
+            compiler.lvaTable[0].Type = var_types.TYP_REF;
+            var address = compiler.gtNewLclvNode(var_types.TYP_REF, 0);
+            var load = new GenTreeIndir(genTreeOps.GT_IND, var_types.TYP_BYTE, address) {
+                IsUnusedValue = true,
+            };
+            load.Flags |= GenTreeFlags.GTF_IND_REQ_ADDR_IN_REG;
+            var next = new GenTreeUnOp(genTreeOps.GT_RETURN, var_types.TYP_VOID, null);
+            var block = NewBlock(address, load, next);
+            var lowering = NewLowering(compiler, block);
+
+            Assert.That(LowerIndir(lowering, load), Is.SameAs(next));
+            Assert.That(next.Prev?.Oper, Is.EqualTo(genTreeOps.GT_NULLCHECK));
+            Assert.That(next.Prev?.Type, Is.EqualTo(var_types.TYP_INT));
+        });
+    }
+
+    [Test]
     public static void WriteBarrierStoreReturnsBeforeOrdinaryContainment()
     {
         WithCompiler(optimized: true, compiler => {

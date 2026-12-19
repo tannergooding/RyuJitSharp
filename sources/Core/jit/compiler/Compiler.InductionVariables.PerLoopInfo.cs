@@ -12,12 +12,12 @@ namespace RyuJitSharp;
 
 internal sealed class PerLoopInfo
 {
-    private sealed class Occurrence(BasicBlock block, Statement statement, GenTreeLclVarCommon node,
-        Occurrence? next)
+    // An occurrence is either a local node or another node defining the local.
+    private sealed class Occurrence(BasicBlock block, Statement statement, GenTree node, Occurrence? next)
     {
         public BasicBlock Block { get; } = block;
         public Statement Statement { get; } = statement;
-        public GenTreeLclVarCommon Node { get; } = node;
+        public GenTree Node { get; } = node;
         public Occurrence? Next { get; } = next;
     }
 
@@ -40,7 +40,7 @@ internal sealed class PerLoopInfo
     internal interface IOccurrenceVisitor<TSelf>
         where TSelf : struct, IOccurrenceVisitor<TSelf>
     {
-        bool Visit(BasicBlock block, Statement statement, GenTreeLclVarCommon node);
+        bool Visit(BasicBlock block, Statement statement, GenTree node);
     }
 
     internal interface IStatementOccurrenceVisitor<TSelf>
@@ -50,10 +50,10 @@ internal sealed class PerLoopInfo
     }
 
     private readonly struct DelegateOccurrenceVisitor(
-        Func<BasicBlock, Statement, GenTreeLclVarCommon, bool> visitor)
+        Func<BasicBlock, Statement, GenTree, bool> visitor)
         : IOccurrenceVisitor<DelegateOccurrenceVisitor>
     {
-        public bool Visit(BasicBlock block, Statement statement, GenTreeLclVarCommon node)
+        public bool Visit(BasicBlock block, Statement statement, GenTree node)
             => visitor(block, statement, node);
     }
 
@@ -65,7 +65,7 @@ internal sealed class PerLoopInfo
 
     private readonly struct AnyOccurrenceVisitor : IOccurrenceVisitor<AnyOccurrenceVisitor>
     {
-        public bool Visit(BasicBlock block, Statement statement, GenTreeLclVarCommon node) => false;
+        public bool Visit(BasicBlock block, Statement statement, GenTree node) => false;
     }
 
     private readonly struct SuspensionPointVisitor(PerLoopInfo owner) : ILoopInfoVisitor<SuspensionPointVisitor>
@@ -90,17 +90,34 @@ internal sealed class PerLoopInfo
                     info.HasSuspensionPoint |= (node.Oper is GT_CALL) && node.AsCall().IsAsync;
                     if (!node.Oper.IsAnyLocal)
                     {
+                        var visitor = new OccurrenceDefVisitor(owner, info, block, statement, node);
+                        _ = node.VisitLogicalLocalDefs(owner._loops.DfsTree.GetCompiler(), ref visitor);
                         continue;
                     }
 
                     var local = node.AsLclVarCommon();
-                    _ = info.LocalToOccurrences!.TryGetValue(local.LclNum, out var previous);
-                    info.LocalToOccurrences[local.LclNum] = new Occurrence(block, statement, local, previous);
+                    owner.AddOccurrence(info, block, statement, node, local.LclNum);
                 }
             }
 
             return BasicBlockVisit.Continue;
         }
+    }
+
+    private readonly struct OccurrenceDefVisitor(
+        PerLoopInfo owner, LoopInfo info, BasicBlock block, Statement statement, GenTree node) : ILocalDefVisitor
+    {
+        public GenTree.VisitResult Visit<TDef>(TDef def) where TDef : struct, ILocalDef
+        {
+            owner.AddOccurrence(info, block, statement, node, def.LclNum);
+            return GenTree.VisitResult.Continue;
+        }
+    }
+
+    private void AddOccurrence(LoopInfo info, BasicBlock block, Statement statement, GenTree node, int lclNum)
+    {
+        _ = info.LocalToOccurrences!.TryGetValue(lclNum, out var previous);
+        info.LocalToOccurrences[lclNum] = new Occurrence(block, statement, node, previous);
     }
 
     private readonly struct RemoveVisitedBlockVisitor(PerLoopInfo owner) : IBasicBlockVisitor<RemoveVisitedBlockVisitor>
@@ -251,7 +268,7 @@ internal sealed class PerLoopInfo
     }
 
     public bool VisitOccurrences(FlowGraphNaturalLoop loop, int lclNum,
-        Func<BasicBlock, Statement, GenTreeLclVarCommon, bool> visitor)
+        Func<BasicBlock, Statement, GenTree, bool> visitor)
     {
         var adapter = new DelegateOccurrenceVisitor(visitor);
         return VisitOccurrences(loop, lclNum, ref adapter);

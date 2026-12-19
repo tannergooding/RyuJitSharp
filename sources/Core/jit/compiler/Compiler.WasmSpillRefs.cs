@@ -29,6 +29,8 @@ public partial class Compiler
 
     public VARSET_TP? m_wasmGCRefCandidates;
 
+    public VARSET_TP? m_wasmGCRefMultiDefs;
+
     public PhaseStatus fgWasmSpillRefs()
     {
         assert(Configuration.TARGET_WASM);
@@ -105,6 +107,32 @@ public partial class Compiler
                         {
                             JITDUMP("    ");
                             DISPNODE(def);
+
+                            if (def.OperIs(GT_LCL_VAR))
+                            {
+                                ref var varDsc = ref lvaGetDesc(def.AsLclVarCommon().LclNum);
+                                if (varDsc.lvTracked && !varDsc.IsAddressExposed)
+                                {
+                                    var multiDefs = m_wasmGCRefMultiDefs;
+                                    if (multiDefs is null)
+                                    {
+                                        JitExceptionHelpers.ThrowInvalidOperationException(FatalJitErrorCode.WasmGCRefCandidatesWereNotComputed);
+                                    }
+
+                                    if (!VarSetOps.IsMember(this, multiDefs, varDsc._varIndex))
+                                    {
+                                        JITDUMP($"    V{def.AsLclVarCommon().LclNum:D2} gets a pinned home instead\n");
+                                        var candidates = m_wasmGCRefCandidates;
+                                        if (candidates is null)
+                                        {
+                                            JitExceptionHelpers.ThrowInvalidOperationException(FatalJitErrorCode.WasmGCRefCandidatesWereNotComputed);
+                                        }
+
+                                        VarSetOps.RemoveElemD(this, candidates, varDsc._varIndex);
+                                        continue;
+                                    }
+                                }
+                            }
 
                             var spillSlot = -1;
                             foreach (var slot in _wasmSpillSlots)

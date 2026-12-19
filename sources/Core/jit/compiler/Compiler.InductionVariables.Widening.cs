@@ -33,7 +33,7 @@ public partial class Compiler
             SavedCost = 0;
         }
 
-        public bool Visit(BasicBlock block, Statement statement, GenTreeLclVarCommon local)
+        public bool Visit(BasicBlock block, Statement statement, GenTree local)
         {
             var parent = _compiler.optFindIVParent(statement, local);
             if ((parent is null) || (parent.Oper is not GT_CAST))
@@ -376,6 +376,13 @@ public partial class Compiler
             JITDUMP($"  V{lclNum:D2} is marked DNER or lives into a handler\n");
             return false;
         }
+
+        if (!loopInfo.VisitOccurrences(loop, lclNum, static (block, statement, node) => node.Oper.IsAnyLocal))
+        {
+            JITDUMP($"  V{lclNum:D2} is defined by a non-local node inside the loop\n");
+            return false;
+        }
+
         if (!optCanSinkWidenedIV(lclNum, loop))
         {
             return false;

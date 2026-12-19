@@ -55,7 +55,8 @@ public partial class Compiler
     }
 }
     private static bool GetBooleanRangeIntersection(var_types type, genTreeOps firstOp, genTreeOps secondOp,
-        nint firstConstant, nint secondConstant, out nint start, out nint end)
+        target_ssize_t firstConstant, target_ssize_t secondConstant, out target_ssize_t start,
+        out target_ssize_t end)
     {
         start = 0;
         end = 0;
@@ -66,7 +67,7 @@ public partial class Compiler
 
         if (firstOp is GT_GT)
         {
-            if (firstConstant == nint.MaxValue)
+            if (firstConstant == Target.SignedSizeMaxValue)
             {
                 return false;
             }
@@ -82,7 +83,7 @@ public partial class Compiler
 
         if (secondOp is GT_GT)
         {
-            if (secondConstant == nint.MaxValue)
+            if (secondConstant == Target.SignedSizeMaxValue)
             {
                 return false;
             }
@@ -115,6 +116,30 @@ public partial class Compiler
 
         return (start < end) && (start >= 0) && (end >= 0) &&
             FitsIn(type, start) && FitsIn(type, end);
+    }
+
+    private GenTreeIntConCommon CreateBooleanRangeConstant(var_types type, long value, GenTree? source = null)
+    {
+        if (type is TYP_LONG or TYP_ULONG)
+        {
+            if (Configuration.TARGET_64BIT)
+            {
+                return source is null
+                    ? GenTreeIntCon.CreateLongConstant(type, value)
+                    : GenTreeIntCon.CreateLongConstant(type, value, null, source, fgNodeThreading);
+            }
+
+            var longConstant = source is null
+                ? new GenTreeLngCon(value)
+                : new GenTreeLngCon(value, source, fgNodeThreading);
+            longConstant.Type = type;
+            return longConstant;
+        }
+
+        var iconValue = unchecked((nint)value);
+        return source is null
+            ? gtNewIconNode(type, iconValue)
+            : new GenTreeIntCon(type, iconValue, null, source, fgNodeThreading);
     }
 
     private static bool IsBooleanConstantRangeTest(GenTreeOp tree, out GenTree? variable,
@@ -214,7 +239,7 @@ public partial class Compiler
         if ((secondVariable.Oper is not GT_LCL_VAR) ||
             !GenTree.Compare(firstVariable.EffectiveVal, secondVariable) ||
             !GetBooleanRangeIntersection(firstVariable.Type, firstOp, secondOp,
-                firstConstant.IconValue, secondConstant.IconValue, out var start, out var end))
+                firstConstant.IntegralValue, secondConstant.IntegralValue, out var start, out var end))
         {
             return false;
         }
@@ -223,16 +248,16 @@ public partial class Compiler
         first.Op1 = start == 0
             ? firstVariable
             : gtNewBinaryNode(GT_SUB, firstVariable.Type, firstVariable,
-                gtNewIconNode(firstVariable.Type, start));
+                CreateBooleanRangeConstant(firstVariable.Type, start));
+        var length = Target.SubtractSignedSize(end, start);
         if (oldRight is GenTreeIntCon oldConstant)
         {
             oldConstant.Type = firstVariable.Type;
-            oldConstant.IconValue = end - start;
+            oldConstant.IntegralValue = length;
         }
         else
         {
-            first.Op2 = new GenTreeIntCon(firstVariable.Type, end - start, null,
-                oldRight, fgNodeThreading);
+            first.Op2 = CreateBooleanRangeConstant(firstVariable.Type, length, oldRight);
         }
         first.SetOper(secondReversed ? GT_GT : GT_LE);
         first.Flags |= GTF_UNSIGNED;

@@ -22,4 +22,49 @@ internal static class GenTreeOpTests
             Assert.That(unary.GetOp2IfPresent(), Is.Null);
         });
     }
+
+    [Test]
+    public static void ReturnFilterRequiresAnOperand()
+    {
+        SsaLivenessTests.WithCompiler(1, compiler => {
+            var operand = compiler.gtNewIconNode(TYP_INT, 1);
+            var returnFilter = new GenTreeUnOp(GT_RETFILT, TYP_INT, operand);
+
+            Assert.That(returnFilter.IsNullOp1Legal, Is.False);
+        });
+    }
+
+    [Test]
+    public static void CompareStoreLclVarsIncludesDestinationLocalsAndOffsets()
+    {
+        SsaLivenessTests.WithCompiler(2, compiler => {
+            var firstSource = compiler.gtNewLclvNode(TYP_INT, 0);
+            var secondSource = compiler.gtNewLclvNode(TYP_INT, 0);
+            var destinations = new[] {
+                new GenTreeStoreLclVars.Destination { LclNum = 0, Offset = 0 },
+                new GenTreeStoreLclVars.Destination { LclNum = 1, Offset = 4 },
+            };
+            var first = compiler.gtNewStoreLclVarsNode(firstSource, destinations);
+            var same = compiler.gtNewStoreLclVarsNode(secondSource, [
+                new GenTreeStoreLclVars.Destination { LclNum = 0, Offset = 0 },
+                new GenTreeStoreLclVars.Destination { LclNum = 1, Offset = 4 },
+            ]);
+            var differentLocal = compiler.gtNewStoreLclVarsNode(secondSource, [
+                new GenTreeStoreLclVars.Destination { LclNum = 0, Offset = 0 },
+                new GenTreeStoreLclVars.Destination { LclNum = 0, Offset = 4 },
+            ]);
+            var differentOffset = compiler.gtNewStoreLclVarsNode(secondSource, [
+                new GenTreeStoreLclVars.Destination { LclNum = 0, Offset = 0 },
+                new GenTreeStoreLclVars.Destination { LclNum = 1, Offset = 8 },
+            ]);
+            var differentCount = compiler.gtNewStoreLclVarsNode(secondSource, [
+                new GenTreeStoreLclVars.Destination { LclNum = 0, Offset = 0 },
+            ]);
+
+            Assert.That(GenTree.Compare(first, same), Is.True);
+            Assert.That(GenTree.Compare(first, differentLocal), Is.False);
+            Assert.That(GenTree.Compare(first, differentOffset), Is.False);
+            Assert.That(GenTree.Compare(first, differentCount), Is.False);
+        });
+    }
 }

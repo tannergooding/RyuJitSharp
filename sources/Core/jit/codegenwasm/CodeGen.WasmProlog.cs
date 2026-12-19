@@ -93,6 +93,7 @@ public sealed partial class CodeGen
             Emitter.emitIns_I_Ty(INS_local_decl, declaration.Count, declaration.Type, unchecked((int)localIndex));
             localIndex = unchecked(localIndex + declaration.Count);
         }
+        _compiler.Metrics.WasmLocals += unchecked((int)localIndex);
     }
 
     public void genEnregisterOSRArgsAndLocalsWasm(regNumber initReg, ref bool initRegZeroed)
@@ -462,6 +463,7 @@ public sealed partial class CodeGen
                 INS_local_decl, declaration.Count, declaration.Type, unchecked((int)localsCount));
             localsCount = unchecked(localsCount + declaration.Count);
         }
+        _compiler.Metrics.WasmLocals += unchecked((int)localsCount);
 
         if (!func.needsUnwindableFrame)
         {

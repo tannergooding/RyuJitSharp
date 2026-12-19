@@ -300,7 +300,7 @@ public sealed partial class LinearScan
             }
             if (Configuration.DEBUG && extendLifetimes() && assignedInterval.isLocalVar &&
                 RefTypeIsUse(spillFrom.refType) && spillFrom.treeNode is not null &&
-                spillFrom.treeNode.AsLclVar().IsLastUse(spillFrom.multiRegIdx))
+                spillFrom.treeNode.IsLastUse(spillFrom.multiRegIdx))
             {
                 assignedInterval.isActive = false;
                 spill = false;

@@ -6,11 +6,14 @@ namespace RyuJitSharp;
 
 public partial class Compiler
 {
+    private bool optRboNeedsSsaRebuild;
+
     private struct OptRedundantBranchesDomTreeVisitor(Compiler compiler)
         : IDomTreeVisitor<OptRedundantBranchesDomTreeVisitor>
     {
         private readonly Compiler _compiler = compiler;
         public bool MadeChanges { get; private set; }
+        public int ReachabilityBudget = 20_000;
 
         public readonly void Begin()
         {
@@ -33,7 +36,7 @@ public partial class Compiler
             changed |= _compiler.optRedundantBranch(block);
             if (block.Kind is BBJ_COND)
             {
-                changed |= _compiler.optRedundantDominatingBranch(block);
+                changed |= _compiler.optRedundantDominatingBranch(block, ref ReachabilityBudget);
             }
 
             if (changed && (block.Kind is BBJ_COND) && (block.CountOfInEdges > 0))
@@ -80,6 +83,7 @@ public partial class Compiler
             fgDispBasicBlocks(verboseTrees);
         }
         optReachableBitVecTraits = null;
+        optRboNeedsSsaRebuild = false;
         var visitor = new OptRedundantBranchesDomTreeVisitor(this);
         assert(_domTree is not null);
         visitor.WalkTree(_domTree);
@@ -96,7 +100,31 @@ public partial class Compiler
         {
             fgDispBasicBlocks(verboseTrees);
         }
-        fgInvalidateDfsTree();
+        if (visitor.MadeChanges)
+        {
+            fgInvalidateDfsTree();
+        }
+
+        if (optRboNeedsSsaRebuild)
+        {
+            JITDUMP("Jump threading modified the flow graph; SSA and value numbers must be rebuilt\n");
+            _ = fgDfsBlocksAndRemove();
+            assert(_dfsTree is not null);
+            _domTree = FlowGraphDominatorTree.Build(_dfsTree);
+            _loops = FlowGraphNaturalLoops.Find(_dfsTree);
+            optLoopsCanonical = false;
+        }
+
+        if (optRboNeedsSsaRebuild)
+        {
+            JITDUMP("Jump threading modified the flow graph; SSA and value numbers must be rebuilt\n");
+            _ = fgDfsBlocksAndRemove();
+            assert(_dfsTree is not null);
+            _domTree = FlowGraphDominatorTree.Build(_dfsTree);
+            _loops = FlowGraphNaturalLoops.Find(_dfsTree);
+            optLoopsCanonical = false;
+        }
+
         return visitor.MadeChanges ? PhaseStatus.MODIFIED_EVERYTHING : PhaseStatus.MODIFIED_NOTHING;
     }
 

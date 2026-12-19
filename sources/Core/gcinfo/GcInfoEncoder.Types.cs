@@ -45,29 +45,31 @@ public enum GENERIC_CONTEXTPARAM_TYPE
 
 public sealed unsafe partial class GcInfoEncoder
 {
-    internal static bool HAS_INTERRUPTIBLE_RANGES =>
-        !Configuration.TARGET_WASM || Configuration.TARGET_64BIT;
+    private static readonly bool s_IsWasmTarget = Configuration.TARGET_WASM;
+
+    internal static bool HAS_FIXED_STACK_PARAMETER_SCRATCH_AREA => !s_IsWasmTarget;
+    internal static bool HAS_INTERRUPTIBLE_RANGES => !s_IsWasmTarget;
 
     private const uint NUM_NORM_CODE_OFFSETS_PER_CHUNK = 64;
     private const uint NUM_NORM_CODE_OFFSETS_PER_CHUNK_LOG2 = 6;
-    private const uint CODE_LENGTH_ENCBASE = 8;
-    private const uint NORM_PROLOG_SIZE_ENCBASE = 5;
+    private static readonly uint CODE_LENGTH_ENCBASE = s_IsWasmTarget ? 6u : 8u;
+    private static readonly uint NORM_PROLOG_SIZE_ENCBASE = s_IsWasmTarget ? 4u : 5u;
     private const uint NORM_EPILOG_SIZE_ENCBASE = 3;
     private const uint GS_COOKIE_STACK_SLOT_ENCBASE = 6;
     private const uint GENERICS_INST_CONTEXT_STACK_SLOT_ENCBASE = 6;
     private const uint STACK_BASE_REGISTER_ENCBASE = 3;
-    private const uint SIZE_OF_EDIT_AND_CONTINUE_PRESERVED_AREA_ENCBASE = 4;
-    private const uint SIZE_OF_STACK_AREA_ENCBASE = 3;
+    private static readonly uint SIZE_OF_EDIT_AND_CONTINUE_PRESERVED_AREA_ENCBASE = s_IsWasmTarget ? 3u : 4u;
+    private static readonly uint SIZE_OF_STACK_AREA_ENCBASE = s_IsWasmTarget ? 6u : 3u;
     private const uint REVERSE_PINVOKE_FRAME_ENCBASE = 6;
-    private const uint NUM_REGISTERS_ENCBASE = 2;
-    private const uint NUM_STACK_SLOTS_ENCBASE = 2;
-    private const uint NUM_UNTRACKED_SLOTS_ENCBASE = 1;
-    private const uint NUM_SAFE_POINTS_ENCBASE = 2;
+    private static readonly uint NUM_REGISTERS_ENCBASE = s_IsWasmTarget ? 3u : 2u;
+    private static readonly uint NUM_STACK_SLOTS_ENCBASE = s_IsWasmTarget ? 5u : 2u;
+    private static readonly uint NUM_UNTRACKED_SLOTS_ENCBASE = s_IsWasmTarget ? 5u : 1u;
+    private static readonly uint NUM_SAFE_POINTS_ENCBASE = s_IsWasmTarget ? 4u : 2u;
     private const uint NUM_INTERRUPTIBLE_RANGES_ENCBASE = 1;
-    private const uint INTERRUPTIBLE_RANGE_DELTA1_ENCBASE = 6;
-    private const uint INTERRUPTIBLE_RANGE_DELTA2_ENCBASE = 6;
+    private static readonly uint INTERRUPTIBLE_RANGE_DELTA1_ENCBASE = s_IsWasmTarget ? 5u : 6u;
+    private static readonly uint INTERRUPTIBLE_RANGE_DELTA2_ENCBASE = s_IsWasmTarget ? 5u : 6u;
     private const uint REGISTER_ENCBASE = 3;
-    private const uint REGISTER_DELTA_ENCBASE = 2;
+    private static readonly uint REGISTER_DELTA_ENCBASE = s_IsWasmTarget ? 3u : 2u;
     private const uint STACK_SLOT_ENCBASE = 6;
     private const uint STACK_SLOT_DELTA_ENCBASE = 4;
     private const uint POINTER_SIZE_ENCBASE = 3;
@@ -75,6 +77,15 @@ public sealed unsafe partial class GcInfoEncoder
     private const uint LIVESTATE_RLE_SKIP_ENCBASE = 4;
     private const int NO_STACK_SLOT = -1;
     private const uint NO_REGISTER_OR_AREA = uint.MaxValue;
+
+    private static int NormalizeStackSlot(int offset)
+        => s_IsWasmTarget ? offset : offset >> 3;
+
+    private static uint NormalizeStackBaseRegister(uint register)
+        => s_IsWasmTarget ? register : register ^ 5u;
+
+    private static uint NormalizeSizeOfStackArea(uint size)
+        => s_IsWasmTarget ? size : size >> 3;
 
     private readonly ICorJitInfo* m_pCorJitInfo;
     private readonly CORINFO_METHOD_INFO* m_pMethodInfo;

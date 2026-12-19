@@ -8,7 +8,7 @@ using System.Collections.Generic;
 
 namespace RyuJitSharp;
 
-public readonly partial struct LocalsGenTreeList : IEnumerable<GenTreeLclVarCommon>
+public readonly partial struct LocalsGenTreeList : IEnumerable<GenTree>
 {
     private readonly Statement _stmt;
 
@@ -82,11 +82,11 @@ public readonly partial struct LocalsGenTreeList : IEnumerable<GenTreeLclVarComm
     public Enumerator GetEnumerator()
     {
         var first = _stmt.TreeListBegin;
-        assert((first is null) || (first.Oper.IsAnyLocal));
-        return new Enumerator(first?.AsLclVarCommon());
+        assert((first is null) || first.Oper.IsAnyLocal || (first.Oper is GT_STORE_LCL_VARS));
+        return new Enumerator(first);
     }
 
-    IEnumerator<GenTreeLclVarCommon> IEnumerable<GenTreeLclVarCommon>.GetEnumerator() => GetEnumerator();
+    IEnumerator<GenTree> IEnumerable<GenTree>.GetEnumerator() => GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }

@@ -121,41 +121,10 @@ public sealed partial class CodeGen
         genUnspillRegIfNeeded(tree, multiRegIndex);
         assert(treeLifeUpdater is not null);
 
-        if (tree.IsMultiRegLclVar && treeLifeUpdater.UpdateLifeFieldVar(tree.AsLclVar(), multiRegIndex))
+        var regAtIndex = tree.GetRegByIndex(multiRegIndex);
+        if (regAtIndex != REG_NA)
         {
-            var lcl = tree.AsLclVar();
-            genSpillLocal(lcl.LclNum, lcl.GetFieldTypeByIndex(_compiler, multiRegIndex), lcl,
-                lcl.GetRegByIndex(multiRegIndex));
-        }
-
-        if (tree.SkipCopyOrReload.Oper is GT_LCL_VAR)
-        {
-            assert(_compiler.lvaEnregMultiRegVars);
-            var lcl = tree.SkipCopyOrReload.AsLclVar();
-            assert(lcl.IsMultiReg);
-            ref var varDsc = ref _compiler.lvaGetDesc(lcl.LclNum);
-            assert(varDsc.lvPromoted);
-            assert(multiRegIndex < varDsc.lvFieldCnt);
-            ref var fieldVarDsc = ref _compiler.lvaGetDesc(varDsc.lvFieldLclStart + multiRegIndex);
-            assert(fieldVarDsc.lvLRACandidate);
-
-            if (fieldVarDsc.RegNum == REG_STK)
-            {
-                _gcInfo.gcMarkRegSetNpt(regMaskTP.CreateFromRegNum(reg, reg.SingleTypeMask));
-            }
-            else if (lcl.IsLastUse(multiRegIndex))
-            {
-                var fieldReg = fieldVarDsc.RegNum;
-                _gcInfo.gcMarkRegSetNpt(regMaskTP.CreateFromRegNum(fieldReg, fieldReg.SingleTypeMask));
-            }
-        }
-        else
-        {
-            var regAtIndex = tree.GetRegByIndex(multiRegIndex);
-            if (regAtIndex != REG_NA)
-            {
-                _gcInfo.gcMarkRegSetNpt(regMaskTP.CreateFromRegNum(regAtIndex, regAtIndex.SingleTypeMask));
-            }
+            _gcInfo.gcMarkRegSetNpt(regMaskTP.CreateFromRegNum(regAtIndex, regAtIndex.SingleTypeMask));
         }
 
         return reg;
@@ -202,30 +171,6 @@ public sealed partial class CodeGen
                 {
                     var reg = varDsc.RegNum;
                     _gcInfo.gcMarkRegSetNpt(regMaskTP.CreateFromRegNum(reg, reg.SingleTypeMask));
-                }
-            }
-            else if (tree.SkipCopyOrReload.IsMultiRegLclVar)
-            {
-                assert(_compiler.lvaEnregMultiRegVars);
-                var lcl = tree.SkipCopyOrReload.AsLclVar();
-                ref var varDsc = ref _compiler.lvaGetDesc(lcl.LclNum);
-
-                for (byte i = 0; i < varDsc.lvFieldCnt; i++)
-                {
-                    ref var fieldVarDsc = ref _compiler.lvaGetDesc(varDsc.lvFieldLclStart + i);
-                    assert(fieldVarDsc.lvLRACandidate);
-                    var reg = tree.Oper.IsCopyOrReload && (tree.GetRegByIndex(i) != REG_NA)
-                        ? tree.GetRegByIndex(i) : lcl.GetRegNumByIdx(i);
-
-                    if (fieldVarDsc.RegNum == REG_STK)
-                    {
-                        _gcInfo.gcMarkRegSetNpt(regMaskTP.CreateFromRegNum(reg, reg.SingleTypeMask));
-                    }
-                    else if (lcl.IsLastUse(i))
-                    {
-                        var fieldReg = fieldVarDsc.RegNum;
-                        _gcInfo.gcMarkRegSetNpt(regMaskTP.CreateFromRegNum(fieldReg, fieldReg.SingleTypeMask));
-                    }
                 }
             }
             else

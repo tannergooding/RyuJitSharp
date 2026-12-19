@@ -64,8 +64,7 @@ public partial class Compiler
             for (var defIndex = 1; defIndex < defCount; defIndex++)
             {
                 ref var defDsc = ref varDsc.lvPerSsaData.GetSsaDefByIndex(defIndex);
-                var store = defDsc.DefNode;
-                if (store is null)
+                if (defDsc.DefNode is not GenTreeLclVarCommon store)
                 {
                     continue;
                 }

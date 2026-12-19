@@ -174,6 +174,10 @@ public partial class Compiler
         noway_assert((originalFlags & (BBF_SPLIT_NONEXIST & ~BBF_RETLESS_CALL)) == 0);
         top.FlagsRaw = originalFlags & (~(BBF_SPLIT_LOST | BBF_RETLESS_CALL) | BBF_GC_SAFE_POINT);
         bottom.SetFlags(originalFlags & (BBF_SPLIT_GAINED | BBF_IMPORTED | BBF_GC_SAFE_POINT | BBF_RETLESS_CALL));
+        if (bottom.Kind is BBJ_EHFILTERRET)
+        {
+            bottom.SetFlags(BBF_DONT_REMOVE);
+        }
         bottom.inheritWeight(top);
         poll.SetFlags(originalFlags & (BBF_SPLIT_GAINED | BBF_IMPORTED | BBF_GC_SAFE_POINT));
         poll.bbSetRunRarely();

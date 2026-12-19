@@ -240,6 +240,7 @@ internal partial struct LocalAddressVisitor : IGenTreeVisitor<LocalAddressVisito
             {
                 indir.BashToNOP();
                 _stmtModified = true;
+                _stmtSideEffectsModified = true;
                 return;
             }
 
@@ -630,7 +631,7 @@ internal partial struct LocalAddressVisitor : IGenTreeVisitor<LocalAddressVisito
                 _stmtModified = true;
 
                 var replacement = new GenTreeLclFld(GT_LCL_ADDR, use.Type, fieldLclNum, 0,
-                    data: null, layout: null, use, ReplacementThreading);
+                    data: null, layout: null, use, ReplacementThreading) { Flags = GTF_EMPTY };
                 ReplaceNode(ref use, replacement);
                 return fieldLclNum;
             }

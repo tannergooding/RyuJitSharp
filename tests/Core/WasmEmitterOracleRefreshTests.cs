@@ -25,20 +25,62 @@ internal static unsafe class WasmEmitterOracleRefreshTests
     }
 
     [Test]
-    public static void LastUseLocalGetRewritesTheSetToTeeAndPreservesTheStackValue()
+    public static void LastUseLocalGetElidesTheSetAndGetInTheSameInstructionGroup()
     {
-        WithEmitter((compiler, emitter) =>
+        WithEmitter((_, emitter) =>
         {
             emitter.emitIns_I(INS_local_set, EA_PTRSIZE, 4);
-            var sizeAfterSet = CurrentGroupSize(emitter);
-
             emitter.emitIns_I(INS_local_get, EA_PTRSIZE, 4, isLastUse: true);
 
             var descriptors = CurrentDescriptors(emitter);
             Assert.That(descriptors, Has.Count.EqualTo(1));
-            Assert.That(descriptors[0].idIns(), Is.EqualTo(INS_local_tee));
-            Assert.That(descriptors[0].idInsFmt(), Is.EqualTo(Emitter.insFormat.IF_WASM_ULEB128));
-            Assert.That(CurrentGroupSize(emitter), Is.EqualTo(sizeAfterSet));
+            Assert.That(descriptors[0].idIns(), Is.EqualTo(INS_nop));
+            Assert.That(descriptors[0].idInsFmt(), Is.EqualTo(Emitter.insFormat.IF_NONE));
+            Assert.That(CurrentGroupSize(emitter), Is.Zero);
+        });
+    }
+
+    [Test]
+    public static void MatchingLocalGetAndSetAreElidedInTheSameInstructionGroup()
+    {
+        WithEmitter((_, emitter) =>
+        {
+            emitter.emitIns_I(INS_local_get, EA_PTRSIZE, 4);
+            emitter.emitIns_I(INS_local_set, EA_PTRSIZE, 4);
+
+            var descriptors = CurrentDescriptors(emitter);
+            Assert.That(descriptors, Has.Count.EqualTo(1));
+            Assert.That(descriptors[0].idIns(), Is.EqualTo(INS_nop));
+            Assert.That(descriptors[0].idInsFmt(), Is.EqualTo(Emitter.insFormat.IF_NONE));
+            Assert.That(CurrentGroupSize(emitter), Is.Zero);
+        });
+    }
+
+    [TestCase(INS_i32_const, INS_i32_add, 64L, INS_i32_sub, -64L, emitAttr.EA_4BYTE)]
+    [TestCase(INS_i32_const, INS_i32_sub, 64L, INS_i32_add, -64L, emitAttr.EA_4BYTE)]
+    [TestCase(INS_i64_const, INS_i64_add, 64L, INS_i64_sub, -64L, emitAttr.EA_8BYTE)]
+    [TestCase(INS_i64_const, INS_i64_sub, 64L, INS_i64_add, -64L, emitAttr.EA_8BYTE)]
+    [TestCase(INS_i32_const, INS_i32_add, 63L, INS_i32_add, 63L, emitAttr.EA_4BYTE)]
+    public static void AddAndSubtractUseTheShorterSignedLeb128Immediate(
+        instruction constantInstruction,
+        instruction arithmeticInstruction,
+        long immediate,
+        instruction expectedArithmeticInstruction,
+        long expectedImmediate,
+        emitAttr attr)
+    {
+        WithEmitter((_, emitter) =>
+        {
+            emitter.emitIns_I(constantInstruction, attr, unchecked((nint)immediate));
+            emitter.emitInsWasm(arithmeticInstruction);
+
+            var descriptors = CurrentDescriptors(emitter);
+            Assert.That(descriptors, Has.Count.EqualTo(2));
+            Assert.That(descriptors[0].idIns(), Is.EqualTo(constantInstruction));
+            Assert.That(Emitter.emitGetInsSC(descriptors[0]), Is.EqualTo((nint)expectedImmediate));
+            Assert.That(descriptors[1].idIns(), Is.EqualTo(expectedArithmeticInstruction));
+            Assert.That(CurrentGroupSize(emitter),
+                Is.EqualTo(descriptors[0].idCodeSize() + descriptors[1].idCodeSize()));
         });
     }
 

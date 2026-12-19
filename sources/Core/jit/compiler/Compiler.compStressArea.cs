@@ -59,6 +59,8 @@ public partial class Compiler
     public const compStressArea STRESS_POISON_IMPLICIT_BYREFS = compStressArea.STRESS_POISON_IMPLICIT_BYREFS;
     public const compStressArea STRESS_THREE_OPT_LAYOUT = compStressArea.STRESS_THREE_OPT_LAYOUT;
     public const compStressArea STRESS_GET_RANGE = compStressArea.STRESS_GET_RANGE;
+    public const compStressArea STRESS_KNOWNBITS_BUDGET = compStressArea.STRESS_KNOWNBITS_BUDGET;
+    public const compStressArea STRESS_KNOWNBITS_RELOPS = compStressArea.STRESS_KNOWNBITS_RELOPS;
     public const compStressArea STRESS_COUNT = compStressArea.STRESS_COUNT;
 
     public enum compStressArea
@@ -193,6 +195,10 @@ public partial class Compiler
         STRESS_THREE_OPT_LAYOUT,
 
         STRESS_GET_RANGE,
+
+        STRESS_KNOWNBITS_BUDGET,
+
+        STRESS_KNOWNBITS_RELOPS,
 
         STRESS_COUNT,
     }

@@ -491,7 +491,7 @@ public sealed class GenTreeCall : GenTree
     public unsafe CorInfoHelpFunc HelperNum
         => IsHelperCall() ? Compiler.eeGetHelperNum(_callMethHnd) : CORINFO_HELP_UNDEF;
 
-    public ExceptionSetFlags CallExceptions(Compiler compiler)
+    public ExceptionSetFlags CallExceptions()
     {
         var helper = HelperNum;
 
@@ -500,7 +500,7 @@ public sealed class GenTreeCall : GenTree
             return ExceptionSetFlags.UnknownException;
         }
 
-        return helper.ThrownExceptionsFor(compiler);
+        return helper.ThrownExceptions;
     }
 
     public byte InlineCandidatesCount => _inlineInfoCount;
@@ -1098,7 +1098,7 @@ public sealed class GenTreeCall : GenTree
         }
 
         // If we also care about exceptions then check if the helper can throw
-        if (!ignoreExceptions && !helper.NoThrowFor(compiler))
+        if (!ignoreExceptions && !helper.NoThrow)
         {
             return true;
         }
@@ -1113,8 +1113,12 @@ public sealed class GenTreeCall : GenTree
     /// <remarks>A call will be unmarked from devirtualization candidate if it is devirtualized.</remarks>
     public bool IsDevirtualizationCandidate(Compiler compiler)
     {
-        return IsVirtual || (IsGenericVirtual(compiler) && (JitConfig.JitEnableGenericVirtualDevirtualization is not 0));
+        return IsVirtual || IsR2RInterfaceLdvirtftn ||
+            (IsGenericVirtual(compiler) && (JitConfig.JitEnableGenericVirtualDevirtualization is not 0));
     }
+
+    public bool IsR2RInterfaceLdvirtftn
+        => (_callMoreFlags & GenTreeCallFlags.GTF_CALL_M_R2R_INTERFACE_LDVIRTFTN) is not 0;
 
     public bool IsGenericVirtual(Compiler compiler)
     {

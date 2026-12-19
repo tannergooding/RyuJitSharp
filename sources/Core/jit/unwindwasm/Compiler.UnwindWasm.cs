@@ -54,6 +54,7 @@ public partial class Compiler
     {
         var isFunclet = func.IsFunclet();
         assert(func.endVirtualIP > func.startVirtualIP);
+        assert(unchecked(func.endVirtualIP - func.startVirtualIP) >= 2);
         var virtualIPLength = unchecked(func.endVirtualIP - func.startVirtualIP);
         var encodedSize = WasmUnwindInfoSizeOfULEB128(func.funWasmFrameSize)
             + WasmUnwindInfoSizeOfULEB128(virtualIPLength);
@@ -85,6 +86,7 @@ public partial class Compiler
         var buffer = stackalloc byte[WasmUnwindInfoBufferSize];
         var index = 0;
         assert(func.endVirtualIP > func.startVirtualIP);
+        assert(unchecked(func.endVirtualIP - func.startVirtualIP) >= 2);
         index += WriteWasmUnwindInfoULEB128(buffer + index, func.funWasmFrameSize);
         index += WriteWasmUnwindInfoULEB128(
             buffer + index, unchecked(func.endVirtualIP - func.startVirtualIP));

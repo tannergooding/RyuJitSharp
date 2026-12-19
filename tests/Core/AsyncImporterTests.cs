@@ -397,6 +397,25 @@ internal static unsafe class AsyncImporterTests
         });
     }
 
+    [Test]
+    public static void VoidTailCallStillAppendsReturnTree()
+    {
+        WithCompiler(compiler => {
+            PrepareStack(compiler);
+            CORINFO_METHOD_INFO methodInfo = default;
+            compiler.info.compMethodInfo = &methodInfo;
+            compiler.info.compRetType = var_types.TYP_VOID;
+            compiler.info.compRetBuffArg = Globals.BAD_VAR_NUM;
+            var opcode = OPCODE.CEE_CALL;
+
+            Assert.That(compiler.impReturnInstruction(0x3, ref opcode), Is.True);
+
+            var statement = compiler.impExtractLastStmt();
+            Assert.That(statement.RootNode.Oper, Is.EqualTo(genTreeOps.GT_RETURN));
+            Assert.That(opcode, Is.EqualTo(OPCODE.CEE_RET));
+        });
+    }
+
     [TestCase(var_types.TYP_VOID)]
     [TestCase(var_types.TYP_INT)]
     [TestCase(var_types.TYP_REF)]
@@ -451,6 +470,28 @@ internal static unsafe class AsyncImporterTests
             compiler.info.compRetType = var_types.TYP_INT;
             compiler.lvaTable[0].Type = var_types.TYP_STRUCT;
             var store = new GenTreeLclVar(var_types.TYP_STRUCT, storeLocal, compiler.gtNewIconNode(var_types.TYP_INT, value));
+            compiler.impAppendStmt(compiler.gtNewStmt(store));
+            var task = compiler.gtNewLclvNode(var_types.TYP_STRUCT, 0);
+            compiler.impPushOnStack(task, new typeInfo(var_types.TYP_STRUCT));
+
+            Assert.That(compiler.impFoldAwaitedTopOfStack(), Is.False);
+            Assert.Multiple(() => {
+                Assert.That(compiler.impStackTop().val, Is.SameAs(task));
+                Assert.That(compiler.stackState.esStackDepth, Is.EqualTo(1));
+                Assert.That(store.Oper, Is.EqualTo(genTreeOps.GT_STORE_LCL_VAR));
+            });
+        });
+    }
+
+    [Test]
+    public static void LongZeroStoreDoesNotFoldAsDefaultValueTask()
+    {
+        WithCompiler(compiler => {
+            PrepareStack(compiler);
+            compiler.SetMinOpts(false);
+            compiler.info.compRetType = var_types.TYP_INT;
+            compiler.lvaTable[0].Type = var_types.TYP_STRUCT;
+            var store = new GenTreeLclVar(var_types.TYP_STRUCT, 0, compiler.gtNewIconNode(var_types.TYP_LONG, 0));
             compiler.impAppendStmt(compiler.gtNewStmt(store));
             var task = compiler.gtNewLclvNode(var_types.TYP_STRUCT, 0);
             compiler.impPushOnStack(task, new typeInfo(var_types.TYP_STRUCT));

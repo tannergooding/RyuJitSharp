@@ -206,7 +206,8 @@ public partial class Emitter
     private void emitCheckAlignFitInCurIG(uint nAlignInstr)
     {
         var instrDescSize = unchecked(nAlignInstr * ((nuint)_debugInfoSize + (nuint)DescriptorSizes.Align));
-        if (unchecked(emitCurIGfreeNext + instrDescSize) >= emitCurIGfreeEndp)
+        if ((unchecked(emitCurIGfreeNext + instrDescSize) >= emitCurIGfreeEndp) ||
+            (unchecked((uint)emitCurIGinsCnt + nAlignInstr) >= EMIT_MAX_IG_INS_COUNT))
         {
             emitForceNewIG = true;
         }

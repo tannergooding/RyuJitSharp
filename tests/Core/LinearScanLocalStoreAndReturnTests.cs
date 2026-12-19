@@ -11,6 +11,7 @@ using static RyuJitSharp.GenTreeFlags;
 using static RyuJitSharp.Globals;
 using static RyuJitSharp.LsraGlobals;
 using static RyuJitSharp.genTreeOps;
+using static RyuJitSharp.NamedIntrinsic;
 using static RyuJitSharp.regMask;
 using static RyuJitSharp.var_types;
 
@@ -43,6 +44,44 @@ internal static unsafe class LinearScanLocalStoreAndReturnTests
             {
                 Assert.That(allocator.refPositions.FindAll(reference => reference.treeNode == store), Is.Empty);
             }
+        });
+    }
+
+    [Test]
+    public static void StoreLclVarsInterleavesSourceUsesAndDestinationDefinitions()
+    {
+        Assume.That(Configuration.TARGET_XARCH);
+
+        WithAllocator((compiler, allocator) => {
+            SetLocals(compiler, allocator,
+                new LclVarDsc { Type = TYP_INT, _varIndex = 0, lvTracked = true, lvLRACandidate = true },
+                new LclVarDsc { Type = TYP_INT, _varIndex = 1, lvTracked = true, lvLRACandidate = true });
+            var low = compiler.gtNewIconNode(TYP_INT, 1);
+            var high = compiler.gtNewIconNode(TYP_INT, 2);
+            var divisor = compiler.gtNewIconNode(TYP_INT, 3);
+            var source = new GenTreeHWIntrinsic(TYP_STRUCT, NI_X86Base_DivRem, TYP_INT, 0,
+                low, high, divisor);
+            ReferenceBuildLocation(allocator) = 2;
+            var firstDefinition = BuildDef(allocator, source, SRBM_NONE, 0);
+            var secondDefinition = BuildDef(allocator, source, SRBM_NONE, 1);
+            var store = compiler.gtNewStoreLclVarsNode(source, 2);
+            store.GetDestination(0).LclNum = 0;
+            store.GetDestination(1).LclNum = 1;
+            ReferenceBuildLocation(allocator) = 4;
+
+            Assert.That(BuildStoreLclVars(allocator, store), Is.EqualTo(2));
+
+            var firstUse = firstDefinition.nextRefPosition;
+            var secondUse = secondDefinition.nextRefPosition;
+            Assert.That(firstUse?.refType, Is.EqualTo(RefType.RefTypeUse));
+            Assert.That(secondUse?.refType, Is.EqualTo(RefType.RefTypeUse));
+            Assert.That(firstUse?.nodeLocation, Is.EqualTo(4));
+            Assert.That(secondUse?.nodeLocation, Is.EqualTo(6));
+            Assert.That(firstUse?.getInterval(), Is.SameAs(firstDefinition.getInterval()));
+            Assert.That(secondUse?.getInterval(), Is.SameAs(secondDefinition.getInterval()));
+            Assert.That(allocator.localVarIntervals![0]?.lastRefPosition?.nodeLocation, Is.EqualTo(5));
+            Assert.That(allocator.localVarIntervals[1]?.lastRefPosition?.nodeLocation, Is.EqualTo(7));
+            Assert.That(LiveVariables(allocator)[0] & 3, Is.EqualTo((nint)3));
         });
     }
 
@@ -80,24 +119,21 @@ internal static unsafe class LinearScanLocalStoreAndReturnTests
                 new LclVarDsc { Type = TYP_STRUCT, Layout = layout, lvPromoted = true,
                     lvFieldLclStart = 1, lvFieldCnt = 2 },
                 new LclVarDsc { Type = TYP_BYTE, _varIndex = 0, lvTracked = true, lvLRACandidate = true },
-                new LclVarDsc { Type = TYP_INT, _varIndex = 1, lvTracked = true, lvLRACandidate = true },
-                new LclVarDsc { Type = TYP_STRUCT, Layout = layout, lvPromoted = true,
-                    lvFieldLclStart = 4, lvFieldCnt = 2 },
-                new LclVarDsc { Type = TYP_BYTE, _varIndex = 2, lvTracked = true, lvLRACandidate = true },
-                new LclVarDsc { Type = TYP_INT, _varIndex = 3, lvTracked = true, lvLRACandidate = true });
-            var source = new GenTreeLclVar(TYP_STRUCT, 3);
-            source.SetMultiReg();
+                new LclVarDsc { Type = TYP_INT, _varIndex = 1, lvTracked = true, lvLRACandidate = true });
+            var source = CreateIntDivRem(compiler);
+            ReferenceBuildLocation(allocator) = 2;
+            var firstSourceDefinition = BuildDef(allocator, source, SRBM_NONE, 0);
+            var secondSourceDefinition = BuildDef(allocator, source, SRBM_NONE, 1);
             var store = new GenTreeLclVar(TYP_STRUCT, 0, source);
-            store.SetMultiReg();
+            store.SetMultiRegStore();
             ReferenceBuildLocation(allocator) = 4;
 
             Assert.That(BuildStoreLoc(allocator, store), Is.EqualTo(2));
             var byteRegisters = AvailableIntRegs(allocator) & ~RBM_NON_BYTE_REGS.IntRegSet;
-            Assert.That(allocator.localVarIntervals![2]?.lastRefPosition?.registerAssignment,
+            Assert.That(firstSourceDefinition.nextRefPosition?.registerAssignment, Is.EqualTo(byteRegisters));
+            Assert.That(allocator.localVarIntervals![0]?.lastRefPosition?.registerAssignment,
                 Is.EqualTo(byteRegisters));
-            Assert.That(allocator.localVarIntervals[0]?.lastRefPosition?.registerAssignment,
-                Is.EqualTo(byteRegisters));
-            Assert.That(allocator.localVarIntervals[3]?.lastRefPosition?.registerAssignment,
+            Assert.That(secondSourceDefinition.nextRefPosition?.registerAssignment,
                 Is.EqualTo(AvailableIntRegs(allocator)));
         });
     }
@@ -303,22 +339,23 @@ internal static unsafe class LinearScanLocalStoreAndReturnTests
                 new LclVarDsc { Type = TYP_STRUCT, Layout = layout, lvPromoted = true,
                     lvFieldLclStart = 1, lvFieldCnt = 2 },
                 new LclVarDsc { Type = TYP_INT, _varIndex = 0, lvTracked = true, lvLRACandidate = true },
-                new LclVarDsc { Type = TYP_LONG, _varIndex = 1, lvTracked = true, lvLRACandidate = true },
-                new LclVarDsc { Type = TYP_STRUCT, Layout = layout, lvPromoted = true,
-                    lvFieldLclStart = 4, lvFieldCnt = 2 },
-                new LclVarDsc { Type = TYP_INT, _varIndex = 2, lvTracked = true, lvLRACandidate = true },
-                new LclVarDsc { Type = TYP_LONG, _varIndex = 3, lvTracked = true, lvLRACandidate = true });
+                new LclVarDsc { Type = TYP_INT, _varIndex = 1, lvTracked = true, lvLRACandidate = true },
+                new LclVarDsc { Type = TYP_STRUCT, Layout = layout });
 
-            var source = new GenTreeLclVar(TYP_STRUCT, 3) { IsContained = containedSource };
+            var source = containedSource
+                ? (GenTree)new GenTreeLclVar(TYP_STRUCT, 3) { IsContained = true }
+                : CreateIntDivRem(compiler);
+            RefPosition? firstSourceDefinition = null;
+            RefPosition? secondSourceDefinition = null;
             if (!containedSource)
             {
-                source.SetMultiReg();
-                source.SetLastUse(0, true);
-                source.SetLastUse(1, true);
+                ReferenceBuildLocation(allocator) = 2;
+                firstSourceDefinition = BuildDef(allocator, source, SRBM_NONE, 0);
+                secondSourceDefinition = BuildDef(allocator, source, SRBM_NONE, 1);
             }
 
             var store = new GenTreeLclVar(TYP_STRUCT, 0, source);
-            store.SetMultiReg();
+            store.SetMultiRegStore();
             ReferenceBuildLocation(allocator) = 4;
 
             Assert.That(BuildStoreLoc(allocator, store), Is.EqualTo(containedSource ? 0 : 2));
@@ -331,8 +368,8 @@ internal static unsafe class LinearScanLocalStoreAndReturnTests
             Assert.That(LiveVariables(allocator)[0] & 3, Is.EqualTo((nint)3));
             if (!containedSource)
             {
-                var firstUse = allocator.localVarIntervals[2]!.lastRefPosition;
-                var secondUse = allocator.localVarIntervals[3]!.lastRefPosition;
+                var firstUse = firstSourceDefinition?.nextRefPosition;
+                var secondUse = secondSourceDefinition?.nextRefPosition;
                 Assert.That(firstUse?.nodeLocation, Is.EqualTo(4));
                 Assert.That(secondUse?.nodeLocation, Is.EqualTo(6));
                 Assert.That(firstUse?.registerAssignment, Is.EqualTo(AvailableIntRegs(allocator)));
@@ -358,7 +395,7 @@ internal static unsafe class LinearScanLocalStoreAndReturnTests
             ReferenceBuildLocation(allocator) = 2;
             var sourceDefinition = BuildDef(allocator, source, SRBM_NONE, 0);
             var store = new GenTreeLclVar(TYP_STRUCT, 0, source);
-            store.SetMultiReg();
+            store.SetMultiRegStore();
             ReferenceBuildLocation(allocator) = 4;
 
             Assert.That(BuildStoreLoc(allocator, store), Is.EqualTo(1));
@@ -481,7 +518,7 @@ internal static unsafe class LinearScanLocalStoreAndReturnTests
     }
 
     [Test]
-    public static void NonCandidateStoreOfMultiRegisterLocalUsesAllSourceFields()
+    public static void NonCandidateStoreOfMultiRegisterValueUsesAllSourceRegisters()
     {
         WithAllocator((compiler, allocator) => {
             compiler.lvaEnregMultiRegVars = true;
@@ -491,14 +528,16 @@ internal static unsafe class LinearScanLocalStoreAndReturnTests
                 new LclVarDsc { Type = TYP_INT, _varIndex = 0, lvTracked = true, lvLRACandidate = true },
                 new LclVarDsc { Type = TYP_LONG, _varIndex = 1, lvTracked = true, lvLRACandidate = true },
                 new LclVarDsc { Type = TYP_STRUCT, Layout = new ClassLayout(16) });
-            var source = new GenTreeLclVar(TYP_STRUCT, 0);
-            source.SetMultiReg();
+            var source = CreateIntDivRem(compiler);
+            ReferenceBuildLocation(allocator) = 2;
+            var firstSourceDefinition = BuildDef(allocator, source, SRBM_NONE, 0);
+            var secondSourceDefinition = BuildDef(allocator, source, SRBM_NONE, 1);
             var store = new GenTreeLclVar(TYP_STRUCT, 3, source);
             ReferenceBuildLocation(allocator) = 4;
 
             Assert.That(BuildStoreLoc(allocator, store), Is.EqualTo(2));
-            var firstUse = allocator.localVarIntervals![0]!.lastRefPosition;
-            var secondUse = allocator.localVarIntervals[1]!.lastRefPosition;
+            var firstUse = firstSourceDefinition.nextRefPosition;
+            var secondUse = secondSourceDefinition.nextRefPosition;
             Assert.That(firstUse?.refType, Is.EqualTo(RefType.RefTypeUse));
             Assert.That(secondUse?.refType, Is.EqualTo(RefType.RefTypeUse));
             Assert.That(firstUse?.nodeLocation, Is.EqualTo(4));
@@ -524,6 +563,15 @@ internal static unsafe class LinearScanLocalStoreAndReturnTests
             Assert.That(firstDefinition.nextRefPosition?.registerAssignment, Is.EqualTo(SRBM_INTRET));
             Assert.That(allocator.refPositions.FindAll(reference => reference.refType is RefType.RefTypeKill), Is.Empty);
         });
+    }
+
+    private static GenTreeHWIntrinsic CreateIntDivRem(Compiler compiler)
+    {
+        var low = compiler.gtNewIconNode(TYP_INT, 1);
+        var high = compiler.gtNewIconNode(TYP_INT, 2);
+        var divisor = compiler.gtNewIconNode(TYP_INT, 3);
+        return new GenTreeHWIntrinsic(TYP_STRUCT, NI_X86Base_DivRem, TYP_INT, 0,
+            low, high, divisor);
     }
 
     private static void SetLocals(Compiler compiler, LinearScan allocator, params LclVarDsc[] locals)
@@ -591,6 +639,9 @@ internal static unsafe class LinearScanLocalStoreAndReturnTests
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "buildStoreLoc")]
     private static extern int BuildStoreLoc(LinearScan allocator, GenTreeLclVarCommon store);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "buildStoreLclVars")]
+    private static extern int BuildStoreLclVars(LinearScan allocator, GenTreeStoreLclVars store);
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "buildReturn")]
     private static extern int BuildReturn(LinearScan allocator, GenTree tree);

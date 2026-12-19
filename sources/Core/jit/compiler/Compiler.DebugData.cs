@@ -289,6 +289,8 @@ public partial class Compiler
                 "STRESS_POISON_IMPLICIT_BYREFS"u8.ToArray(),
                 "STRESS_THREE_OPT_LAYOUT"u8.ToArray(),
                 "STRESS_GET_RANGE"u8.ToArray(),
+                "STRESS_KNOWNBITS_BUDGET"u8.ToArray(),
+                "STRESS_KNOWNBITS_RELOPS"u8.ToArray(),
                 "STRESS_COUNT"u8.ToArray(),
             ];
         }

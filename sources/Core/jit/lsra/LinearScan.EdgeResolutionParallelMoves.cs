@@ -311,6 +311,17 @@ public sealed partial class LinearScan
                 sourceIntervals[(int)original] = null;
                 location[(int)original] = REG_NA;
 
+                if (Configuration.TARGET_ARM && (from == original) &&
+                    (source[(int)from] == REG_NA) && (interval.registerType is TYP_DOUBLE))
+                {
+                    assert(genIsValidDoubleReg(from));
+                    if (!targetsFromStack.IsSet(from) ||
+                        (stackToRegIntervals[(int)from]?.registerType is not TYP_DOUBLE))
+                    {
+                        AddOtherHalfRegToReady(from + 1);
+                    }
+                }
+
                 if (from == original)
                 {
                     if (source[(int)from] != REG_NA && !targetsFromStack.IsSet(from))

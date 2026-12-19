@@ -20,7 +20,7 @@ public sealed partial class CodeGen
 
         // If this is a register candidate that has been spilled, genConsumeReg() will reload it at its use.
         // Otherwise, if it's not in a register, we load it here.
-        if (!isRegCandidate && !tree.IsMultiReg && ((tree.Flags & GTF_SPILLED) == 0))
+        if (!isRegCandidate && ((tree.Flags & GTF_SPILLED) == 0))
         {
             assert(targetType is not TYP_STRUCT);
 
@@ -100,7 +100,7 @@ public sealed partial class CodeGen
         }
 
         ref var varDsc = ref _compiler.lvaGetDesc(lclNode.LclNum);
-        if (lclNode.IsMultiReg)
+        if (lclNode.IsMultiRegStore)
         {
             assert(varTypeIsSimd(data.Type));
 
@@ -202,6 +202,7 @@ public sealed partial class CodeGen
         }
 
         genUpdateLifeStore(lclNode, targetReg, ref varDsc);
+        genReportSameRegGCStore(targetType, data, dataReg, targetReg);
     }
 
     private void genStoreLclTypeSimd12Arm64(GenTreeLclVarCommon treeNode)

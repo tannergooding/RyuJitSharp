@@ -93,7 +93,6 @@ public partial class Compiler
 
             var firstBlock = clause.ebdHndBeg;
             var lastBlock = clause.ebdHndLast;
-            var nextBlock = lastBlock.Next;
             var regionBBCount = 0;
             var regionStmtCount = 0;
             var hasFinallyRet = false;
@@ -144,7 +143,7 @@ public partial class Compiler
                 continue;
             }
 
-            const int stmtCountLimit = 15;
+            const int stmtCountLimit = 14;
             if (regionStmtCount > stmtCountLimit)
             {
                 JITDUMP($"Finally in EH#{xtnum} has {regionStmtCount} statements, " +
@@ -159,6 +158,11 @@ public partial class Compiler
             var lastTry = clause.ebdTryLast;
             assert(firstTry.TryIndex == xtnum);
             assert(bbInTryRegions(xtnum, lastTry));
+            const int maxClonesPerFinally = 3;
+            var cloneIter = 0;
+
+        cloneAgain:
+            var nextBlock = lastBlock.Next;
             BasicBlock? normalCallFinally = null;
             BasicBlock? normalContinuation = null;
             var cloneInsertAfter = lastTry;
@@ -171,6 +175,16 @@ public partial class Compiler
                     {
                         var jumpDest = block.Kind is BBJ_ALWAYS or BBJ_CALLFINALLYRET ? block.Target : null;
                         if ((jumpDest is null) || !jumpDest.isBBCallFinallyPair || (jumpDest.Target != firstBlock))
+                        {
+                            if (block == firstTry)
+                            {
+                                break;
+                            }
+
+                            goto tryBlockIncrement;
+                        }
+
+                        if ((cloneIter > 0) && jumpDest.isRunRarely)
                         {
                             if (block == firstTry)
                             {
@@ -363,14 +377,6 @@ public partial class Compiler
                         assert(!clone.HasInitializedTarget);
                         if (block.Kind is BBJ_EHFINALLYRET)
                         {
-                            var ret = clone.LastStmt;
-                            if (ret is null)
-                            {
-                                JitExceptionHelpers.ThrowInvalidOperationException(FatalJitErrorCode.FinallyReturnRequiresAStatement2);
-                            }
-
-                            assert(ret.RootNode.Oper is GT_RETFILT);
-                            fgRemoveStmt(clone, ret);
                             var edge = fgAddRefPred(normalContinuation, clone);
                             clone.SetKindAndTargetEdge(BBJ_ALWAYS, edge);
                         }
@@ -533,6 +539,11 @@ public partial class Compiler
 
             JITDUMP($"\nDone with EH#{xtnum}\n\n");
             cloneCount++;
+
+            if (!retargetedAllCalls && (++cloneIter < maxClonesPerFinally))
+            {
+                goto cloneAgain;
+            }
         }
 
         if (cloneCount > 0)

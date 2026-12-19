@@ -45,8 +45,6 @@ internal static class EHCleanupTests
             var ehfEdge = compiler.fgAddRefPred(leave, handler);
             ehfEdge.Likelihood = 1.0;
             handler.SetEhf(new BBJumpTable([ehfEdge]));
-            compiler.fgInsertStmtAtEnd(handler,
-                compiler.fgNewStmtFromTree(new GenTreeUnOp(GT_RETFILT, TYP_VOID, null)));
             tryBlock.TryIndex = 0;
             handler.HndIndex = 0;
             handler.CatchType = bbCatchType.BBCT_FINALLY;
@@ -56,6 +54,7 @@ internal static class EHCleanupTests
             callFinally.setBBProfileWeight(25);
             continuation.setBBProfileWeight(100);
             Clause(compiler, EH_HANDLER_FINALLY, tryBlock, tryBlock, handler, handler);
+            compiler.fgInsertStmtAtEnd(handler, compiler.fgNewStmtFromTree(compiler.gtNewNothingNode()));
 
             Assert.That(RemoveEmptyFinally(compiler), Is.EqualTo(PhaseStatus.MODIFIED_EVERYTHING));
             Assert.That(compiler.compHndBBtabCount, Is.Zero);
@@ -94,8 +93,6 @@ internal static class EHCleanupTests
             var ehfEdge = compiler.fgAddRefPred(leave, handler);
             ehfEdge.Likelihood = 1.0;
             handler.SetEhf(new BBJumpTable([ehfEdge]));
-            compiler.fgInsertStmtAtEnd(handler,
-                compiler.fgNewStmtFromTree(new GenTreeUnOp(GT_RETFILT, TYP_VOID, null)));
             tryBlock.TryIndex = 0;
             handler.HndIndex = 0;
             handler.CatchType = bbCatchType.BBCT_FINALLY;

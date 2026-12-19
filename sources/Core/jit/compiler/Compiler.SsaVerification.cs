@@ -85,7 +85,7 @@ public partial class Compiler
             public readonly GenTree.VisitResult Visit<TDef>(TDef def) where TDef : struct, ILocalDef
             {
                 var defNode = def.DefNode;
-                var isUse = (defNode.Flags & GTF_VAR_USEASG) != 0;
+                var isUse = (def.Flags & GTF_VAR_USEASG) != 0;
                 var lclNum = def.LclNum;
                 ref var varDsc = ref _checker._compiler.lvaGetDesc(lclNum);
 
@@ -201,7 +201,7 @@ public partial class Compiler
             _ = tree.VisitLogicalLocalDefs(_compiler, ref visitor);
         }
 
-        private void ProcessUse(GenTreeLclVarCommon tree, int lclNum, int ssaNum)
+        private void ProcessUse(GenTree tree, int lclNum, int ssaNum)
         {
             ref var varDsc = ref _compiler.lvaGetDesc(lclNum);
             if (!varDsc.lvInSsa)

@@ -578,6 +578,12 @@ public enum CorInfoHelpFunc
     /// <summary>Update 64-bit method profile for a vtable call site.</summary>
     CORINFO_HELP_VTABLEPROFILE64,
 
+    /// <summary>Update 32-bit method-instantiation profile for a generic virtual call site.</summary>
+    CORINFO_HELP_METHODPROFILE32,
+
+    /// <summary>Update 64-bit method-instantiation profile for a generic virtual call site.</summary>
+    CORINFO_HELP_METHODPROFILE64,
+
     /// <summary>Update 32-bit block or edge count profile.</summary>
     CORINFO_HELP_COUNTPROFILE32,
 

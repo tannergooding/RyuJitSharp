@@ -196,6 +196,35 @@ internal static unsafe class TailCallMorphTests
         });
     }
 
+    [Test]
+    public static void RecursiveLoopPreservesTheReceiverNullCheck()
+    {
+        WithCompiler((compiler, _, block) => {
+            compiler.info.compIsStatic = false;
+            compiler.info.compThisArg = 0;
+            compiler.lvaTable[0].Type = TYP_REF;
+
+            var call = NewRecursiveCall(compiler);
+            call.Flags |= GTF_CALL_NULLCHECK;
+            var thisArgument = call.Args.PushBack(NewCallArg.CreateForPrimitive(compiler.gtNewLclvNode(TYP_REF, 0))
+                .WithWellKnownArg(WellKnownArg.ThisPointer));
+            var valueArgument = call.Args.PushBack(
+                NewCallArg.CreateForPrimitive(compiler.gtNewLclvNode(TYP_INT, 1)));
+            Assert.That(call.Args.HasThisPointer, Is.True);
+            Assert.That(thisArgument.WellKnownArg, Is.EqualTo(WellKnownArg.ThisPointer));
+            Assert.That(valueArgument.WellKnownArg, Is.EqualTo(WellKnownArg.None));
+            compiler.fgInsertStmtAtEnd(block, compiler.gtNewStmt(call));
+
+            compiler.fgMorphRecursiveFastTailCallIntoLoop(block, call);
+
+            var nullCheck = block.FirstStmt?.RootNode.AsIndir()
+                ?? throw new AssertionException("Recursive loop did not preserve the receiver null check.");
+            Assert.That(nullCheck.Oper, Is.EqualTo(GT_NULLCHECK));
+            Assert.That(nullCheck.Addr.AsLclVar().LclNum, Is.EqualTo(compiler.info.compThisArg));
+            Assert.That(block.Statements.Count(), Is.EqualTo(1));
+        });
+    }
+
     [TestCase(TYP_VOID)]
     [TestCase(TYP_BYTE)]
     public static void DispatcherPreservesReturnStorageAndArgumentOrder(var_types returnType)

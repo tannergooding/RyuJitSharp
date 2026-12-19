@@ -21,13 +21,13 @@ public partial class Compiler
             StrengthReductionContext context, GenTreeLclVarCommon primaryLocal, ScevAddRec primaryIV)
             : PerLoopInfo.IOccurrenceVisitor<InitializeCursorsVisitor>
         {
-            public bool Visit(BasicBlock block, Statement statement, GenTreeLclVarCommon tree)
+            public bool Visit(BasicBlock block, Statement statement, GenTree tree)
             {
-                if (context.IsUseExpectedToBeRemoved(block, statement, tree))
+                if (context.IsUseExpectedToBeRemoved(block, statement, primaryLocal.LclNum))
                 {
                     return true;
                 }
-                if (tree.Oper is not GT_LCL_VAR || tree.SsaNum != primaryLocal.SsaNum)
+                if (tree.Oper is not GT_LCL_VAR || tree.AsLclVar().SsaNum != primaryLocal.SsaNum)
                 {
                     return false;
                 }
@@ -55,13 +55,13 @@ public partial class Compiler
         {
             public int NumCreated;
 
-            public bool Visit(BasicBlock block, Statement statement, GenTreeLclVarCommon use)
+            public bool Visit(BasicBlock block, Statement statement, GenTree use)
             {
                 if (use == parent)
                 {
                     return true;
                 }
-                if ((use.Oper is not GT_LCL_VAR) || (use.SsaNum != storedLocal.SsaNum))
+                if ((use.Oper is not GT_LCL_VAR) || (use.AsLclVar().SsaNum != storedLocal.SsaNum))
                 {
                     return false;
                 }
@@ -113,9 +113,9 @@ public partial class Compiler
             return true;
         }
 
-        private bool IsUseExpectedToBeRemoved(BasicBlock block, Statement stmt, GenTreeLclVarCommon tree)
+        private bool IsUseExpectedToBeRemoved(BasicBlock block, Statement stmt, int primaryIVLclNum)
         {
-            if (_compiler.optIsUpdateOfIVWithoutSideEffects(stmt.RootNode, tree.LclNum))
+            if (_compiler.optIsUpdateOfIVWithoutSideEffects(stmt.RootNode, primaryIVLclNum))
             {
                 return true;
             }

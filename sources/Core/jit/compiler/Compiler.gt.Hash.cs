@@ -134,6 +134,18 @@ public partial class Compiler
                                 break;
                             }
 
+                            case GT_STORE_LCL_VARS:
+                            {
+                                var store = tree.AsStoreLclVars();
+                                for (var index = 0; index < store.Count; index++)
+                                {
+                                    var destination = store.GetDestination(index);
+                                    hash = genTreeHashAdd(hash, (uint)destination.LclNum);
+                                    hash = genTreeHashAdd(hash, destination.Offset);
+                                }
+                                break;
+                            }
+
                             case GT_STORE_LCL_FLD:
                             {
                                 var field = tree.AsLclFld();

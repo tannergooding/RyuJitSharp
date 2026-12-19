@@ -2,6 +2,7 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using NUnit.Framework;
 using static RyuJitSharp.genTreeOps;
 using static RyuJitSharp.var_types;
@@ -162,6 +163,42 @@ internal static unsafe class InlineArgumentTests
             }
 
             Assert.That(last.NextStmt, Is.Null);
+        });
+    }
+
+    [Test]
+    public static void InlinePreludeNullCheckPrecedesClassInitializationWhenReceiverWasDereferenced()
+    {
+        WithCompiler((compiler, inlinee, info) => {
+            var call = info.iciCall ?? throw new InvalidOperationException("Missing call.");
+            call.Flags |= GenTreeFlags.GTF_CALL_NULLCHECK;
+            var receiver = call.Args.PushBack(NewCallArg.CreateForPrimitive(compiler.gtNewZeroConNode(TYP_REF)).WithWellKnownArg(WellKnownArg.ThisPointer));
+            var argument = call.Args.PushBack(NewCallArg.CreateForPrimitive(compiler.gtNewIconNode(TYP_INT, 5)));
+            info.argCnt = 2;
+            info.thisDereferencedFirst = true;
+            info.inlArgInfo[0] = new InlArgInfo { arg = receiver, argIsInvariant = true };
+            info.lclVarInfo[0].lclTypeInfo = TYP_REF;
+            info.inlArgInfo[1] = TempArg(argument, 1);
+            info.inlineCandidateInfo.initClassResult = CorInfoInitClassResult.CORINFO_INITCLASS_USE_HELPER;
+            info.inlineCandidateInfo.exactContextHandle = (CORINFO_CONTEXT_STRUCT_*)((nuint)0x2000 | (nuint)CorInfoContextFlags.CORINFO_CONTEXTFLAGS_CLASS);
+            ICorJitInfo.Vtbl<ICorJitInfo> vtable = default;
+            vtable.Base.embedClassHandle = &EmbedClassHandle;
+            vtable.Base.Base.getSharedCCtorHelper = &GetSharedCCtorHelper;
+            vtable.Base.Base.getClassAttribs = &GetClassAttribs;
+            var jitInfo = new ICorJitInfo { lpVtbl = &vtable };
+            compiler.info.compCompHnd = &jitInfo;
+
+            var last = compiler.fgInlinePrependStatements(info);
+            var setup = info.iciStmt?.NextStmt ?? throw new InvalidOperationException("Missing argument setup.");
+            var nullCheck = setup.NextStmt ?? throw new InvalidOperationException("Missing receiver null check.");
+            var classInitialization = nullCheck.NextStmt ?? throw new InvalidOperationException("Missing class initialization.");
+
+            Assert.That(setup.RootNode.Oper, Is.EqualTo(GT_STORE_LCL_VAR));
+            Assert.That(nullCheck.RootNode.Oper, Is.EqualTo(GT_NULLCHECK));
+            Assert.That(nullCheck.RootNode.AsUnOp().Op1.IsIntegralConst(0), Is.True);
+            Assert.That(classInitialization.RootNode.AsCall().HelperNum, Is.EqualTo(CorInfoHelpFunc.CORINFO_HELP_INITCLASS));
+            Assert.That(classInitialization.NextStmt, Is.Null);
+            Assert.That(last, Is.SameAs(classInitialization));
         });
     }
 
@@ -353,6 +390,21 @@ internal static unsafe class InlineArgumentTests
 
     private static InlArgInfo TempArg(CallArg arg, int local)
         => new() { arg = arg, argTmpNum = local, argHasTmp = true, argIsUsed = true };
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
+    private static CORINFO_CLASS_STRUCT_* EmbedClassHandle(ICorJitInfo* self, CORINFO_CLASS_STRUCT_* cls, void** indirection)
+    {
+        *indirection = null;
+        return cls;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
+    private static CorInfoHelpFunc GetSharedCCtorHelper(ICorJitInfo* self, CORINFO_CLASS_STRUCT_* cls)
+        => CorInfoHelpFunc.CORINFO_HELP_INITCLASS;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
+    private static CorInfoFlag GetClassAttribs(ICorJitInfo* self, CORINFO_CLASS_STRUCT_* cls)
+        => 0;
 
     private static void WithCompiler(Action<Compiler, Compiler, InlineInfo> action)
     {

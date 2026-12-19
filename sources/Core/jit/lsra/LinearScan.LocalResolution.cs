@@ -7,7 +7,7 @@ namespace RyuJitSharp;
 
 public sealed partial class LinearScan
 {
-    private void resolveLocalRef(BasicBlock? block, GenTreeLclVar? treeNode, RefPosition currentRefPosition)
+    private void resolveLocalRef(BasicBlock? block, GenTree? treeNode, RefPosition currentRefPosition)
     {
         if ((block is null) != (treeNode is null) || !_enregisterLocalVars)
         {
@@ -45,7 +45,7 @@ public sealed partial class LinearScan
                 }
                 assert(getVarReg(inMap, local._varIndex) == REG_STK);
                 currentRefPosition.registerAssignment = SRBM_NONE;
-                writeLocalReg(treeNode, interval.varNum, REG_NA);
+                writeLocalReg(treeNode, interval.varNum, REG_NA, currentRefPosition.getMultiRegIdx());
             }
         }
 
@@ -69,7 +69,7 @@ public sealed partial class LinearScan
                     FatalJitException.ThrowFatalJitException(CORJIT_INTERNALERROR, FatalJitErrorCode.ContainedLocalUseRequiresItsTreeNode);
                     return;
                 }
-                if (!treeNode.IsMultiReg)
+                if (!treeNode.IsMultiRegStoreLclVar)
                 {
                     treeNode.IsContained = true;
                 }
@@ -125,8 +125,8 @@ public sealed partial class LinearScan
 
             if (treeNode is not null)
             {
-                treeNode.Flags |= GTF_SPILLED;
-                if (treeNode.IsMultiReg)
+                addLocalRefFlags(treeNode, currentRefPosition.getMultiRegIdx(), GTF_SPILLED);
+                if (treeNode.IsMultiRegStoreLclVar)
                 {
                     treeNode.SetRegSpillFlagByIdx(GTF_SPILLED, currentRefPosition.multiRegIdx);
                 }
@@ -135,15 +135,15 @@ public sealed partial class LinearScan
                     if (currentRefPosition.RegOptional())
                     {
                         interval.physReg = REG_NA;
-                        writeLocalReg(treeNode, interval.varNum, REG_NA);
-                        treeNode.Flags &= ~GTF_SPILLED;
+                        writeLocalReg(treeNode, interval.varNum, REG_NA, currentRefPosition.getMultiRegIdx());
+                        removeLocalRefFlags(treeNode, currentRefPosition.getMultiRegIdx(), GTF_SPILLED);
                         treeNode.IsContained = true;
-                        assert(!treeNode.IsMultiReg);
+                        assert(!treeNode.IsMultiRegStoreLclVar);
                     }
                     else
                     {
-                        treeNode.Flags |= GTF_SPILL;
-                        if (treeNode.IsMultiReg)
+                        addLocalRefFlags(treeNode, currentRefPosition.getMultiRegIdx(), GTF_SPILL);
+                        if (treeNode.IsMultiRegStoreLclVar)
                         {
                             treeNode.SetRegSpillFlagByIdx(GTF_SPILL, currentRefPosition.multiRegIdx);
                         }
@@ -157,14 +157,14 @@ public sealed partial class LinearScan
         }
         else if (spillAfter && !RefTypeIsUse(currentRefPosition.refType) &&
             (treeNode is not null) &&
-            (!treeNode.IsMultiReg || treeNode.Data.IsMultiRegNode))
+            (!treeNode.IsMultiRegStoreLclVar || treeNode.Data.IsMultiRegNode))
         {
             // A pure definition can write directly to its stack home; a multi-reg
             // store with a scalar source still needs its extraction register.
             assert(interval.isSpilled);
             local.RegNum = REG_STK;
             interval.physReg = REG_NA;
-            writeLocalReg(treeNode, interval.varNum, REG_NA);
+            writeLocalReg(treeNode!, interval.varNum, REG_NA, currentRefPosition.getMultiRegIdx());
             if (currentRefPosition.singleDefSpill)
             {
                 local.lvSpillAtSingleDef = true;
@@ -182,7 +182,7 @@ public sealed partial class LinearScan
     );
                     return;
                 }
-                writeLocalReg(treeNode, interval.varNum, interval.physReg);
+                writeLocalReg(treeNode, interval.varNum, interval.physReg, currentRefPosition.getMultiRegIdx());
 
                 if (currentRefPosition.copyReg)
                 {
@@ -234,8 +234,8 @@ public sealed partial class LinearScan
             {
                 if (treeNode is not null)
                 {
-                    treeNode.Flags |= GTF_SPILL;
-                    if (treeNode.IsMultiReg)
+                    addLocalRefFlags(treeNode, currentRefPosition.getMultiRegIdx(), GTF_SPILL);
+                    if (treeNode.IsMultiRegStoreLclVar)
                     {
                         treeNode.SetRegSpillFlagByIdx(GTF_SPILL, currentRefPosition.multiRegIdx);
                     }
@@ -249,11 +249,11 @@ public sealed partial class LinearScan
             {
                 // EH write-through definitions stay available in a register while
                 // also writing the stack copy needed by exception edges.
-                treeNode.Flags |= GTF_SPILL;
+                addLocalRefFlags(treeNode, currentRefPosition.getMultiRegIdx(), GTF_SPILL);
                 if (!currentRefPosition.lastUse)
                 {
-                    treeNode.Flags |= GTF_SPILLED;
-                    if (treeNode.IsMultiReg)
+                    addLocalRefFlags(treeNode, currentRefPosition.getMultiRegIdx(), GTF_SPILLED);
+                    if (treeNode.IsMultiRegStoreLclVar)
                     {
                         treeNode.SetRegSpillFlagByIdx(GTF_SPILLED, currentRefPosition.multiRegIdx);
                     }
@@ -264,8 +264,8 @@ public sealed partial class LinearScan
             {
                 // Write the stack copy at the sole definition while keeping
                 // the value live in its register.
-                treeNode.Flags |= GTF_SPILL | GTF_SPILLED;
-                if (treeNode.IsMultiReg)
+                addLocalRefFlags(treeNode, currentRefPosition.getMultiRegIdx(), GTF_SPILL | GTF_SPILLED);
+                if (treeNode.IsMultiRegStoreLclVar)
                 {
                     treeNode.SetRegSpillFlagByIdx(GTF_SPILLED, currentRefPosition.multiRegIdx);
                 }

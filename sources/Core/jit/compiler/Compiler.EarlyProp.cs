@@ -150,9 +150,15 @@ public partial class Compiler
             return null;
         }
 
+        if (defStore.Oper is GT_STORE_LCL_VARS)
+        {
+            return null;
+        }
+
         assert(defStore.Oper.IsLocalStore);
         var defValue = defStore.Data;
-        if ((defStore.Oper is GT_STORE_LCL_VAR) && (defStore.LclNum == lclNum) &&
+        if ((defStore.Oper is GT_STORE_LCL_VAR) &&
+            (defStore.AsLclVarCommon().LclNum == lclNum) &&
             (defValue.Oper is GT_LCL_VAR))
         {
             var source = defValue.AsLclVarCommon();

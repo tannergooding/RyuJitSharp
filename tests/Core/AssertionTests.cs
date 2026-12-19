@@ -138,7 +138,8 @@ internal static unsafe class AssertionTests
                 Assert.That(BitOps.Count(traits, block.bbAssertionOut), Is.EqualTo((nint)2));
                 Assert.That(BitOps.IsMember(traits, block.bbAssertionOut, 2), Is.True);
                 Assert.That(BitOps.IsMember(traits, jumpOut[block.bbNum], 3), Is.True);
-                Assert.That(BitOps.IsMember(traits, jumpOut[predecessor.bbNum], 0), Is.EqualTo(capacity == 64));
+                Assert.That(BitOps.IsMember(traits, jumpOut[predecessor.bbNum], 0),
+                    Is.EqualTo(BitVecTraits.GetArrSize(traits) <= 1));
             });
 
             callback.StartMerge(block);
@@ -761,7 +762,16 @@ internal static unsafe class AssertionTests
             Assert.That(compiler.optNonNullAssertionProp_Call(assertions, call), Is.SameAs(call));
             Assert.That(call.Flags, Is.EqualTo(callFlags & ~(GTF_CALL_NULLCHECK | GTF_EXCEPT)));
             Assert.That(call.Flags & GTF_CALL, Is.Not.EqualTo(GTF_EMPTY));
-            Assert.That(compiler.optAssertionProp_Ind(assertions, indir, local ? null : compiler.gtNewStmt(indir)), Is.SameAs(indir));
+            var propagatedIndirection = compiler.optAssertionProp_Ind(assertions, indir, local ? null : compiler.gtNewStmt(indir));
+            if (local)
+            {
+                Assert.That(propagatedIndirection, Is.SameAs(indir));
+            }
+            else
+            {
+                Assert.That(propagatedIndirection, Is.Null);
+            }
+
             Assert.That(indir.Flags, Is.EqualTo((indirFlags & ~GTF_EXCEPT) | GTF_IND_NONFAULTING | GTF_ORDER_SIDEEFF));
             Assert.That(compiler.optNonNullAssertionProp_Ind(assertions, indir), Is.False);
         }, local);
@@ -1001,6 +1011,9 @@ internal static unsafe class AssertionTests
             var index = compiler.optAddAssertion(AssertionDsc.CreateVNNonNullAssertion(compiler, unknown));
             BitOps.AddElemD(traits, assertions, index - 1);
             Assert.That(compiler.optAssertionIsNonNull(local, assertions), Is.True);
+            var indirect = compiler.gtNewIndir(TYP_REF, compiler.gtNewIconNode(TYP_BYREF, 0x1000));
+            indirect._vnPair.SetBoth(unknown);
+            Assert.That(compiler.optAssertionIsNonNull(indirect, assertions), Is.True);
             var constant = compiler.gtNewIconHandleNode(0x1000, GTF_ICON_OBJ_HDL);
             constant._vnPair.SetBoth(handle);
             Assert.That(compiler.optAssertionIsNonNull(constant, null), Is.True);
@@ -1792,7 +1805,7 @@ internal static unsafe class AssertionTests
             Assert.That(compiler.optCreateAssertion(local, large, true), Is.Zero);
             var store = compiler.gtNewStoreLclVarNode(0, large);
             var index = compiler.optCreateAssertion(store, large, true);
-            Assert.That(compiler.optGetAssertion(index).Op2.IntConstant, Is.EqualTo((nint)0));
+            Assert.That(compiler.optGetAssertion(index).Op2.IntConstant, Is.EqualTo(0L));
             var other = compiler.gtNewLclvNode(TYP_INT, 1);
             Assert.That(compiler.optCreateAssertion(local, other, true), Is.Zero);
             compiler.lvaTable[0].lvIsParam = true;
@@ -1992,6 +2005,101 @@ internal static unsafe class AssertionTests
             Assert.That(info.HasAssertion, Is.True);
             Assert.That(compiler.optGetAssertion(info.AssertionIndex).Op2.Cns, Is.EqualTo(1));
             Assert.That(GenerateBounds(compiler, store, VNFunc.VNF_LT_UN, left, store.VNForIntCon(0)).HasAssertion, Is.False);
+        }, local: false);
+    }
+
+    [Test]
+    public static void KnownBitsAnalysisReadsFullWidthLongConstants()
+    {
+        WithCompiler(compiler => {
+            var store = new ValueNumStore(compiler);
+            compiler.vnStore = store;
+            var value = compiler.gtNewLconNode(long.MinValue);
+            Assert.That(value.IntegralValue, Is.EqualTo(long.MinValue));
+            value._vnPair.SetBoth(store.VNForLongCon(long.MinValue));
+
+            var isInRange = new KnownBitsAnalysis(compiler)
+                .IsInRange(value, long.MinValue, long.MinValue, null);
+            Assert.That(isInRange, Is.True);
+        }, local: false);
+    }
+
+    [TestCase(long.MinValue)]
+    [TestCase((long)int.MaxValue + 1)]
+    public static void LongConstantCloningAndBashingPreserveFullWidth(long value)
+    {
+        WithCompiler(compiler => {
+            compiler.vnStore = new ValueNumStore(compiler);
+            var constant = compiler.gtNewLconNode(value);
+            var clone = constant is GenTreeIntCon intConstant
+                ? compiler.gtCloneCnsInt(intConstant)
+                : compiler.gtCloneCnsLng((GenTreeLngCon)constant);
+            var bashed = compiler.gtBashTreeToConstLng(constant, value);
+            var bashedConstant = (GenTreeIntConCommon)bashed;
+
+            Assert.That(constant.IntegralValue, Is.EqualTo(value));
+            Assert.That(constant.FitsInI32, Is.EqualTo(Globals.FitsInI32(value)));
+            Assert.That(constant.IsIntegralConst(value), Is.True);
+            Assert.That(constant.IsIntegralConst(value + 1), Is.False);
+            Assert.That(clone.IntegralValue, Is.EqualTo(value));
+            Assert.That(bashedConstant.IntegralValue, Is.EqualTo(value));
+        }, local: false);
+    }
+
+    [TestCase(VNFunc.VNF_GT, -1, true, false)]
+    [TestCase(VNFunc.VNF_GT_UN, 0, false, false)]
+    [TestCase(VNFunc.VNF_GT_UN, 1, true, false)]
+    [TestCase(VNFunc.VNF_EQ, 1, false, false)]
+    [TestCase(VNFunc.VNF_LT, 1, true, true)]
+    public static void LongComparisonAssertionsRequireUsefulIntegralBounds(
+        VNFunc func, long constant, bool expected, bool constantOnLeft)
+    {
+        WithCompiler(compiler => {
+            var store = new ValueNumStore(compiler);
+            compiler.vnStore = store;
+            var valueVN = store.VNForExpr(null, TYP_LONG);
+            var constantVN = store.VNForLongCon(constant);
+            var leftVN = constantOnLeft ? constantVN : valueVN;
+            var rightVN = constantOnLeft ? valueVN : constantVN;
+            var relop = compiler.gtNewBinaryNode(
+                GT_GT, TYP_INT, compiler.gtNewLconNode(0), compiler.gtNewLconNode(constant));
+            relop._vnPair.SetBoth(store.VNForFuncNoFolding(TYP_INT, func, leftVN, rightVN));
+            var jump = compiler.gtNewUnaryNode(GT_JTRUE, TYP_VOID, relop);
+
+            var info = compiler.optCreateJTrueBoundsAssertion(jump);
+
+            Assert.That(info.HasAssertion, Is.EqualTo(expected));
+            if (expected)
+            {
+                var assertion = compiler.optGetAssertion(info.AssertionIndex);
+                Assert.That(assertion.Op1.VN, Is.EqualTo(valueVN));
+                Assert.That(assertion.Op2.VN, Is.EqualTo(constantVN));
+                Assert.That(assertion.Op2.IntConstant, Is.EqualTo(constant));
+            }
+        }, local: false);
+    }
+
+    [Test]
+    public static void LongComparisonAssertionsRespectTargetPointerWidth()
+    {
+        WithCompiler(compiler => {
+            var store = new ValueNumStore(compiler);
+            compiler.vnStore = store;
+            var valueVN = store.VNForExpr(null, TYP_LONG);
+            var constantVN = store.VNForLongCon((long)int.MaxValue + 1);
+            var relop = compiler.gtNewBinaryNode(
+                GT_GT, TYP_INT, compiler.gtNewLconNode(0), compiler.gtNewLconNode((long)int.MaxValue + 1));
+            relop._vnPair.SetBoth(store.VNForFuncNoFolding(TYP_INT, VNFunc.VNF_GT, valueVN, constantVN));
+            var jump = compiler.gtNewUnaryNode(GT_JTRUE, TYP_VOID, relop);
+
+            var info = compiler.optCreateJTrueBoundsAssertion(jump);
+
+            Assert.That(info.HasAssertion, Is.EqualTo(Configuration.TARGET_64BIT));
+            if (Configuration.TARGET_64BIT && info.HasAssertion)
+            {
+                var assertion = compiler.optGetAssertion(info.AssertionIndex);
+                Assert.That(assertion.Op2.IntConstant, Is.EqualTo((long)int.MaxValue + 1));
+            }
         }, local: false);
     }
 

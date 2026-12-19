@@ -257,14 +257,26 @@ public partial class Compiler
                 };
                 optCSEhash[hashIndex] = descriptor;
             }
+            else
+            {
+                if (Configuration.DEBUG && verbose)
+                {
+                    JITDUMP(
+                        $"CSE budget exhausted: untracked occurrence [{tree.TreeId:D6}] in {FMT_BB(compCurBB.bbNum)}, " +
+                        $"key {key:x}, cost {tree.CostEx}, weight {compCurBB.bbWeight:F6}\n");
+                }
+            }
             return 0;
         }
 
         if (optCSECandidateCount == MAX_CSE_CNT)
         {
+            Metrics.CseDeniedCount++;
             if (Configuration.DEBUG && verbose)
             {
-                jitprintf("Exceeded the MAX_CSE_CNT, not using tree:\n");
+                jitprintf(
+                    $"CSE budget exhausted: repeated occurrence [{tree.TreeId:D6}] in {FMT_BB(compCurBB.bbNum)}, " +
+                    $"key {key:x}, cost {tree.CostEx}, weight {compCurBB.bbWeight:F6}; no candidate slot:\n");
                 gtDispTree(tree);
             }
             return 0;

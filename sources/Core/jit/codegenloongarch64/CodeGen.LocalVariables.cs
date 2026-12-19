@@ -34,7 +34,9 @@ public sealed partial class CodeGen
 
         assert((tree.Flags & GTF_VAR_DEF) == 0);
 
-        if (!isRegCandidate && !tree.IsMultiReg && ((tree.Flags & GTF_SPILLED) == 0))
+        if (!isRegCandidate &&
+            (Configuration.TARGET_RISCV64 || !tree.IsMultiRegStore) &&
+            ((tree.Flags & GTF_SPILLED) == 0))
         {
             var targetType = varDsc.GetRegisterType(tree);
             assert(targetType is not TYP_STRUCT);
@@ -105,7 +107,7 @@ public sealed partial class CodeGen
         }
 
         ref var varDsc = ref _compiler.lvaGetDesc(lclNode.LclNum);
-        if (lclNode.IsMultiReg)
+        if (lclNode.IsMultiRegStore)
         {
             if (Configuration.TARGET_LOONGARCH64)
             {
@@ -198,6 +200,7 @@ public sealed partial class CodeGen
             }
 
             genProduceReg(lclNode);
+            genReportSameRegGCStore(targetType, data, dataReg, targetReg);
         }
     }
 

@@ -124,6 +124,16 @@ public partial class Liveness<TLiveness>
                             (use.User().Oper is GT_STOREIND or GT_STORE_BLK))
                         {
                             var store = use.User().AsIndir();
+                            var dataVisited = false;
+                            for (var current = node.Next; (current is not null) && (current != store); current = current.Next)
+                            {
+                                if (current == store.Data)
+                                {
+                                    dataVisited = true;
+                                    break;
+                                }
+                            }
+
                             if (TryRemoveDeadStoreLIR(store, node.AsLclVarCommon(), block))
                             {
                                 if (Configuration.DEBUG && _compiler.verbose)
@@ -134,6 +144,11 @@ public partial class Liveness<TLiveness>
                                 block.Remove(node);
                                 var data = store.Data;
                                 data.IsUnusedValue = true;
+                                if (dataVisited)
+                                {
+                                    _livenessChanged = true;
+                                }
+
                                 if (data.Oper.IsIndir)
                                 {
                                     var replacement = Lowering.TransformUnusedIndirection(data.AsIndir(), _compiler, block);
@@ -183,6 +198,18 @@ public partial class Liveness<TLiveness>
                                 next = replacement;
                             }
                         }
+                    }
+                    break;
+                }
+
+                case GT_STORE_LCL_VARS:
+                {
+                    var allDead = ComputeLifeLocal(life, keepAliveVars, node);
+                    if (TLiveness.EliminateDeadCode && allDead)
+                    {
+                        node.AsStoreLclVars().Data.IsUnusedValue = true;
+                        block.Remove(node);
+                        _compiler.fgStmtRemoved = true;
                     }
                     break;
                 }

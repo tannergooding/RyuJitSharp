@@ -33,8 +33,12 @@ internal static unsafe class InductionVariablePhaseTests
         compiler.compHndBBtab = [];
         compiler.info = new Compiler.Info();
         compiler.fgNodeThreading = NodeThreading.AllTrees;
-        compiler.lvaTable = [new LclVarDsc { Type = TYP_INT, lvTracked = true, _varIndex = 0 }];
-        compiler.lvaCount = 1;
+        compiler.lvaTable =
+        [
+            new LclVarDsc { Type = TYP_INT, lvTracked = true, _varIndex = 0 },
+            new LclVarDsc { Type = TYP_INT },
+        ];
+        compiler.lvaCount = 2;
         compiler.lvaTrackedCount = 1;
         compiler.lvaTrackedCountInSizeTUnits = 1;
         TestConfiguration.SetCompilerFullName(compiler, nameof(CountedLoopBecomesDownwardsAndUnusedPrimaryIVIsRemoved));
@@ -94,6 +98,22 @@ internal static unsafe class InductionVariablePhaseTests
             var updateStmt = compiler.fgNewStmtFromTree(update);
             compiler.fgInsertStmtAtEnd(latch, updateStmt);
 
+            var definedAddress = compiler.gtNewLclAddrNode(TYP_BYREF, 1, 0);
+            definedAddress.Flags |= GenTreeFlags.GTF_VAR_DEF;
+            if (TestConfiguration.IsDebug)
+            {
+                compiler.SetLocalDebugFlag(1, LocalDebugFlags.DefinedViaAddress, true);
+            }
+            var definingCall = compiler.gtNewCallNode(TYP_VOID, gtCallTypes.CT_USER_FUNC, null);
+            definingCall.Flags |= GenTreeFlags.GTF_ASG;
+            definingCall.SetIsAsync(default);
+            definingCall.GetAsyncInfo().DefinesResumedIndicator = true;
+            _ = definingCall.Args.PushBack(
+                NewCallArg.CreateForPrimitive(definedAddress).WithWellKnownArg(WellKnownArg.AsyncResumedDef));
+            Assert.That(compiler.gtCallGetDefinedAsyncResumedLclAddr(definingCall), Is.SameAs(definedAddress));
+            var definingStmt = compiler.fgNewStmtFromTree(definingCall);
+            compiler.fgInsertStmtAtEnd(latch, definingStmt);
+
             var currentForTest = compiler.gtNewLclvNode(TYP_INT, 0);
             currentForTest.SsaNum = current;
             var compare = compiler.gtNewBinaryNode(GT_LT, TYP_INT,
@@ -110,13 +130,19 @@ internal static unsafe class InductionVariablePhaseTests
             Assert.That(compiler._loops.NumLoops, Is.EqualTo(1));
             Assert.That(compiler._loops.GetLoopByIndex(0).GetPreheader(), Is.SameAs(preheader));
 
+            var loop = compiler._loops.GetLoopByIndex(0);
+            var loopInfo = new PerLoopInfo(compiler._loops);
+            Assert.That(loopInfo.VisitOccurrences(loop, 1, (_, _, node) => !ReferenceEquals(node, definingCall)),
+                Is.False);
+            compiler.fgRemoveStmt(latch, definingStmt);
+
             Assert.That(compiler.optInductionVariables(), Is.EqualTo(PhaseStatus.MODIFIED_EVERYTHING));
             Assert.That(compiler.Metrics.LoopsMadeDownwardsCounted, Is.EqualTo(1));
             Assert.That(compiler.Metrics.UnusedIVsRemoved, Is.EqualTo(1));
             Assert.That(compare.Oper, Is.EqualTo(GT_NE));
             Assert.That(compare.AsOp().Op2.IsIntegralConst(0), Is.True);
             Assert.That(header.FirstStmt, Is.SameAs(phiStmt));
-            Assert.That(preheader.LastStmt?.RootNode.AsLclVarCommon().LclNum, Is.EqualTo(1));
+            Assert.That(preheader.LastStmt?.RootNode.AsLclVarCommon().LclNum, Is.EqualTo(2));
             Assert.That(preheader.LastStmt?.RootNode.AsLclVarCommon().Data.AsIntConCommon().IntegralValue,
                 Is.EqualTo(6));
             Assert.That(updateStmt, Is.Not.SameAs(latch.FirstStmt));

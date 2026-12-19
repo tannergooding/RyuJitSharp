@@ -33,6 +33,7 @@ public partial struct JitMetrics
     public int RedundantBranchesEliminated;
     public int JumpThreadingsPerformed;
     public int CseCount;
+    public int CseDeniedCount;
     public int BasicBlocksAtCodegen;
     public double PerfScore;
     public long BytesAllocated;
@@ -76,8 +77,11 @@ public partial struct JitMetrics
     public int StackAllocatedArrays;
     public int LocalAssertionCount;
     public int LocalAssertionOverflow;
+    public int GlobalAssertionCount;
+    public int GlobalAssertionOverflow;
     public int MorphTrackedLocals;
     public int MorphLocals;
+    public int WasmLocals;
     public int EnumeratorGDVProvisionalNoEscape;
     public int EnumeratorGDVCanCloneToEnsureNoEscape;
     public int SuspensionPointsMerged;
@@ -110,6 +114,7 @@ public partial struct JitMetrics
         JitMetadata.report(compiler, nameof(RedundantBranchesEliminated), RedundantBranchesEliminated);
         JitMetadata.report(compiler, nameof(JumpThreadingsPerformed), JumpThreadingsPerformed);
         JitMetadata.report(compiler, nameof(CseCount), CseCount);
+        JitMetadata.report(compiler, nameof(CseDeniedCount), CseDeniedCount);
         JitMetadata.report(compiler, nameof(BasicBlocksAtCodegen), BasicBlocksAtCodegen);
         JitMetadata.report(compiler, nameof(PerfScore), PerfScore);
         JitMetadata.report(compiler, nameof(BytesAllocated), BytesAllocated);
@@ -153,8 +158,11 @@ public partial struct JitMetrics
         JitMetadata.report(compiler, nameof(StackAllocatedArrays), StackAllocatedArrays);
         JitMetadata.report(compiler, nameof(LocalAssertionCount), LocalAssertionCount);
         JitMetadata.report(compiler, nameof(LocalAssertionOverflow), LocalAssertionOverflow);
+        JitMetadata.report(compiler, nameof(GlobalAssertionCount), GlobalAssertionCount);
+        JitMetadata.report(compiler, nameof(GlobalAssertionOverflow), GlobalAssertionOverflow);
         JitMetadata.report(compiler, nameof(MorphTrackedLocals), MorphTrackedLocals);
         JitMetadata.report(compiler, nameof(MorphLocals), MorphLocals);
+        JitMetadata.report(compiler, nameof(WasmLocals), WasmLocals);
         JitMetadata.report(compiler, nameof(EnumeratorGDVProvisionalNoEscape), EnumeratorGDVProvisionalNoEscape);
         JitMetadata.report(compiler, nameof(EnumeratorGDVCanCloneToEnsureNoEscape), EnumeratorGDVCanCloneToEnsureNoEscape);
         JitMetadata.report(compiler, nameof(SuspensionPointsMerged), SuspensionPointsMerged);
@@ -189,6 +197,7 @@ public partial struct JitMetrics
         jitprintf($"{nameof(RedundantBranchesEliminated)}{new string(' ', NameMaxWidth + 5 - 27)}: {RedundantBranchesEliminated}\n");
         jitprintf($"{nameof(JumpThreadingsPerformed)}{new string(' ', NameMaxWidth + 5 - 23)}: {JumpThreadingsPerformed}\n");
         jitprintf($"{nameof(CseCount)}{new string(' ', NameMaxWidth + 5 - 8)}: {CseCount}\n");
+        jitprintf($"{nameof(CseDeniedCount)}{new string(' ', NameMaxWidth + 5 - 14)}: {CseDeniedCount}\n");
         jitprintf($"{nameof(BasicBlocksAtCodegen)}{new string(' ', NameMaxWidth + 5 - 20)}: {BasicBlocksAtCodegen}\n");
         jitprintf($"{nameof(PerfScore)}{new string(' ', NameMaxWidth + 5 - 9)}: {formatFloat(PerfScore, "F6")}\n");
         jitprintf($"{nameof(BytesAllocated)}{new string(' ', NameMaxWidth + 5 - 14)}: {BytesAllocated}\n");
@@ -232,8 +241,11 @@ public partial struct JitMetrics
         jitprintf($"{nameof(StackAllocatedArrays)}{new string(' ', NameMaxWidth + 5 - 20)}: {StackAllocatedArrays}\n");
         jitprintf($"{nameof(LocalAssertionCount)}{new string(' ', NameMaxWidth + 5 - 19)}: {LocalAssertionCount}\n");
         jitprintf($"{nameof(LocalAssertionOverflow)}{new string(' ', NameMaxWidth + 5 - 22)}: {LocalAssertionOverflow}\n");
+        jitprintf($"{nameof(GlobalAssertionCount)}{new string(' ', NameMaxWidth + 5 - 20)}: {GlobalAssertionCount}\n");
+        jitprintf($"{nameof(GlobalAssertionOverflow)}{new string(' ', NameMaxWidth + 5 - 23)}: {GlobalAssertionOverflow}\n");
         jitprintf($"{nameof(MorphTrackedLocals)}{new string(' ', NameMaxWidth + 5 - 18)}: {MorphTrackedLocals}\n");
         jitprintf($"{nameof(MorphLocals)}{new string(' ', NameMaxWidth + 5 - 11)}: {MorphLocals}\n");
+        jitprintf($"{nameof(WasmLocals)}{new string(' ', NameMaxWidth + 5 - 10)}: {WasmLocals}\n");
         jitprintf($"{nameof(EnumeratorGDVProvisionalNoEscape)}{new string(' ', NameMaxWidth + 5 - 32)}: {EnumeratorGDVProvisionalNoEscape}\n");
         jitprintf($"{nameof(EnumeratorGDVCanCloneToEnsureNoEscape)}{new string(' ', NameMaxWidth + 5 - 37)}: {EnumeratorGDVCanCloneToEnsureNoEscape}\n");
         jitprintf($"{nameof(SuspensionPointsMerged)}{new string(' ', NameMaxWidth + 5 - 22)}: {SuspensionPointsMerged}\n");
@@ -270,6 +282,7 @@ public partial struct JitMetrics
         root.Metrics.RedundantBranchesEliminated += inlineeCompiler.Metrics.RedundantBranchesEliminated;
         root.Metrics.JumpThreadingsPerformed += inlineeCompiler.Metrics.JumpThreadingsPerformed;
         root.Metrics.CseCount += inlineeCompiler.Metrics.CseCount;
+        root.Metrics.CseDeniedCount += inlineeCompiler.Metrics.CseDeniedCount;
         root.Metrics.BasicBlocksAtCodegen += inlineeCompiler.Metrics.BasicBlocksAtCodegen;
         root.Metrics.PerfScore += inlineeCompiler.Metrics.PerfScore;
         root.Metrics.BytesAllocated += inlineeCompiler.Metrics.BytesAllocated;
@@ -313,8 +326,11 @@ public partial struct JitMetrics
         root.Metrics.StackAllocatedArrays += inlineeCompiler.Metrics.StackAllocatedArrays;
         root.Metrics.LocalAssertionCount += inlineeCompiler.Metrics.LocalAssertionCount;
         root.Metrics.LocalAssertionOverflow += inlineeCompiler.Metrics.LocalAssertionOverflow;
+        root.Metrics.GlobalAssertionCount += inlineeCompiler.Metrics.GlobalAssertionCount;
+        root.Metrics.GlobalAssertionOverflow += inlineeCompiler.Metrics.GlobalAssertionOverflow;
         root.Metrics.MorphTrackedLocals += inlineeCompiler.Metrics.MorphTrackedLocals;
         root.Metrics.MorphLocals += inlineeCompiler.Metrics.MorphLocals;
+        root.Metrics.WasmLocals += inlineeCompiler.Metrics.WasmLocals;
         root.Metrics.EnumeratorGDVProvisionalNoEscape += inlineeCompiler.Metrics.EnumeratorGDVProvisionalNoEscape;
         root.Metrics.EnumeratorGDVCanCloneToEnsureNoEscape += inlineeCompiler.Metrics.EnumeratorGDVCanCloneToEnsureNoEscape;
         root.Metrics.SuspensionPointsMerged += inlineeCompiler.Metrics.SuspensionPointsMerged;

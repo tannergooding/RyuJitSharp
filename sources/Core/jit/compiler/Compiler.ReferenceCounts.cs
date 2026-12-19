@@ -167,6 +167,12 @@ public partial class Compiler
                 var weight = block.getBBWeight(this);
                 foreach (var node in block)
                 {
+                    if (node.Oper is GT_STORE_LCL_VARS)
+                    {
+                        var visitor = new PreciseLclVarsRefCountVisitor(this, weight);
+                        _ = node.VisitLogicalLocalDefs(this, ref visitor);
+                    }
+
                     if (node.Oper.IsAnyLocal)
                     {
                         ref var descriptor = ref lvaGetDesc(node.AsLclVarCommon().LclNum);
@@ -239,9 +245,28 @@ public partial class Compiler
         }
     }
 
+    private readonly struct PreciseLclVarsRefCountVisitor(Compiler compiler, weight_t weight) : ILocalDefVisitor
+    {
+        public GenTree.VisitResult Visit<TDef>(TDef def) where TDef : struct, ILocalDef
+        {
+            ref var descriptor = ref compiler.lvaGetDesc(def.LclNum);
+            var defWeight = descriptor.lvTracked && descriptor.IsLiveInOutOfHandler && !descriptor.lvDoNotEnregister
+                ? 0 : weight;
+            descriptor.incRefCnts(defWeight, compiler);
+            return GenTree.VisitResult.Continue;
+        }
+    }
+
     private void lvaMarkLclRefs(GenTree tree, BasicBlock block, Statement statement)
     {
         var weight = block.getBBWeight(this);
+        if (tree.Oper is GT_STORE_LCL_VARS)
+        {
+            var visitor = new LclVarsRefCountVisitor(this, weight);
+            _ = tree.VisitLogicalLocalDefs(this, ref visitor);
+            return;
+        }
+
         if ((tree.Oper is GT_CALL) && compMethodRequiresPInvokeFrame)
         {
             assert(!opts.ShouldUsePInvokeHelpers || (info.compLvFrameListRoot == BAD_VAR_NUM));
@@ -341,6 +366,19 @@ public partial class Compiler
         assert((tree.Type == descriptor.Type) || (tree.Type == descriptor.Type.ActualType) ||
             ((tree.Type is TYP_BYREF) && ((descriptor.Type == TYP_I_IMPL))) ||
             ((tree.Type is TYP_INT) && (descriptor.Type is TYP_LONG)));
+    }
+
+    private readonly struct LclVarsRefCountVisitor(Compiler compiler, weight_t weight) : ILocalDefVisitor
+    {
+        public GenTree.VisitResult Visit<TDef>(TDef def) where TDef : struct, ILocalDef
+        {
+            ref var descriptor = ref compiler.lvaGetDesc(def.LclNum);
+            descriptor.incRefCnts(weight, compiler);
+            descriptor.lvAllDefsAreNoGc = false;
+            descriptor.lvSingleDefRegCandidate = false;
+            descriptor.lvDisqualifySingleDefRegCandidate = true;
+            return GenTree.VisitResult.Continue;
+        }
     }
 
     private bool IsDominatedByExceptionalEntry(BasicBlock block)

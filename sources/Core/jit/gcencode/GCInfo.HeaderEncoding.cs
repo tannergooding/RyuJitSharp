@@ -12,7 +12,8 @@ public partial struct GCInfo
 {
     public readonly unsafe void gcInfoBlockHdrSave(GcInfoEncoder gcInfoEncoder, uint methodSize, uint prologSize)
     {
-        if (!Configuration.TARGET_AMD64 || !Configuration.WINDOWS_AMD64_ABI ||
+        if ((!Configuration.TARGET_WASM &&
+             (!Configuration.TARGET_AMD64 || !Configuration.WINDOWS_AMD64_ABI)) ||
             Configuration.JIT32_GCENCODER)
         {
             FatalJitException.ThrowFatalJitException(CORJIT_SKIPPED, FatalJitErrorCode.ModernGCEncodingRequiresWindowsAMD64);
@@ -62,7 +63,7 @@ public partial struct GCInfo
             }
 
             var offset = compiler.lvaCachedGenericContextArgOffset();
-            if (Configuration.DEBUG && compiler.opts.IsOSR)
+            if (Configuration.DEBUG && Configuration.TARGET_AMD64 && compiler.opts.IsOSR)
             {
                 var callerSpOffset = compiler.lvaToCallerSPRelativeOffset(offset, _codeGen.IsFramePointerUsed);
                 var patchpoint = compiler.info.compPatchpointInfo;
@@ -75,7 +76,8 @@ public partial struct GCInfo
         {
             assert(compiler.info.compThisArg != BAD_VAR_NUM);
             var offset = compiler.lvaCachedGenericContextArgOffset();
-            if (Configuration.DEBUG && compiler.opts.IsOSR && compiler.info.compPatchpointInfo->HasKeptAliveThis)
+            if (Configuration.DEBUG && Configuration.TARGET_AMD64 && compiler.opts.IsOSR &&
+                compiler.info.compPatchpointInfo->HasKeptAliveThis)
             {
                 var callerSpOffset = compiler.lvaToCallerSPRelativeOffset(offset, _codeGen.IsFramePointerUsed, true);
                 assert(callerSpOffset == compiler.info.compPatchpointInfo->KeptAliveThisOffset -
@@ -96,12 +98,15 @@ public partial struct GCInfo
             encoder.SetPrologSize(prologSize);
         }
 
-        if (compiler.compHndBBtabCount > 0)
+        if (Configuration.TARGET_AMD64 && compiler.compHndBBtabCount > 0)
         {
             encoder.SetWantsReportOnlyLeaf();
         }
 
-        encoder.SetSizeOfStackOutgoingAndScratchArea(unchecked((uint)compiler.lvaOutgoingArgSpaceSize.Value));
+        if (Configuration.FEATURE_FIXED_OUT_ARGS)
+        {
+            encoder.SetSizeOfStackOutgoingAndScratchArea(unchecked((uint)compiler.lvaOutgoingArgSpaceSize.Value));
+        }
         if (Configuration.DISPLAY_SIZES)
         {
             if (_codeGen.Interruptible)

@@ -31,6 +31,45 @@ internal static unsafe class WasmIntervalAccessorTests
     }
 
     [Test]
+    public static void IfFormsAndElseFallthroughRespectControlBoundaryInstructions()
+    {
+        Assume.That(Configuration.TARGET_WASM);
+
+        var ifInterval = new WasmInterval(0, 6, WasmInterval.Kind.Block);
+        ifInterval.SetIf();
+        Assert.That(ifInterval.IsIf(), Is.True);
+        Assert.That(ifInterval.IsIfElse(), Is.False);
+        Assert.That(ifInterval.KindString(), Is.EqualTo("If"));
+
+        var ifElseInterval = new WasmInterval(0, 6, WasmInterval.Kind.Block);
+        ifElseInterval.SetIfElse(4);
+        Assert.That(ifElseInterval.IsIf(), Is.True);
+        Assert.That(ifElseInterval.IsIfElse(), Is.True);
+        Assert.That(ifElseInterval.ElseIndex(), Is.EqualTo(4u));
+        Assert.That(ifElseInterval.KindString(), Is.EqualTo("IfElse"));
+
+        var activeIntervals = new ArrayStack<WasmInterval>();
+        activeIntervals.Push(ifElseInterval);
+        Assert.That(WasmInterval.CanFallThroughElse(activeIntervals, 4, 6), Is.True);
+
+        activeIntervals.Push(new WasmInterval(3, 4, WasmInterval.Kind.Try));
+        Assert.That(WasmInterval.CanFallThroughElse(activeIntervals, 4, 6), Is.False);
+    }
+
+    [Test]
+    public static void IfInnerMarksTheSubsumedBlockInterval()
+    {
+        Assume.That(Configuration.TARGET_WASM);
+
+        var interval = new WasmInterval(0, 4, WasmInterval.Kind.Block);
+        interval.SetIfInner();
+
+        Assert.That(interval.IsIf(), Is.False);
+        Assert.That(interval.IsIfInner(), Is.True);
+        Assert.That(interval.KindString(), Is.EqualTo("IfInner"));
+    }
+
+    [Test]
     public static void ExceptionWrapperFactoryCreatesABlockInterval()
     {
         Assume.That(Configuration.TARGET_WASM);

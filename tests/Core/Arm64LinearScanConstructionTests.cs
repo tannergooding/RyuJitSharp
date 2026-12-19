@@ -187,6 +187,96 @@ internal static unsafe class Arm64LinearScanConstructionTests
         });
     }
 
+    [Test]
+    public static void FilterReturnBuildsItsIntegerResultUse()
+    {
+        Assume.That(Configuration.TARGET_ARM64);
+
+        WithCompiler(false, false, (compiler, _) => {
+            var allocator = new LinearScan(compiler);
+            BuildPhysRegRecords(allocator);
+            var value = compiler.gtNewIconNode(TYP_INT, 1);
+            ReferenceBuildLocation(allocator) = 2;
+            Assert.That(BuildNode(allocator, value), Is.Zero);
+            var valueInterval = allocator.refPositions.Find(position =>
+                (position.treeNode == value) && (position.refType is RefType.RefTypeDef))?.getInterval()
+                ?? throw new AssertionException("Missing filter return value definition.");
+
+            var filterReturn = new GenTreeUnOp(GT_RETFILT, TYP_INT, value);
+            ReferenceBuildLocation(allocator) = 4;
+            Assert.That(BuildNode(allocator, filterReturn), Is.EqualTo(1));
+            Assert.That(allocator.refPositions.Exists(position =>
+                (position.refType is RefType.RefTypeUse) && ReferenceEquals(position.getInterval(), valueInterval)),
+                Is.True);
+        });
+    }
+
+    [Test]
+    public static void BitfieldInsertBuildsItsCastSourceUse()
+    {
+        Assume.That(Configuration.TARGET_ARM64);
+
+        WithCompiler(false, false, (compiler, _) => {
+            var allocator = new LinearScan(compiler);
+            var source = compiler.gtNewIconNode(TYP_INT, 5);
+            ReferenceBuildLocation(allocator) = 2;
+            Assert.That(BuildNode(allocator, source), Is.Zero);
+            var sourceInterval = allocator.refPositions.Find(position =>
+                (position.treeNode == source) && (position.refType is RefType.RefTypeDef))?.getInterval()
+                ?? throw new AssertionException("Missing bitfield source definition.");
+
+            var cast = new GenTreeCast(TYP_LONG, source, false, TYP_LONG) { IsContained = true };
+            var shift = compiler.gtNewIconNode(TYP_INT, 2);
+            shift.IsContained = true;
+            var bitfield = new GenTreeOp(GT_BFIZ, TYP_LONG, cast, shift) { IsContained = true };
+            ReferenceBuildLocation(allocator) = 4;
+
+            Assert.That(BuildOperandUses(allocator, bitfield, SRBM_NONE), Is.EqualTo(1));
+            Assert.That(allocator.refPositions[^1].refType, Is.EqualTo(RefType.RefTypeUse));
+            Assert.That(allocator.refPositions[^1].getInterval(), Is.SameAs(sourceInterval));
+        });
+    }
+
+    [TestCase(0x7F, 0)]
+    [TestCase(0x12345678, 1)]
+    public static void FixedVectorConstantsReserveOnlyUnencodableImmediateTemporaries(
+        int broadcast, int expectedTemporaries)
+    {
+        Assume.That(Configuration.TARGET_ARM64);
+
+        WithCompiler(false, false, (compiler, _) => {
+            var allocator = new LinearScan(compiler);
+            var vector = new GenTreeVecCon(TYP_SIMD16);
+            vector.SimdVal.AsSpan<int>().Fill(broadcast);
+
+            Assert.That(BuildNode(allocator, vector), Is.Zero);
+            Assert.That(allocator.intervals.FindAll(interval => interval.isInternal),
+                Has.Count.EqualTo(expectedTemporaries));
+        });
+    }
+
+    [Test]
+    public static void Arm64LocalHeapSizeIsPreferredForRegisterAssignment()
+    {
+        Assume.That(Configuration.TARGET_ARM64);
+
+        WithCompiler(false, false, (compiler, _) => {
+            compiler.info.compInitMem = true;
+            var allocator = new LinearScan(compiler);
+            var size = compiler.gtNewIconNode(TYP_I_IMPL, 128);
+            var heap = new GenTreeUnOp(GT_LCLHEAP, TYP_I_IMPL, size);
+            ReferenceBuildLocation(allocator) = 2;
+            Assert.That(BuildNode(allocator, size), Is.Zero);
+            size.IsContained = false;
+            ReferenceBuildLocation(allocator) = 4;
+
+            Assert.That(BuildNode(allocator, heap), Is.EqualTo(1));
+            var sizeInterval = allocator.intervals.Find(interval => interval.isConstant)
+                ?? throw new AssertionException("Missing local-heap size interval.");
+            Assert.That(sizeInterval.relatedInterval, Is.SameAs(allocator.intervals[^1]));
+        });
+    }
+
     [TestCase(SimdScalableKind.SimdScalableRepeated, TYP_INT, 0UL, 0UL, 0)]
     [TestCase(SimdScalableKind.SimdScalableRepeated, TYP_INT, 0xFFFF_FFFFUL, 0UL, 0)]
     [TestCase(SimdScalableKind.SimdScalableRepeated, TYP_INT, 127UL, 0UL, 0)]
@@ -1007,6 +1097,9 @@ internal static unsafe class Arm64LinearScanConstructionTests
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "buildNode")]
     private static extern int BuildNode(LinearScan allocator, GenTree tree);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "buildOperandUses")]
+    private static extern int BuildOperandUses(LinearScan allocator, GenTree tree, regMask candidates);
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "buildBlockStore")]
     private static extern int BuildBlockStore(LinearScan allocator, GenTreeBlk block);

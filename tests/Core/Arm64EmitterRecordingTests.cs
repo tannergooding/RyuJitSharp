@@ -2510,6 +2510,23 @@ internal static unsafe class Arm64EmitterRecordingTests
         Assert.That(emitter.emitConsDsc.dsdList, Is.Null);
     }
 
+    [Test]
+    public static void Simd12BroadcastIgnoresUnusedFourthIntLane()
+    {
+        using var tls = TestConfiguration.CreateJitTls();
+        var emitter = CreateConstantEmitter();
+        var tree = new GenTreeVecCon(var_types.TYP_SIMD12) { RegNum = REG_ARM64_V3 };
+        tree.SimdVal.AsSpan<int>()[..3].Fill(0x12121212);
+        tree.SimdVal.i32[3] = 0x13;
+
+        RecordConstantNode(EmitterCodeGen(emitter), REG_ARM64_V2, var_types.TYP_SIMD16, tree);
+
+        var descriptor = LastInstruction(emitter) ?? throw new AssertionException("Missing vector constant.");
+        Assert.That(descriptor.idIns(), Is.EqualTo(INS_movi));
+        Assert.That(descriptor.idInsOpt(), Is.EqualTo(INS_OPTS_16B));
+        Assert.That(emitter.emitConsDsc.dsdList, Is.Null);
+    }
+
     [TestCase(var_types.TYP_SIMD8)]
     [TestCase(var_types.TYP_SIMD12)]
     [TestCase(var_types.TYP_SIMD16)]

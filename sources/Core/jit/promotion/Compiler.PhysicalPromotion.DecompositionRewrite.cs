@@ -4,6 +4,7 @@
 // Original source is Copyright (c) .NET Foundation and Contributors. Licensed under the MIT license.
 
 using System;
+using System.Collections.Generic;
 
 namespace RyuJitSharp;
 
@@ -11,6 +12,8 @@ public partial class Compiler
 {
     internal sealed unsafe partial class PhysicalPromotionReplaceVisitor
     {
+        private readonly List<int> _remainderScratch = [];
+
         private bool OverlappingReplacements(GenTreeLclVarCommon local, out int first, out int end)
         {
             first = end = 0;
@@ -339,7 +342,7 @@ public partial class Compiler
                     }
                 }
 
-                if (source.IsCnsInitVal)
+                if (source.IsInitVal)
                 {
                     InitFields(dstLocal!, dstAggregate!, dstFirst, dstEnd, plan);
                 }
@@ -355,6 +358,12 @@ public partial class Compiler
             }
             else
             {
+                if ((dstLocal is not null) &&
+                    TryCreateStoreLclVars(ref use, store, dstLocal, dstFirst, dstEnd))
+                {
+                    return;
+                }
+
                 if (store.Data.Oper is GT_LCL_VAR or GT_LCL_FLD)
                 {
                     var local = store.Data.AsLclVarCommon();
@@ -381,6 +390,198 @@ public partial class Compiler
                     MarkForReadBack(dstLocal, checkedSize, "cannot decompose store");
                 }
             }
+        }
+
+        private int GetRemainderScratch(var_types type, List<int> usedScratch)
+        {
+            foreach (var localNumber in _remainderScratch)
+            {
+                if ((_compiler.lvaGetDesc(localNumber).Type != type) || usedScratch.Contains(localNumber))
+                {
+                    continue;
+                }
+
+                usedScratch.Add(localNumber);
+                return localNumber;
+            }
+
+            var local = _compiler.lvaGrabTemp(true, "promoted remainder");
+            _compiler.lvaGetDesc(local).Type = type;
+            _remainderScratch.Add(local);
+            usedScratch.Add(local);
+            return local;
+        }
+
+        private bool TryCreateStoreLclVars(ref GenTree use, GenTree store, GenTreeLclVarCommon destination,
+            int firstReplacement, int endReplacement)
+        {
+            var source = store.Data.EffectiveVal;
+            if (source.IsInitVal)
+            {
+                return false;
+            }
+
+            var layout = destination.GetLayout(_compiler);
+            if (layout is null)
+            {
+                JitExceptionHelpers.ThrowInvalidOperationException(FatalJitErrorCode.StructLocalRequiresALayout);
+                return false;
+            }
+
+            var start = checked((uint)destination.LclOffs);
+            var end = checked(start + layout.Size);
+            var result = new PhysicalPromotionDecompositionStatementList();
+            EliminateCommasInBlockOp(store, result);
+            source = store.Data.EffectiveVal;
+
+            var aggregate = _aggregates.Lookup(destination.LclNum);
+            if (aggregate is null)
+            {
+                JitExceptionHelpers.ThrowInvalidOperationException(
+                    FatalJitErrorCode.ReplacementMustBelongToAPromotedAggregate);
+                return false;
+            }
+
+            var remaining = aggregate.Unpromoted.Slice(new SegmentList.Segment(start, end));
+
+            var remainder = new List<(int Local, uint Offset, var_types Type)>();
+            var usedScratch = new List<int>();
+            var destinations = new List<GenTreeStoreLclVars.Destination>();
+
+            void HandlePartialOverlap(PhysicalPromotionReplacement replacement)
+            {
+                JITDUMP($"*** Block operation partially overlaps with replacement V{replacement.LclNum:D2} " +
+                    $"({replacement.Description}) of destination\n");
+                if (NeedsWriteBack(replacement))
+                {
+                    result.AddStatement(_compiler.PhysicalPromotionCreateWriteBack(destination.LclNum, replacement));
+                    ClearNeedsWriteBack(replacement);
+                }
+
+                SetNeedsReadBack(replacement);
+                var replacementStart = checked((uint)replacement.Offset);
+                var replacementEnd = checked(replacementStart + genTypeSize(replacement.AccessType));
+                var overlapStart = uint.Max(start, replacementStart);
+                var overlapEnd = uint.Min(end, replacementEnd);
+                if (overlapStart < overlapEnd)
+                {
+                    remaining.Add(new SegmentList.Segment(overlapStart, overlapEnd));
+                }
+            }
+
+            if ((firstReplacement < endReplacement) &&
+                (checked((uint)aggregate.Replacements[firstReplacement].Offset) < start))
+            {
+                HandlePartialOverlap(aggregate.Replacements[firstReplacement]);
+                firstReplacement++;
+            }
+
+            if ((endReplacement > firstReplacement) &&
+                (checked((uint)aggregate.Replacements[endReplacement - 1].Offset) +
+                 genTypeSize(aggregate.Replacements[endReplacement - 1].AccessType) > end))
+            {
+                HandlePartialOverlap(aggregate.Replacements[endReplacement - 1]);
+                endReplacement--;
+            }
+
+            void AddRemainder(uint offset, var_types type)
+            {
+                var localNumber = GetRemainderScratch(type, usedScratch);
+                remainder.Add((localNumber, offset, type));
+                destinations.Add(new GenTreeStoreLclVars.Destination
+                {
+                    LclNum = localNumber,
+                    Offset = offset - start,
+                });
+            }
+
+            void AddRemainders(uint gapStart, uint gapEnd)
+            {
+                var offset = gapStart;
+                // Covering padding is safe; keep chunks aligned and preserve GC slot types.
+                while (remaining.NextOffset(offset, out offset) && (offset < gapEnd))
+                {
+                    var slot = checked((int)(offset / Configuration.TARGET_POINTER_SIZE));
+                    var type = TYP_UBYTE;
+                    if (((offset % Configuration.TARGET_POINTER_SIZE) == 0) && layout.IsGCPtr(slot))
+                    {
+                        type = layout.GetGCPtrType(slot);
+                    }
+                    else if (!layout.IsGCPtr(slot))
+                    {
+                        for (var width = Configuration.TARGET_POINTER_SIZE; width > 1; width /= 2)
+                        {
+                            if (((offset % width) == 0) && (offset + width <= gapEnd))
+                            {
+                                type = width == 8 ? TYP_LONG : width == 4 ? TYP_INT : TYP_USHORT;
+                                break;
+                            }
+                        }
+                    }
+
+                    AddRemainder(offset, type);
+                    offset = checked(offset + genTypeSize(type));
+                }
+            }
+
+            var offset = start;
+            for (var index = firstReplacement; index < endReplacement; index++)
+            {
+                var replacement = aggregate.Replacements[index];
+                var replacementOffset = checked((uint)replacement.Offset);
+                AddRemainders(offset, replacementOffset);
+                destinations.Add(new GenTreeStoreLclVars.Destination
+                {
+                    LclNum = replacement.LclNum,
+                    Offset = replacementOffset - start,
+                });
+                ClearNeedsReadBack(replacement);
+                SetNeedsWriteBack(replacement);
+                offset = checked(replacementOffset + genTypeSize(replacement.AccessType));
+            }
+
+            AddRemainders(offset, end);
+            if (destinations.Count == 0)
+            {
+                return false;
+            }
+
+            var definitions = _compiler.gtNewStoreLclVarsNode(source, [..destinations]);
+
+            GenTree CreateRemainderStore((int Local, uint Offset, var_types Type) item)
+            {
+                var value = _compiler.gtNewLclVarNode(item.Type.ActualType, item.Local);
+                _compiler.lvaSetVarDoNotEnregister(destination.LclNum, DoNotEnregisterReason.LocalField);
+                return _compiler.gtNewStoreLclFldNode(item.Type, destination.LclNum,
+                    checked((ushort)item.Offset), value);
+            }
+
+            if ((source.Oper is GT_CALL) && source.AsCall().CanTailCall)
+            {
+                assert(store == CurrentStatement.RootNode);
+                result.InsertBefore(_compiler, CurrentBlock, CurrentStatement);
+                use = definitions;
+                var insertAfter = CurrentStatement;
+                foreach (var item in remainder)
+                {
+                    var statement = _compiler.fgNewStmtFromTree(CreateRemainderStore(item));
+                    _compiler.fgInsertStmtAfter(CurrentBlock, insertAfter, statement);
+                    insertAfter = statement;
+                }
+            }
+            else
+            {
+                result.AddStatement(definitions);
+                foreach (var item in remainder)
+                {
+                    result.AddStatement(CreateRemainderStore(item));
+                }
+
+                use = result.ToCommaTree(_compiler);
+            }
+
+            _madeChanges = true;
+            return true;
         }
     }
 }

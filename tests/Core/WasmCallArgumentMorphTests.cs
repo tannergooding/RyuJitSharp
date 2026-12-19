@@ -315,6 +315,82 @@ internal static unsafe class WasmCallArgumentMorphTests
         });
     }
 
+    [Test]
+    public static void NestedCallCanRunInPlaceAfterAReferenceLocal()
+    {
+        WithCompiler(compiler => {
+            compiler.lvaTable[0].Type = TYP_REF;
+            var call = compiler.gtNewCallNode(TYP_VOID, CT_USER_FUNC, null);
+            call.Flags |= GTF_CALL_UNMANAGED;
+            var reference = call.Args.PushBack(NewCallArg.CreateForPrimitive(compiler.gtNewLclvNode(TYP_REF, 0)));
+            var nested = call.Args.PushBack(NewCallArg.CreateForPrimitive(
+                compiler.gtNewCallNode(TYP_INT, CT_USER_FUNC, null)));
+
+            call.Args.AddFinalArgsAndDetermineAbiInfo(compiler, call);
+            call.Args.ArgsComplete(compiler, call);
+
+            Assert.That(reference.NeedTmp, Is.False);
+            Assert.That(nested.NeedTmp, Is.False);
+        });
+    }
+
+    [TestCase(TYP_STRUCT, true)]
+    [TestCase(TYP_SIMD8, false)]
+    public static void StructReturnFieldFoldsOnlyForNonSimdTypesOnWasm(var_types type, bool expected)
+    {
+        Assume.That(Configuration.TARGET_WASM);
+
+        WithCompiler(compiler => {
+            compiler.fgGlobalMorph = true;
+            compiler.lvaTable[0] = new LclVarDsc { Type = type, Layout = new ClassLayout(8) };
+            var field = new GenTreeLclFld(GT_LCL_FLD, type, 0, 0, new ClassLayout(8));
+            var returnNode = compiler.gtNewUnaryNode(GT_RETURN, type, field);
+
+            var result = compiler.fgMorphRetInd(returnNode.AsUnOp());
+
+            Assert.That(result.Oper, Is.EqualTo(expected ? GT_LCL_VAR : GT_LCL_FLD));
+        });
+    }
+
+    [Test]
+    public static void NestedCallSpillsAnEarlierUnprotectedReferenceResult()
+    {
+        WithCompiler(compiler => {
+            var call = compiler.gtNewCallNode(TYP_VOID, CT_USER_FUNC, null);
+            call.Flags |= GTF_CALL_UNMANAGED;
+            var first = call.Args.PushBack(NewCallArg.CreateForPrimitive(
+                compiler.gtNewCallNode(TYP_REF, CT_USER_FUNC, null)));
+            var second = call.Args.PushBack(NewCallArg.CreateForPrimitive(
+                compiler.gtNewCallNode(TYP_INT, CT_USER_FUNC, null)));
+
+            call.Args.AddFinalArgsAndDetermineAbiInfo(compiler, call);
+            call.Args.ArgsComplete(compiler, call);
+
+            Assert.That(first.NeedTmp, Is.True);
+            Assert.That(second.NeedTmp, Is.True);
+        });
+    }
+
+    [Test]
+    public static void LocallocArgumentSpillsEarlierSideEffectsWithIt()
+    {
+        WithCompiler(compiler => {
+            compiler.compLocallocUsed = true;
+            var call = compiler.gtNewCallNode(TYP_VOID, CT_USER_FUNC, null);
+            call.Flags |= GTF_CALL_UNMANAGED;
+            var earlier = call.Args.PushBack(NewCallArg.CreateForPrimitive(
+                compiler.gtNewCallNode(TYP_INT, CT_USER_FUNC, null)));
+            var allocation = call.Args.PushBack(NewCallArg.CreateForPrimitive(
+                compiler.gtNewUnaryNode(GT_LCLHEAP, TYP_I_IMPL, compiler.gtNewIconNode(TYP_I_IMPL, 32))));
+
+            call.Args.AddFinalArgsAndDetermineAbiInfo(compiler, call);
+            call.Args.ArgsComplete(compiler, call);
+
+            Assert.That(earlier.NeedTmp, Is.True);
+            Assert.That(allocation.NeedTmp, Is.True);
+        });
+    }
+
     private static void WithCompiler(Action<Compiler> action)
     {
         using var tls = TestConfiguration.CreateJitTls();

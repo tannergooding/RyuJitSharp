@@ -46,7 +46,9 @@ public partial class Compiler
         assert(_dfsTree is not null);
         assert(_loops is not null);
         assert(fgFirstBB is not null);
+        // Memory and opaque VNs retain these loop indices after later phases clear _loops.
         _blockToLoop = BlockToNaturalLoopMap.Build(_loops);
+        vnStore.SetLoops(_loops);
         optComputeLoopSideEffects();
 
         for (var local = 0; local < lvaCount; local++)

@@ -147,6 +147,11 @@ public sealed partial class CodeGen
                     }
                     break;
                 }
+                if (Configuration.TARGET_WASM && genWasmFallsIntoElse(block))
+                {
+                    removedJmp = true;
+                    break;
+                }
                 if (Configuration.TARGET_WASM)
                 {
                     inst_JMP_Wasm(EJ_jmp, block.Target);

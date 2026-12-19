@@ -136,14 +136,15 @@ internal static class PhysicalPromotionTests
             Compiler.PhysicalPromotionAccessKindFlags.IsCallArg |
             Compiler.PhysicalPromotionAccessKindFlags.IsRegCallArg, 5);
         uses.RecordAccess(0, TYP_STRUCT, layout,
-            Compiler.PhysicalPromotionAccessKindFlags.IsStoredFromCall, 3);
+            Compiler.PhysicalPromotionAccessKindFlags.IsCallRetBuf, 3);
         uses.RecordAccess(0, TYP_INT, null, Compiler.PhysicalPromotionAccessKindFlags.None, 7);
         uses.RecordAccess(0, TYP_LONG, null, Compiler.PhysicalPromotionAccessKindFlags.None, 11);
 
         Assert.That(uses.Accesses.Count, Is.EqualTo(3));
         Assert.That(uses.Accesses[0].Count, Is.EqualTo(2));
         Assert.That(uses.Accesses[0].CountCallArgsWtd - uses.Accesses[0].CountRegCallArgsWtd, Is.Zero);
-        Assert.That(uses.Accesses[0].CountStoredFromCallWtd, Is.EqualTo(3));
+        Assert.That(uses.Accesses[0].CountPassedAsRetbuf, Is.EqualTo(1));
+        Assert.That(uses.Accesses[0].CountPassedAsRetbufWtd, Is.EqualTo(3));
         Assert.That(uses.Accesses[1].AccessType, Is.EqualTo(TYP_INT));
         Assert.That(uses.Accesses[2].AccessType, Is.EqualTo(TYP_LONG));
     }
@@ -163,6 +164,70 @@ internal static class PhysicalPromotionTests
             Assert.That((original.Start, original.End), Is.EqualTo((0u, 16u)));
             Assert.That(layout.GetNonPadding(compiler), Is.SameAs(cached));
         });
+    }
+
+    [Test]
+    public static void LivenessSkipsMultiLocalStoresWhenFillingPromotedLocals()
+    {
+        FlowGraphCleanupTests.WithCompiler(NodeThreading.AllLocals, compiler => {
+            compiler.lvaTable[0].Type = TYP_STRUCT;
+            compiler.lvaTable[0].Layout = new ClassLayout(8);
+            compiler.lvaTable[1].Type = TYP_LONG;
+
+            var aggregate = new Compiler.PhysicalPromotionAggregateInfo(0);
+            aggregate.Replacements.Add(new Compiler.PhysicalPromotionReplacement(0, TYP_LONG)
+            {
+                LclNum = 1,
+            });
+            var aggregates = new Compiler.PhysicalPromotionAggregateInfoMap(compiler.lvaCount);
+            aggregates.Add(aggregate);
+
+            var block = BasicBlock.New(compiler, BBJ_RETURN);
+            compiler.fgFirstBB = compiler.fgLastBB = block;
+            var store = compiler.gtNewStoreLclVarsNode(compiler.gtNewLconNode(1),
+            [
+                new GenTreeStoreLclVars.Destination
+                {
+                    LclNum = 1,
+                    Flags = GTF_VAR_DEF,
+                },
+            ]);
+            var statement = compiler.gtNewStmt(store);
+            compiler.fgInsertStmtAtEnd(block, statement);
+            compiler.fgSequenceLocals(statement);
+            compiler._dfsTree = compiler.fgComputeDfs();
+
+            new Compiler.PhysicalPromotionLiveness(compiler, aggregates).Run();
+        });
+    }
+
+    [TestCase(0u, true, 2u)]
+    [TestCase(3u, true, 3u)]
+    [TestCase(4u, true, 8u)]
+    [TestCase(7u, true, 8u)]
+    [TestCase(12u, false, 0u)]
+    public static void NextOffsetFindsTheFirstContainedOffset(uint minOffset, bool expectedFound, uint expectedOffset)
+    {
+        SegmentList segments = [new(2, 4), new(8, 12)];
+
+        Assert.That(segments.NextOffset(minOffset, out var actualOffset), Is.EqualTo(expectedFound));
+        if (expectedFound)
+        {
+            Assert.That(actualOffset, Is.EqualTo(expectedOffset));
+        }
+    }
+
+    [Test]
+    public static void SliceReturnsIntersectionsOfHalfOpenRanges()
+    {
+        SegmentList segments = [new(2, 5), new(8, 12)];
+
+        var slice = segments.Slice(new SegmentList.Segment(4, 9));
+        List<SegmentList.Segment> expected = [new(4, 5), new(8, 9)];
+
+        Assert.That(slice, Is.EqualTo(expected));
+        Assert.That(segments.Slice(new SegmentList.Segment(5, 8)), Is.Empty);
+        Assert.That(segments.Slice(new SegmentList.Segment(9, 9)), Is.Empty);
     }
 
     [TestCase(false, false, 1)]
@@ -624,18 +689,21 @@ internal static class PhysicalPromotionTests
     [TestCase(4, TYP_INT)]
     public static void DecompositionSelectsSupportedScalarRemainderWidths(int layoutSize, var_types expectedType)
     {
-        Assume.That(expectedType != TYP_LONG || Configuration.TARGET_64BIT,
-            "Long scalar remainders require a 64-bit target.");
-
         FlowGraphCleanupTests.WithCompiler(NodeThreading.None, compiler => {
             SetStructLayout(compiler, new ClassLayout(layoutSize));
             var plan = CreateRemainderPlan(compiler, compiler.gtNewLclvNode(TYP_STRUCT, 1));
 
             var strategy = plan.DetermineRemainderStrategy(default);
 
-            Assert.That(strategy.Kind, Is.EqualTo(Compiler.PhysicalPromotionDecompositionPlan.RemainderKind.Primitive));
-            Assert.That(strategy.Offset, Is.Zero);
-            Assert.That(strategy.Type, Is.EqualTo(expectedType));
+            var expectedKind = (expectedType is TYP_LONG) && Configuration.LOWER_DECOMPOSE_LONGS
+                ? Compiler.PhysicalPromotionDecompositionPlan.RemainderKind.FullBlock
+                : Compiler.PhysicalPromotionDecompositionPlan.RemainderKind.Primitive;
+            Assert.That(strategy.Kind, Is.EqualTo(expectedKind));
+            if (expectedKind is Compiler.PhysicalPromotionDecompositionPlan.RemainderKind.Primitive)
+            {
+                Assert.That(strategy.Offset, Is.Zero);
+                Assert.That(strategy.Type, Is.EqualTo(expectedType));
+            }
         });
     }
 
@@ -865,6 +933,36 @@ internal static class PhysicalPromotionTests
             Assert.That(copyStatement.RootNode.AsOp().Op2.Oper, Is.EqualTo(GT_STORE_LCL_FLD));
             Assert.That(copyStatement.RootNode.AsOp().Op2.AsLclVarCommon().Data.AsLclVarCommon().LclNum,
                 Is.EqualTo(srcRead.RootNode.AsLclVarCommon().LclNum));
+        });
+    }
+
+    [Test]
+    public static unsafe void StructCallStoreIsRewrittenAsMultiLocalStoreForPromotedDestination()
+    {
+        FlowGraphCleanupTests.WithCompiler(NodeThreading.AllLocals, compiler => {
+            var layout = new ClassLayout(8);
+            compiler.lvaTable[0].Type = TYP_STRUCT;
+            compiler.lvaTable[0].Layout = layout;
+            compiler.lvaTable[1].Type = TYP_LONG;
+            var call = compiler.gtNewCallNode(TYP_STRUCT, gtCallTypes.CT_USER_FUNC, null);
+            var store = compiler.gtNewStoreLclVarNode(0, call);
+            var aggregates = new Compiler.PhysicalPromotionAggregateInfoMap(compiler.lvaCount);
+            var aggregate = new Compiler.PhysicalPromotionAggregateInfo(0);
+            aggregate.Replacements.Add(new Compiler.PhysicalPromotionReplacement(0, TYP_LONG) { LclNum = 1 });
+            aggregates.Add(aggregate);
+            var liveness = new Compiler.PhysicalPromotionLiveness(compiler, aggregates);
+            var visitor = CreateReplaceVisitor(compiler, aggregates, liveness);
+            var method = typeof(Compiler.PhysicalPromotionReplaceVisitor).GetMethod("HandleStructStore",
+                BindingFlags.Instance | BindingFlags.NonPublic)!;
+            object?[] arguments = [store];
+            _ = method.Invoke(visitor, arguments);
+            var rewritten = (GenTree)arguments[0]!;
+
+            Assert.That(rewritten.Oper, Is.EqualTo(GT_STORE_LCL_VARS));
+            var definitions = rewritten.AsStoreLclVars();
+            Assert.That(definitions.Count, Is.EqualTo(1));
+            Assert.That(definitions.GetDestination(0).Offset, Is.Zero);
+            Assert.That(definitions.Data, Is.SameAs(call));
         });
     }
 
@@ -1248,6 +1346,7 @@ internal static class PhysicalPromotionTests
             var call = compiler.gtNewCallNode(TYP_VOID, gtCallTypes.CT_USER_FUNC, null);
             call.RetClsHnd = handle;
             call._callMoreFlags |= GenTreeCallFlags.GTF_CALL_M_RETBUFFARG_LCLOPT;
+            call.Flags |= GTF_ASG;
             _ = call.Args.PushBack(NewCallArg.CreateForPrimitive(address).WithWellKnownArg(WellKnownArg.RetBuffer));
             _ = AddPromotionStatement(compiler, blocks[0], call);
             var fieldUse = AddPromotionStatement(compiler, blocks[0], compiler.gtNewLclFldNode(TYP_LONG, 0, 0));
@@ -1661,9 +1760,6 @@ internal static class PhysicalPromotionTests
             handler.HndIndex = 0;
             handler.CatchType = bbCatchType.BBCT_FINALLY;
             handler.SetEhf(new BBJumpTable([handler.TargetEdge]));
-            var finallyReturn = compiler.gtNewStmt(new GenTreeUnOp(GT_RETFILT, TYP_VOID, null));
-            compiler.fgInsertStmtAtEnd(handler, finallyReturn);
-            compiler.fgSequenceLocals(finallyReturn);
             compiler.compHndBBtab = [
                 new EHblkDsc
                 {
@@ -1691,9 +1787,10 @@ internal static class PhysicalPromotionTests
             Assert.That(handler.FirstStmt, Is.SameAs(oldValue));
             Assert.That(oldValue.RootNode.AsLclVarCommon().LclNum, Is.EqualTo(replacement.LclNum));
             Assert.That(CountReadBacks(handler, replacement), Is.EqualTo(1));
-            AssertReadBack(call.NextStmt!, 0, replacement);
-            Assert.That(call.NextStmt!.NextStmt, Is.SameAs(finallyReturn));
-            Assert.That(handler.LastStmt, Is.SameAs(finallyReturn));
+            var readBack = call.NextStmt!;
+            AssertReadBack(readBack, 0, replacement);
+            Assert.That(readBack.NextStmt, Is.Null);
+            Assert.That(handler.LastStmt, Is.SameAs(readBack));
             Assert.That(CountReadBacks(continuation, replacement), Is.Zero);
             Assert.That(use.RootNode.AsLclVarCommon().LclNum, Is.EqualTo(replacement.LclNum));
         });
@@ -1844,6 +1941,7 @@ internal static class PhysicalPromotionTests
         var call = compiler.gtNewCallNode(TYP_VOID, gtCallTypes.CT_USER_FUNC, null);
         call.RetClsHnd = handle;
         call._callMoreFlags |= GenTreeCallFlags.GTF_CALL_M_RETBUFFARG_LCLOPT;
+        call.Flags |= GTF_ASG;
         _ = call.Args.PushBack(NewCallArg.CreateForPrimitive(address).WithWellKnownArg(WellKnownArg.RetBuffer));
 
         return call;

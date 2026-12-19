@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using static RyuJitSharp.BasicBlockFlags;
 using static RyuJitSharp.Compiler;
 using static RyuJitSharp.CorInfoHelpFunc;
+using static RyuJitSharp.GenTreeCallFlags;
 using static RyuJitSharp.GenTreeFlags;
 using static RyuJitSharp.Globals;
 using static RyuJitSharp.NamedIntrinsic;
@@ -33,16 +34,25 @@ public sealed unsafe class HandleHistogramProbeInstrumentor(Compiler compiler) :
 
     public override void BuildSchemaElements(BasicBlock block, List<ICorJitInfo.PgoInstrumentationSchema> schema)
     {
-        if (!block.HasFlag(BBF_HAS_HISTOGRAM_PROFILE))
+        if (!block.HasFlag(BBF_MAY_HAVE_HISTOGRAM_PROFILE))
         {
             return;
         }
 
-        block.bbHandleHistogramSchemaIndex = schema.Count;
+        var startSchemaIndex = schema.Count;
         var visitor = new HistogramProbeVisitor(Compiler, schema, value: false);
         foreach (var stmt in block.Statements)
         {
             _ = visitor.WalkTree(ref stmt.RootNodeRef, null);
+        }
+
+        if (schema.Count > startSchemaIndex)
+        {
+            block.bbHandleHistogramSchemaIndex = startSchemaIndex;
+        }
+        else
+        {
+            block.RemoveFlags(BBF_MAY_HAVE_HISTOGRAM_PROFILE);
         }
 
         SchemaCountValue += visitor.SchemaCount;
@@ -50,7 +60,7 @@ public sealed unsafe class HandleHistogramProbeInstrumentor(Compiler compiler) :
 
     public override void Instrument(BasicBlock block, List<ICorJitInfo.PgoInstrumentationSchema> schema, byte* profileMemory)
     {
-        if (!block.HasFlag(BBF_HAS_HISTOGRAM_PROFILE))
+        if (!block.HasFlag(BBF_MAY_HAVE_HISTOGRAM_PROFILE))
         {
             return;
         }
@@ -86,16 +96,25 @@ public sealed unsafe class ValueInstrumentor(Compiler compiler) : Instrumentor(c
 
     public override void BuildSchemaElements(BasicBlock block, List<ICorJitInfo.PgoInstrumentationSchema> schema)
     {
-        if (!block.HasFlag(BBF_HAS_VALUE_PROFILE))
+        if (!block.HasFlag(BBF_MAY_HAVE_VALUE_PROFILE))
         {
             return;
         }
 
-        block.bbValueHistogramSchemaIndex = schema.Count;
+        var startSchemaIndex = schema.Count;
         var visitor = new HistogramProbeVisitor(Compiler, schema, value: true);
         foreach (var stmt in block.Statements)
         {
             _ = visitor.WalkTree(ref stmt.RootNodeRef, null);
+        }
+
+        if (schema.Count > startSchemaIndex)
+        {
+            block.bbValueHistogramSchemaIndex = startSchemaIndex;
+        }
+        else
+        {
+            block.RemoveFlags(BBF_MAY_HAVE_VALUE_PROFILE);
         }
 
         SchemaCountValue += visitor.SchemaCount;
@@ -103,7 +122,7 @@ public sealed unsafe class ValueInstrumentor(Compiler compiler) : Instrumentor(c
 
     public override void Instrument(BasicBlock block, List<ICorJitInfo.PgoInstrumentationSchema> schema, byte* profileMemory)
     {
-        if (!block.HasFlag(BBF_HAS_VALUE_PROFILE))
+        if (!block.HasFlag(BBF_MAY_HAVE_VALUE_PROFILE))
         {
             return;
         }
@@ -219,14 +238,23 @@ internal unsafe struct HistogramProbeVisitor : IGenTreeVisitor<HistogramProbeVis
     private void BuildHandleSchema(GenTreeCall call)
     {
         var kind = _compiler.compClassifyGDVProbeType(call);
+        var isInterface = call.IsVirtualStub || call.IsR2RInterfaceLdvirtftn;
+        if (call.IsGenericVirtual(_compiler))
+        {
+            assert(call.ControlExpr is GenTreeCall);
+            var lookupCall = call.ControlExpr!.AsCall();
+            isInterface |= (lookupCall._callMoreFlags & GTF_CALL_M_LDVIRTFTN_INTERFACE) != 0;
+        }
+
+        var isDelegate = !isInterface && call.IsDelegateInvoke;
         if (kind is GDVProbeType.ClassProfile or GDVProbeType.MethodAndClassProfile)
         {
             var other = ICorJitInfo.HandleHistogram32.CLASS_FLAG;
-            if (call.IsVirtualStub)
+            if (isInterface)
             {
                 other |= ICorJitInfo.HandleHistogram32.INTERFACE_FLAG;
             }
-            else if (call.IsDelegateInvoke)
+            else if (isDelegate)
             {
                 other |= ICorJitInfo.HandleHistogram32.DELEGATE_FLAG;
             }
@@ -239,8 +267,8 @@ internal unsafe struct HistogramProbeVisitor : IGenTreeVisitor<HistogramProbeVis
 
         if (kind is GDVProbeType.MethodProfile or GDVProbeType.MethodAndClassProfile)
         {
-            var other = call.IsVirtualStub ? ICorJitInfo.HandleHistogram32.INTERFACE_FLAG
-                : call.IsDelegateInvoke ? ICorJitInfo.HandleHistogram32.DELEGATE_FLAG : 0;
+            var other = isInterface ? ICorJitInfo.HandleHistogram32.INTERFACE_FLAG
+                : isDelegate ? ICorJitInfo.HandleHistogram32.DELEGATE_FLAG : 0;
             AddPair(call, _compiler.opts.compCollect64BitCounts
                 ? ICorJitInfo.PgoInstrumentationKind.HandleHistogramLongCount
                 : ICorJitInfo.PgoInstrumentationKind.HandleHistogramIntCount,
@@ -256,7 +284,7 @@ internal unsafe struct HistogramProbeVisitor : IGenTreeVisitor<HistogramProbeVis
             ICorJitInfo.PgoInstrumentationKind.ValueHistogram, 0);
     }
 
-    private byte* ReadHandleHistogram(IL_OFFSET ilOffset, bool types, out bool is32)
+    private nint? ReadHandleHistogram(IL_OFFSET ilOffset, bool types, out bool is32)
     {
         is32 = false;
         if (_schemaIndex >= _schema.Count)
@@ -282,7 +310,7 @@ internal unsafe struct HistogramProbeVisitor : IGenTreeVisitor<HistogramProbeVis
         }
 
         _schemaIndex += 2;
-        var histogram = _profileMemory + count.Offset;
+        var histogramOffset = count.Offset;
         if (Configuration.DEBUG)
         {
             var tableOffset = is32
@@ -292,8 +320,13 @@ internal unsafe struct HistogramProbeVisitor : IGenTreeVisitor<HistogramProbeVis
                     nameof(ICorJitInfo.HandleHistogram64.HandleTable));
             assert(count.Offset + tableOffset == table.Offset);
         }
-        return histogram;
+        return histogramOffset;
     }
+
+    private readonly GenTree CreateHistogramAddress(nint offset)
+        => _compiler.compR2RPgoInstrumentation()
+            ? BlockCountInstrumentor.GetProfileAddress(_compiler, _profileMemory, offset)
+            : _compiler.gtNewIconNode(TYP_I_IMPL, (nint)(_profileMemory + offset));
 
     private void InsertHandleProbe(GenTreeCall call)
     {
@@ -301,15 +334,15 @@ internal unsafe struct HistogramProbeVisitor : IGenTreeVisitor<HistogramProbeVis
         JITDUMP($"Found call [{call.TreeId:D6}] with probe index {candidate.probeIndex} " +
             $"and ilOffset 0x{candidate.ilOffset:X}\n");
 
-        var typeHistogram = ReadHandleHistogram(candidate.ilOffset, types: true, out var type32);
-        var methodHistogram = ReadHandleHistogram(candidate.ilOffset, types: false, out var method32);
-        assert(typeHistogram is not null || methodHistogram is not null);
-        if (typeHistogram is not null && methodHistogram is not null)
+        var typeHistogramOffset = ReadHandleHistogram(candidate.ilOffset, types: true, out var type32);
+        var methodHistogramOffset = ReadHandleHistogram(candidate.ilOffset, types: false, out var method32);
+        assert(typeHistogramOffset is not null || methodHistogramOffset is not null);
+        if (typeHistogramOffset is not null && methodHistogramOffset is not null)
         {
             assert(type32 == method32);
         }
 
-        var is32 = typeHistogram is not null ? type32 : method32;
+        var is32 = typeHistogramOffset is not null ? type32 : method32;
         assert(!call.Args.AreArgsComplete);
         var objArg = _compiler.impIsCastHelperEligibleForClassProbe(call)
             ? call.Args.GetArgByIndex(1) : call.Args.ThisArg;
@@ -318,34 +351,60 @@ internal unsafe struct HistogramProbeVisitor : IGenTreeVisitor<HistogramProbeVis
         _compiler.lvaTable[temp].Type = TYP_REF;
         GenTree? helper = null;
 
-        if (typeHistogram is not null)
+        if (typeHistogramOffset is nint typeHistogram)
         {
             helper = _compiler.gtNewHelperCallNode(TYP_VOID,
                 is32 ? CORINFO_HELP_CLASSPROFILE32 : CORINFO_HELP_CLASSPROFILE64,
                 _compiler.gtNewLclvNode(TYP_REF, temp),
-                _compiler.gtNewIconNode(TYP_I_IMPL, (nint)typeHistogram));
+                CreateHistogramAddress(typeHistogram));
         }
 
-        if (methodHistogram is not null)
+        if (methodHistogramOffset is nint methodHistogram)
         {
-            var address = _compiler.gtNewIconNode(TYP_I_IMPL, (nint)methodHistogram);
-            GenTree methodCall;
-            if (call.IsDelegateInvoke)
+            var address = CreateHistogramAddress(methodHistogram);
+            if (call.IsGenericVirtual(_compiler))
             {
-                methodCall = _compiler.gtNewHelperCallNode(TYP_VOID,
-                    is32 ? CORINFO_HELP_DELEGATEPROFILE32 : CORINFO_HELP_DELEGATEPROFILE64,
-                    _compiler.gtNewLclvNode(TYP_REF, temp), address);
+                assert(call.ControlExpr is GenTreeCall);
+                var lookupCall = call.ControlExpr!.AsCall();
+                assert(lookupCall.IsHelperCall(CORINFO_HELP_VIRTUAL_FUNC_PTR));
+                assert(!lookupCall.Args.AreArgsComplete);
+
+                var methodHandleArg = lookupCall.Args.FindWellKnownArg(WellKnownArg.RuntimeMethodHandle)!;
+                assert(methodHandleArg is not null);
+                var methodHandle = methodHandleArg.EarlyNode;
+                assert(methodHandle is not null && methodHandle.Type == TYP_I_IMPL);
+
+                var methodTemp = _compiler.lvaGrabTemp(true, "method instantiation profile tmp");
+                _compiler.lvaTable[methodTemp].Type = TYP_I_IMPL;
+                var store = _compiler.gtNewStoreLclVarNode(methodTemp, methodHandle!);
+                var methodProfile = _compiler.gtNewHelperCallNode(TYP_VOID,
+                    is32 ? CORINFO_HELP_METHODPROFILE32 : CORINFO_HELP_METHODPROFILE64,
+                    _compiler.gtNewLclvNode(TYP_I_IMPL, methodTemp), address);
+                var profileAndValue = _compiler.gtNewCommaNode(TYP_I_IMPL, methodProfile,
+                    _compiler.gtNewLclvNode(TYP_I_IMPL, methodTemp));
+                methodHandleArg.EarlyNode = _compiler.gtNewCommaNode(TYP_I_IMPL, store, profileAndValue);
+                _compiler.gtUpdateNodeSideEffects(lookupCall);
             }
             else
             {
-                assert(call.IsVirtualVtable);
-                methodCall = _compiler.gtNewHelperCallNode(TYP_VOID,
-                    is32 ? CORINFO_HELP_VTABLEPROFILE32 : CORINFO_HELP_VTABLEPROFILE64,
-                    _compiler.gtNewLclvNode(TYP_REF, temp),
-                    _compiler.gtNewIconEmbMethHndNode(call._callMethHnd), address);
-            }
+                GenTree methodCall;
+                if (call.IsDelegateInvoke)
+                {
+                    methodCall = _compiler.gtNewHelperCallNode(TYP_VOID,
+                        is32 ? CORINFO_HELP_DELEGATEPROFILE32 : CORINFO_HELP_DELEGATEPROFILE64,
+                        _compiler.gtNewLclvNode(TYP_REF, temp), address);
+                }
+                else
+                {
+                    assert(call.IsVirtualVtable);
+                    methodCall = _compiler.gtNewHelperCallNode(TYP_VOID,
+                        is32 ? CORINFO_HELP_VTABLEPROFILE32 : CORINFO_HELP_VTABLEPROFILE64,
+                        _compiler.gtNewLclvNode(TYP_REF, temp),
+                        _compiler.gtNewIconEmbMethHndNode(call._callMethHnd), address);
+                }
 
-            helper = helper is null ? methodCall : _compiler.gtNewCommaNode(TYP_REF, helper, methodCall);
+                helper = helper is null ? methodCall : _compiler.gtNewCommaNode(TYP_REF, helper, methodCall);
+            }
         }
 
         assert(helper is not null);
@@ -383,7 +442,7 @@ internal unsafe struct HistogramProbeVisitor : IGenTreeVisitor<HistogramProbeVis
 
         assert(_schemaIndex + 2 <= _schema.Count);
         assert(_schema[_schemaIndex + 1].InstrumentationKind is ICorJitInfo.PgoInstrumentationKind.ValueHistogram);
-        var histogram = _profileMemory + count.Offset;
+        var histogramOffset = count.Offset;
         _schemaIndex += 2;
 
         var lengthArg = call.Args.GetUserArgByIndex(2);
@@ -394,7 +453,7 @@ internal unsafe struct HistogramProbeVisitor : IGenTreeVisitor<HistogramProbeVis
         var store = _compiler.gtNewTempStore(temp, length);
         var local = _compiler.gtNewLclvNode(actualType, temp);
         var lengthNode = _compiler.gtNewCommaNode(actualType, store, local);
-        var address = _compiler.gtNewIconNode(TYP_I_IMPL, (nint)histogram);
+        var address = CreateHistogramAddress(histogramOffset);
         var helper = _compiler.gtNewHelperCallNode(TYP_VOID,
             is32 ? CORINFO_HELP_VALUEPROFILE32 : CORINFO_HELP_VALUEPROFILE64, lengthNode, address);
         lengthArg.EarlyNode = _compiler.gtNewCommaNode(actualType,

@@ -46,7 +46,7 @@ public sealed partial class LinearScan
                 // requires the node's actual local death to be recorded.
                 if (extendLifetimes())
                 {
-                    tree?.AsLclVar().SetLastUse(position.multiRegIdx, true);
+                    tree?.SetLastUse(position.multiRegIdx, true);
                 }
                 else if (!position.lastUse)
                 {
@@ -63,7 +63,7 @@ public sealed partial class LinearScan
             }
             else if (extendLifetimes() && (tree is not null))
             {
-                tree.AsLclVar().SetLastUse(position.multiRegIdx, false);
+                tree.SetLastUse(position.multiRegIdx, false);
             }
 
             if (position.refType is RefType.RefTypeDef or RefType.RefTypeDummyDef)

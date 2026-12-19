@@ -35,6 +35,26 @@ internal static unsafe class ArithmeticLoweringTests
     }
 
     [Test]
+    public static void AddZeroOnTheLeftReplacesItsOwningUse()
+    {
+        WithCompiler(true, (compiler, block, lowering) => {
+            var zero = compiler.gtNewIconNode(TYP_I_IMPL, 0);
+            var value = compiler.gtNewLclvNode(TYP_I_IMPL, 0);
+            var add = new GenTreeOp(GT_ADD, TYP_I_IMPL, zero, value);
+            var use = new GenTreeUnOp(GT_NEG, TYP_I_IMPL, add);
+            block.InsertAtEnd(zero);
+            block.InsertAtEnd(value);
+            block.InsertAtEnd(add);
+            block.InsertAtEnd(use);
+
+            Assert.That(LowerAdd(lowering, add), Is.SameAs(use));
+            Assert.That(use.Op1, Is.SameAs(value));
+            Assert.That(zero.Next, Is.Null);
+            Assert.That(add.Next, Is.Null);
+        });
+    }
+
+    [Test]
     public static void OptimizedAddFoldsAdjacentOffsetsWithoutChangingItsOwner()
     {
         WithCompiler(false, (compiler, block, lowering) => {
@@ -56,6 +76,29 @@ internal static unsafe class ArithmeticLoweringTests
             Assert.That(second.IsContained, Is.True);
             Assert.That(use.Op1, Is.SameAs(outer));
             Assert.That(inner.Prev, Is.Null);
+        });
+    }
+
+    [Test]
+    public static void OptimizedAddClearsHandleWhenFoldingAnAddressOffset()
+    {
+        WithCompiler(false, (compiler, block, lowering) => {
+            var local = compiler.gtNewLclvNode(TYP_I_IMPL, 0);
+            var first = compiler.gtNewIconNode(TYP_I_IMPL, 12);
+            var inner = new GenTreeOp(GT_ADD, TYP_I_IMPL, local, first);
+            var handle = compiler.gtNewIconHandleNode((nint)0x1000, GTF_ICON_OBJ_HDL);
+            var outer = new GenTreeOp(GT_ADD, TYP_I_IMPL, inner, handle);
+            var use = new GenTreeUnOp(GT_NEG, TYP_I_IMPL, outer);
+            block.InsertAtEnd(local);
+            block.InsertAtEnd(first);
+            block.InsertAtEnd(inner);
+            block.InsertAtEnd(handle);
+            block.InsertAtEnd(outer);
+            block.InsertAtEnd(use);
+
+            lowering.LowerRange(block, new LIR.ReadOnlyRange(local, use));
+            Assert.That(outer.Op2.AsIntCon().IconValue, Is.EqualTo((nint)0x100C));
+            Assert.That(outer.Op2.AsIntCon().IsIconHandle(), Is.False);
         });
     }
 

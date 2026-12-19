@@ -89,7 +89,8 @@ public partial class Compiler
             }
 
             var defNode = def.DefNode;
-            if ((defNode is null) || (defNode.Oper is not GT_STORE_LCL_VAR) || (defNode.LclNum != lclNum))
+            if ((defNode is null) || (defNode.Oper is not GT_STORE_LCL_VAR) ||
+                (defNode.AsLclVarCommon().LclNum != lclNum))
             {
                 return null;
             }

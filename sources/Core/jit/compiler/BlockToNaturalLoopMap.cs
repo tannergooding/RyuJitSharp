@@ -22,7 +22,7 @@ public sealed class BlockToNaturalLoopMap
 
         public readonly BasicBlockVisit Visit(BasicBlock block)
         {
-            _indices[block.bbPostorderNum] = _loopIndex;
+            _indices[block.bbID] = _loopIndex;
             return BasicBlockVisit.Continue;
         }
     }
@@ -38,18 +38,38 @@ public sealed class BlockToNaturalLoopMap
 
     public FlowGraphNaturalLoop? GetLoop(BasicBlock block)
     {
-        if (!_loops.DfsTree.Contains(block))
+        if (!IsKnownBlock(block))
         {
             return null;
         }
 
-        var index = _indices[block.bbPostorderNum];
+        var index = _indices[block.bbID];
         return index == -1 ? null : _loops.GetLoopByIndex(index);
     }
 
+    public bool IsInLoop(FlowGraphNaturalLoop loop, BasicBlock block)
+    {
+        assert(IsKnownBlock(block));
+
+        for (var blockLoop = GetLoop(block); blockLoop is not null; blockLoop = blockLoop.Parent)
+        {
+            if (blockLoop == loop)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public bool IsKnownBlock(BasicBlock block)
+        => unchecked((uint)block.bbID) < unchecked((uint)_indices.Length);
+
+    public FlowGraphNaturalLoops GetLoops() => _loops;
+
     public static BlockToNaturalLoopMap Build(FlowGraphNaturalLoops loops)
     {
-        var indices = new int[loops.DfsTree.PostOrderCount];
+        var indices = new int[loops.DfsTree.GetCompiler().compBasicBlockID];
         indices.AsSpan().Fill(-1);
 
         // Reverse postorder visits inner loops last, overwriting enclosing-loop indices.
@@ -77,10 +97,12 @@ public sealed class BlockToNaturalLoopMap
             jitprintf("block : loop index\n");
             for (var index = 0; index < count; index++)
             {
-                jitprintf($"{FMT_BB(dfs.GetPostOrder(index).bbNum)} : ");
-                if (_indices[index] != -1)
+                var block = dfs.GetPostOrder(index);
+                var loopIndex = IsKnownBlock(block) ? _indices[block.bbID] : -1;
+                jitprintf($"{FMT_BB(block.bbNum)} : ");
+                if (loopIndex != -1)
                 {
-                    jitprintf($"L{_indices[index]:D2}");
+                    jitprintf($"L{loopIndex:D2}");
                 }
 
                 jitprintf("\n");

@@ -32,6 +32,14 @@ public partial class LIR
         /// <param name="checkUnusedValues"></param>
         /// <returns>'true' if the LIR for the specified range is legal.</returns>
         public bool CheckLir(Compiler compiler, bool checkUnusedValues = false)
+            => CheckLir(compiler, this as BasicBlock, checkUnusedValues);
+
+        /// <summary>Performs correctness checks on this range with its owning basic block.</summary>
+        /// <param name="compiler">A compiler context.</param>
+        /// <param name="block">The basic block owning this range, if any.</param>
+        /// <param name="checkUnusedValues"></param>
+        /// <returns>'true' if the LIR for the specified range is legal.</returns>
+        public bool CheckLir(Compiler compiler, BasicBlock? block, bool checkUnusedValues = false)
         {
             if (!Configuration.DEBUG)
             {
@@ -52,7 +60,7 @@ public partial class LIR
 
             if (IsEmpty)
             {
-                // Nothing more to check.
+                assert((block is null) || !block.HasTerminator);
                 return true;
             }
 
@@ -65,6 +73,10 @@ public partial class LIR
             {
                 // Verify that the node is allowed in LIR.
                 assert(node.IsLirOp);
+                if (block is not null)
+                {
+                    compiler.fgDebugCheckTerminator(block, node, node == block.LastNode);
+                }
 
                 if (node.IsContained)
                 {
@@ -80,6 +92,11 @@ public partial class LIR
                 // GTF_REVERSE_OPS for an LIR-only flag we will need to move this check to the points at which we
                 // insert nodes into an LIR range.
                 assert((node.Flags & GTF_REVERSE_OPS) == 0);
+
+                if (node.Oper is GT_STORE_LCL_VARS)
+                {
+                    compiler.fgDebugCheckStoreLclVarsDisjoint(node.AsStoreLclVars());
+                }
 
                 // TODO: validate catch arg stores
 

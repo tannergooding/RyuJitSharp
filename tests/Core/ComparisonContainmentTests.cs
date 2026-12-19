@@ -27,6 +27,32 @@ internal static unsafe class ComparisonContainmentTests
         });
     }
 
+    [Test]
+    public static void XarchComparisonsTreatGcAndNativeIntegersAsPointerWidth()
+    {
+        Assume.That(Configuration.TARGET_XARCH);
+        WithCompiler(compiler => {
+            compiler.lvaTable[0].Type = TYP_BYREF;
+            compiler.lvaTable[1].Type = TYP_I_IMPL;
+            compiler.lvaTable[2].Type = TYP_REF;
+
+            var address = compiler.gtNewLclvNode(TYP_BYREF, 0);
+            var memory = compiler.gtNewIndir(TYP_REF, address);
+            var nativeInteger = compiler.gtNewLclvNode(TYP_I_IMPL, 1);
+            var memoryCompare = new GenTreeOp(GT_EQ, TYP_INT, memory, nativeInteger);
+            var memoryBlock = NewBlock(address, memory, nativeInteger, memoryCompare);
+            ContainCheckCompare(NewLowering(compiler, memoryBlock), memoryCompare);
+            Assert.That(memory.IsContained, Is.True);
+
+            var reference = compiler.gtNewLclvNode(TYP_REF, 2);
+            var nativeIntegerUse = compiler.gtNewLclvNode(TYP_I_IMPL, 1);
+            var localCompare = new GenTreeOp(GT_EQ, TYP_INT, reference, nativeIntegerUse);
+            var localBlock = NewBlock(reference, nativeIntegerUse, localCompare);
+            ContainCheckCompare(NewLowering(compiler, localBlock), localCompare);
+            Assert.That(reference.IsRegOptional || nativeIntegerUse.IsRegOptional, Is.True);
+        });
+    }
+
     [TestCase(GT_LT, false, true)]
     [TestCase(GT_GT, false, false)]
     [TestCase(GT_LT, true, false)]

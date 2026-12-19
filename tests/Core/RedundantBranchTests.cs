@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using static RyuJitSharp.BBKinds;
 using static RyuJitSharp.Globals;
+using static RyuJitSharp.GenTreeFlags;
 using static RyuJitSharp.genTreeOps;
 
 namespace RyuJitSharp.UnitTests;
@@ -48,6 +49,9 @@ internal static unsafe class RedundantBranchTests
 
     [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "optRboBlockHasSideEffects")]
     private static extern bool BlockHasSideEffects(Compiler? _, BasicBlock block);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "optRboNeedsSsaRebuild")]
+    private static extern ref bool NeedsSsaRebuild(Compiler compiler);
 
     [TestCase(false)]
     [TestCase(true)]
@@ -102,7 +106,7 @@ internal static unsafe class RedundantBranchTests
     }
 
     [Test]
-    public static void UnchangedPhaseStillInvalidatesAnalysis()
+    public static void UnchangedPhasePreservesAnalysis()
     {
         WithCompiler(compiler =>
         {
@@ -114,8 +118,8 @@ internal static unsafe class RedundantBranchTests
             compiler.fgSsaValid = true;
 
             Assert.That(compiler.optRedundantBranches(), Is.EqualTo(PhaseStatus.MODIFIED_NOTHING));
-            Assert.That(compiler._domTree, Is.Null);
-            Assert.That(compiler.fgSsaValid, Is.False);
+            Assert.That(compiler._domTree, Is.Not.Null);
+            Assert.That(compiler.fgSsaValid, Is.True);
         });
     }
 
@@ -317,6 +321,7 @@ internal static unsafe class RedundantBranchTests
                 Assert.That(falsePred.Target, Is.SameAs(falseTarget));
                 Assert.That(test.CountOfInEdges, Is.Zero);
                 Assert.That(compiler.fgModified, Is.True);
+                Assert.That(NeedsSsaRebuild(compiler), Is.True);
             });
         });
     }
@@ -333,6 +338,18 @@ internal static unsafe class RedundantBranchTests
             var checkedBlock = BasicBlock.New(compiler, BBJ_RETURN);
             checkedBlock.MakeLir(check, check);
             Assert.That(BlockHasSideEffects(null, checkedBlock), Is.True);
+
+            var orderingSideEffect = compiler.gtNewIconNode(var_types.TYP_INT, 0);
+            orderingSideEffect.Flags |= GTF_ORDER_SIDEEFF;
+            var orderingBlock = BasicBlock.New(compiler, BBJ_RETURN);
+            orderingBlock.MakeLir(orderingSideEffect, orderingSideEffect);
+            Assert.That(BlockHasSideEffects(null, orderingBlock), Is.True);
+
+            var statementOrderingSideEffect = compiler.gtNewIconNode(var_types.TYP_INT, 0);
+            statementOrderingSideEffect.Flags |= GTF_ORDER_SIDEEFF;
+            var statementBlock = BasicBlock.New(compiler, BBJ_RETURN);
+            compiler.fgInsertStmtAtEnd(statementBlock, compiler.gtNewStmt(statementOrderingSideEffect));
+            Assert.That(BlockHasSideEffects(null, statementBlock), Is.True);
         });
     }
 

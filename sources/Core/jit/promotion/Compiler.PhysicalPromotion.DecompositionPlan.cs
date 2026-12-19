@@ -125,7 +125,7 @@ public partial class Compiler
                         1 => TYP_UBYTE,
                         2 => TYP_USHORT,
                         4 => TYP_INT,
-                        8 when Configuration.TARGET_64BIT => TYP_LONG,
+                        8 when !Configuration.LOWER_DECOMPOSE_LONGS => TYP_LONG,
                         16 when Configuration.FEATURE_SIMD && compiler.GetPreferredVectorByteLength() >= 16 => TYP_SIMD16,
                         32 when Configuration.FEATURE_SIMD && Configuration.TARGET_XARCH &&
                             compiler.GetPreferredVectorByteLength() >= 32 => TYP_SIMD32,

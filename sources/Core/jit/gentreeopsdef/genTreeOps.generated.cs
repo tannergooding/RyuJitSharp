@@ -17,6 +17,7 @@ public enum genTreeOps : byte
     GT_STORE_LCL_VAR,
     GT_STORE_LCL_FLD,
     GT_LCL_ADDR,
+    GT_STORE_LCL_VARS,
     GT_CATCH_ARG,
     GT_ASYNC_CONTINUATION,
     GT_LABEL,

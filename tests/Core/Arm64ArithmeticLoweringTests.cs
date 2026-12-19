@@ -24,6 +24,44 @@ internal static unsafe class Arm64ArithmeticLoweringTests
         Assume.That(Configuration.TARGET_ARM64, "This fixture requires the ARM64 target.");
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public static void AddressModeIndexCastIsNotCseForExtendedRegisters(bool scaled)
+    {
+        WithLowering((compiler, _, _) => {
+            compiler.lvaTable[0].Type = TYP_BYREF;
+            compiler.lvaTable[1].Type = TYP_INT;
+
+            var baseAddress = compiler.gtNewLclvNode(TYP_BYREF, 0);
+            var index = compiler.gtNewLclvNode(TYP_INT, 1);
+            var cast = new GenTreeCast(TYP_I_IMPL, index, false, TYP_I_IMPL);
+            baseAddress.SetCosts(1, 1);
+            index.SetCosts(1, 1);
+            cast.SetCosts(2, 2);
+            GenTree addressIndex = cast;
+
+            if (scaled)
+            {
+                var scale = compiler.gtNewIconNode(TYP_I_IMPL, 8);
+                scale.SetCosts(1, 1);
+                addressIndex = compiler.gtNewBinaryNode(
+                    GT_MUL,
+                    TYP_I_IMPL,
+                    cast,
+                    scale);
+                addressIndex.SetCosts(3, 3);
+            }
+
+            var address = compiler.gtNewBinaryNode(GT_ADD, TYP_BYREF, baseAddress, addressIndex);
+            address.SetCosts(4, 4);
+            var costEx = 0;
+            var costSz = 0;
+
+            Assert.That(compiler.gtMarkAddrMode(address, ref costEx, ref costSz, TYP_LONG), Is.True);
+            Assert.That(cast.Flags & GTF_ADDRMODE_NO_CSE, Is.EqualTo(GTF_ADDRMODE_NO_CSE));
+        });
+    }
+
     [TestCase(GT_EQ, false, INS_FLAGS_Z, INS_FLAGS_NONE)]
     [TestCase(GT_NE, false, INS_FLAGS_NONE, INS_FLAGS_Z)]
     [TestCase(GT_LT, false, INS_FLAGS_NC, INS_FLAGS_Z)]
@@ -823,6 +861,27 @@ internal static unsafe class Arm64ArithmeticLoweringTests
             Append(block, left, source, cast, extended);
             ContainCheckCompare(lowering, extended);
             Assert.That(cast.IsContained, Is.True);
+            Assert.That(source.IsRegOptional, Is.False);
+        });
+    }
+
+    [Test]
+    public static void CompareContainmentAcceptsShiftedBitfieldCast()
+    {
+        Assume.That(Configuration.TARGET_ARM64);
+        WithLowering((compiler, lowering, block) => {
+            compiler.lvaTable[1].Type = TYP_INT;
+            var left = compiler.gtNewLclvNode(TYP_LONG, 0);
+            var source = compiler.gtNewLclvNode(TYP_INT, 1);
+            var cast = new GenTreeCast(TYP_LONG, source, false, TYP_LONG) { IsContained = true };
+            var shift = compiler.gtNewIconNode(TYP_INT, 2);
+            var bitfield = new GenTreeOp(GT_BFIZ, TYP_LONG, cast, shift);
+            var comparison = new GenTreeOp(GT_EQ, TYP_INT, left, bitfield);
+            Append(block, left, source, cast, shift, bitfield, comparison);
+
+            ContainCheckCompare(lowering, comparison);
+
+            Assert.That(bitfield.IsContained, Is.True);
             Assert.That(source.IsRegOptional, Is.False);
         });
     }

@@ -519,7 +519,6 @@ internal static unsafe class ArmLinearScanNodeBuildingTests
     [TestCase(GT_RETURN, TYP_INT)]
     [TestCase(GT_RETURN, TYP_VOID)]
     [TestCase(GT_RETFILT, TYP_INT)]
-    [TestCase(GT_RETFILT, TYP_VOID)]
     public static void ReturnsRetainFixedIntegerUsesAndVoidSourceCounts(genTreeOps operation, var_types type)
     {
         WithAllocator((compiler, allocator) => {

@@ -166,6 +166,136 @@ internal static unsafe class LinearScanRiscVNodeBuildingTests
     }
 
     [Test]
+    public static void ReturnFilterConsumesItsIntegerResult()
+    {
+        WithAllocator((compiler, allocator) =>
+        {
+            var value = compiler.gtNewIconNode(TYP_INT, 23);
+            ReferenceBuildLocation(allocator) = 2;
+            var definition = BuildDef(allocator, value, SRBM_NONE, 0);
+            var filterReturn = new GenTreeUnOp(GT_RETFILT, TYP_INT, value);
+            ReferenceBuildLocation(allocator) = 4;
+
+            Assert.That(BuildNode(allocator, filterReturn), Is.EqualTo(1));
+            Assert.That(definition.nextRefPosition?.refType, Is.EqualTo(RefType.RefTypeUse));
+            Assert.That(definition.nextRefPosition?.getInterval(), Is.SameAs(definition.getInterval()));
+        });
+    }
+
+    [Test]
+    public static void StoreLclVarsBuildsOrderedUsesForRiscVReturnRegisters()
+    {
+        Assume.That(Configuration.FEATURE_MULTIREG_RET);
+
+        WithAllocator((compiler, allocator) =>
+        {
+            compiler.lvaCount = 2;
+            compiler.lvaTable =
+            [
+                new() { Type = TYP_LONG },
+                new() { Type = TYP_LONG },
+            ];
+
+            var source = new GenTreeCall(TYP_STRUCT);
+            var returnType = new ReturnTypeDesc();
+            ReturnTypes(ref returnType)[0] = TYP_LONG;
+            ReturnTypes(ref returnType)[1] = TYP_LONG;
+            source._returnTypeDesc = returnType;
+            source.SetRegNumByIdx(REG_A0, 0);
+            source.SetRegNumByIdx(REG_A1, 1);
+
+            ReferenceBuildLocation(allocator) = 2;
+            var firstDefinition = BuildDef(allocator, source, SRBM_NONE, 0);
+            var secondDefinition = BuildDef(allocator,
+                source,
+                genSingleTypeRegMask(source.GetRegByIndex(1)),
+                1);
+            var store = compiler.gtNewStoreLclVarsNode(source, 2);
+            store.GetDestination(0).LclNum = 0;
+            store.GetDestination(1).LclNum = 1;
+            ReferenceBuildLocation(allocator) = 4;
+
+            Assert.That(BuildNode(allocator, store), Is.EqualTo(2));
+
+            var firstUse = firstDefinition.nextRefPosition;
+            var secondUse = secondDefinition.nextRefPosition;
+            Assert.That(firstUse?.refType, Is.EqualTo(RefType.RefTypeUse));
+            Assert.That(secondUse?.refType, Is.EqualTo(RefType.RefTypeUse));
+            Assert.That(firstUse?.nodeLocation, Is.EqualTo(4));
+            Assert.That(secondUse?.nodeLocation, Is.EqualTo(6));
+            Assert.That(firstUse?.getInterval(), Is.SameAs(firstDefinition.getInterval()));
+            Assert.That(secondUse?.getInterval(), Is.SameAs(secondDefinition.getInterval()));
+        });
+    }
+
+    [Test]
+    public static void MultiRegisterLocalStoreBuildsOrderedSourceUses()
+    {
+        Assume.That(Configuration.FEATURE_MULTIREG_RET);
+
+        WithAllocator((compiler, allocator) =>
+        {
+            compiler.lvaEnregMultiRegVars = true;
+            SetLocals(compiler, allocator,
+                new()
+                {
+                    Type = TYP_STRUCT,
+                    Layout = new ClassLayout(16),
+                    lvPromoted = true,
+                    lvFieldLclStart = 1,
+                    lvFieldCnt = 2,
+                },
+                new()
+                {
+                    Type = TYP_LONG,
+                    lvIsStructField = true,
+                    lvTracked = true,
+                    lvLRACandidate = true,
+                    _varIndex = 0,
+                },
+                new()
+                {
+                    Type = TYP_LONG,
+                    lvIsStructField = true,
+                    lvTracked = true,
+                    lvLRACandidate = true,
+                    _varIndex = 1,
+                });
+
+            var source = new GenTreeCall(TYP_STRUCT);
+            source._returnTypeDesc.InitializeReturnType(
+                compiler,
+                TYP_LONG,
+                null,
+                CorInfoCallConvExtension.Managed);
+            ReturnTypes(ref source._returnTypeDesc)[1] = TYP_LONG;
+            source.SetRegNumByIdx(REG_A0, 0);
+            source.SetRegNumByIdx(REG_A1, 1);
+
+            ReferenceBuildLocation(allocator) = 2;
+            var firstDefinition = BuildDef(allocator, source, SRBM_NONE, 0);
+            var secondDefinition = BuildDef(allocator,
+                source,
+                genSingleTypeRegMask(source.GetRegByIndex(1)),
+                1);
+            var store = new GenTreeLclVar(TYP_STRUCT, 0, source);
+            store.SetMultiRegStore();
+            ReferenceBuildLocation(allocator) = 4;
+
+            Assert.That(BuildNode(allocator, store), Is.EqualTo(2));
+
+            var firstUse = firstDefinition.nextRefPosition;
+            var secondUse = secondDefinition.nextRefPosition;
+            Assert.That(firstUse?.refType, Is.EqualTo(RefType.RefTypeUse));
+            Assert.That(secondUse?.refType, Is.EqualTo(RefType.RefTypeUse));
+            Assert.That(firstUse?.nodeLocation, Is.EqualTo(4));
+            Assert.That(secondUse?.nodeLocation, Is.EqualTo(6));
+            Assert.That(allocator.localVarIntervals![0]?.lastRefPosition?.nodeLocation, Is.EqualTo(5));
+            Assert.That(allocator.localVarIntervals[1]?.lastRefPosition?.nodeLocation, Is.EqualTo(7));
+        });
+    }
+
+    [Test]
     public static void BlockCopyReservesAnIntegerTemporaryAndConsumesBothAddresses()
     {
         WithAllocator((compiler, allocator) =>
@@ -388,11 +518,50 @@ internal static unsafe class LinearScanRiscVNodeBuildingTests
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "buildDef")]
     private static extern RefPosition BuildDef(LinearScan allocator, GenTree tree, regMask candidates, int multiRegIndex);
 
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_regType")]
+    private static extern ref InlineArrayMaxRetRegCount<var_types> ReturnTypes(ref ReturnTypeDesc descriptor);
+
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "buildPhysRegRecords")]
     private static extern void BuildPhysRegRecords(LinearScan allocator);
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_referenceBuildLocation")]
     private static extern ref uint ReferenceBuildLocation(LinearScan allocator);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_currentLiveVariables")]
+    private static extern ref nint[] LiveVariables(LinearScan allocator);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "allRegs")]
+    private static extern regMask AllRegs(LinearScan allocator, var_types registerType);
+
+    private static void SetLocals(Compiler compiler, LinearScan allocator, params LclVarDsc[] locals)
+    {
+        compiler.lvaTable = locals;
+        compiler.lvaCount = locals.Length;
+        var trackedCount = 0;
+        foreach (var local in locals)
+        {
+            if (local.lvTracked)
+            {
+                trackedCount++;
+            }
+        }
+
+        compiler.lvaTrackedCount = trackedCount;
+        compiler.lvaTrackedCountInSizeTUnits = 1;
+        allocator.localVarIntervals = new Interval?[trackedCount];
+        LiveVariables(allocator) = [0];
+        for (var index = 0; index < locals.Length; index++)
+        {
+            if (!locals[index].lvTracked)
+            {
+                continue;
+            }
+
+            var registerType = locals[index].GetRegisterType();
+            var interval = new Interval(registerType, AllRegs(allocator, registerType));
+            interval.setLocalNumber(compiler, checked((uint)index), allocator);
+        }
+    }
 
     private static void WithAllocator(Action<Compiler, LinearScan> action)
     {

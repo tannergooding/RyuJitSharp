@@ -31,6 +31,16 @@ public partial class Liveness<TLiveness>
                 break;
             }
 
+            case GT_STORE_LCL_VARS:
+            {
+                var store = tree.AsStoreLclVars();
+                for (var index = 0; index < store.Count; index++)
+                {
+                    MarkUseDef(new LocalOccurrence(store, index));
+                }
+                break;
+            }
+
             case GT_LCL_ADDR:
             {
                 if (TLiveness.IsLIR)
@@ -157,7 +167,8 @@ public partial class Liveness<TLiveness>
     private void MarkUseDef(LocalOccurrence occurrence)
     {
         var tree = occurrence.Node;
-        assert((tree.Oper.IsLocal && (tree.Oper is not GT_PHI_ARG)) || (tree.Oper is GT_LCL_ADDR));
+        assert((tree.Oper.IsLocal && (tree.Oper is not GT_PHI_ARG)) ||
+            (tree.Oper is GT_LCL_ADDR or GT_STORE_LCL_VARS));
 
         var lclNum = occurrence.LclNum;
         ref var descriptor = ref _compiler.lvaGetDesc(lclNum);
@@ -184,7 +195,7 @@ public partial class Liveness<TLiveness>
             {
                 assert(descriptor.lvDoNotEnregister ||
                     _compiler.GetLocalDebugFlag(in descriptor, LocalDebugFlags.DefinedViaAddress) ||
-                    (tree.Oper is GT_LCL_VAR or GT_STORE_LCL_VAR));
+                    (tree.Oper is GT_LCL_VAR or GT_STORE_LCL_VAR or GT_STORE_LCL_VARS));
             }
             if (isUse && !VarSetOps.IsMember(_compiler, _curDefSet, descriptor._varIndex))
             {

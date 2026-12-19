@@ -470,16 +470,38 @@ public sealed partial class Rationalizer : Phase
                     block.Remove(node);
                     return Compiler.WALK_CONTINUE;
                 }
-                goto case GT_STORE_LCL_VAR;
+                if ((_parameterUses is not null) && (node.Type is not TYP_STRUCT))
+                {
+                    RecordParameterUse(node, node.AsLclVarCommon().LclNum, isFieldRead: true);
+                }
+                break;
             }
 
             case GT_STORE_LCL_VAR:
             case GT_STORE_LCL_FLD:
-            case GT_LCL_ADDR:
             {
                 if (_parameterUses is not null)
                 {
-                    RecordParameterUse(node);
+                    RecordParameterUse(node, node.AsLclVarCommon().LclNum, isFieldRead: false);
+                }
+                break;
+            }
+
+            case GT_LCL_ADDR:
+            {
+                if ((_parameterUses is not null) && (node.Type is not TYP_STRUCT))
+                {
+                    RecordParameterUse(node, node.AsLclVarCommon().LclNum, isFieldRead: false);
+                }
+                break;
+            }
+
+            case GT_STORE_LCL_VARS:
+            {
+                if (_parameterUses is not null)
+                {
+                    var visitor = new ParameterUseDefVisitor(this, node);
+                    _ = node.VisitLogicalLocalDefs(CompilerInstance, ref visitor);
                 }
                 break;
             }

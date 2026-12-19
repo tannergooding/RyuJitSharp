@@ -34,6 +34,10 @@ public struct LocalSequencer : IGenTreeVisitor<LocalSequencer>
         {
             SequenceCall(node.AsCall());
         }
+        else if (node.Oper is GT_STORE_LCL_VARS)
+        {
+            SequenceLocal(node);
+        }
 
         return Compiler.WALK_CONTINUE;
     }

@@ -42,7 +42,7 @@ public sealed partial class CodeGen
         assert(tree.Oper is GT_RETURN or GT_RETFILT or GT_SWIFT_ERROR_RET);
         var value = tree.Oper == GT_SWIFT_ERROR_RET ? tree.AsOp().Op2 : tree.AsUnOp().Op1;
         var type = tree.Type;
-        assert((tree.Oper != GT_RETFILT) || (type is TYP_VOID or TYP_INT));
+        assert((tree.Oper != GT_RETFILT) || (type is TYP_INT));
         assert((type != TYP_VOID) || (value is null));
 
         if ((Configuration.TARGET_X86 || Configuration.TARGET_ARM) && (type == TYP_LONG))
@@ -348,13 +348,12 @@ public sealed partial class CodeGen
                 if (genIsRegCandidateLocal(actualValue))
                 {
                     assert(varTypeIsSimd(_compiler.lvaGetDesc(actualValue.AsLclVarCommon().LclNum).GetRegisterType()));
-                    assert(!actualValue.AsLclVar().IsMultiReg);
                     if (Configuration.FEATURE_SIMD)
                     {
                         genSIMDSplitReturn(value, descriptor);
                     }
                 }
-                else if ((actualValue.Oper == GT_LCL_VAR) && !actualValue.AsLclVar().IsMultiReg)
+                else if (actualValue.Oper == GT_LCL_VAR)
                 {
                     var local = actualValue.AsLclVar();
                     assert(_compiler.lvaGetDesc(local.LclNum).lvIsMultiRegRet);
@@ -408,6 +407,7 @@ public sealed partial class CodeGen
                 }
                 else
                 {
+                    assert(actualValue.IsMultiRegCall);
                     for (byte i = 0; i < descriptor.ReturnRegCount; i++)
                     {
                         var type = descriptor.GetReturnRegType(i);
@@ -418,19 +418,8 @@ public sealed partial class CodeGen
                             fromReg = actualValue.GetRegByIndex(i);
                         }
 
-                        if (fromReg == REG_NA)
-                        {
-                            var local = actualValue.AsLclVar();
-                            ref var localDesc = ref _compiler.lvaGetDesc(local.LclNum);
-                            assert(localDesc.lvPromoted);
-                            var fieldNumber = localDesc.lvFieldLclStart + i;
-                            assert(_compiler.lvaGetDesc(fieldNumber).lvOnFrame);
-                            Emitter.emitIns_R_S(ins_Load(type), type.EmitSize, register, fieldNumber, 0);
-                        }
-                        else
-                        {
-                            inst_Mov(type, register, fromReg, canSkip: true);
-                        }
+                        assert(fromReg != REG_NA);
+                        inst_Mov(type, register, fromReg, canSkip: true);
                     }
                 }
             }

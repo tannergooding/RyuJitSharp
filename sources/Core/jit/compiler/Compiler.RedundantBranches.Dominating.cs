@@ -23,7 +23,7 @@ public partial class Compiler
         return block;
     }
 
-    private bool optRedundantDominatingBranch(BasicBlock block)
+    private bool optRedundantDominatingBranch(BasicBlock block, ref int reachabilityBudget)
     {
         if ((block.Kind is not BBJ_COND) || optRboBlockHasSideEffects(block))
         {
@@ -233,6 +233,28 @@ public partial class Compiler
                     newRelop = vnStore.VNRelopToGenTreeOp(newRelopFunc, out isUnsigned);
                     if (newRelop != GT_NONE)
                     {
+                        if (reachabilityBudget <= 0)
+                        {
+                            JITDUMP("; cannot simplify: reachability budget exhausted\n");
+                            break;
+                        }
+
+                        var domSharedSucc = currentIsDomTrueSucc
+                            ? domBlockProbe.FalseTarget
+                            : domBlockProbe.TrueTarget;
+                        var reachability = optReachableWithBudgetCore(
+                            domSharedSucc, block, domBlockProbe, ref reachabilityBudget, enforceBudget: true);
+                        if (reachability is ReachabilityResult.Reachable)
+                        {
+                            JITDUMP("; cannot simplify: shared successor can reach the block\n");
+                            break;
+                        }
+                        if (reachability is ReachabilityResult.BudgetExceeded)
+                        {
+                            JITDUMP("; cannot simplify: reachability budget exhausted\n");
+                            break;
+                        }
+
                         JITDUMP($"; simplified to {newRelop.Name}{(isUnsigned ? " (unsigned)" : "")}\n");
                         canOptimize = true;
                     }

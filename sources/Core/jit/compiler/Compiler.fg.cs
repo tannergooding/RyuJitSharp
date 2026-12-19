@@ -1433,6 +1433,8 @@ public partial class Compiler
 
         var inlArgInfo = (Span<InlArgInfo>)(inlineInfo.inlArgInfo);
         var lclVarInfo = (Span<InlLclVarInfo>)(inlineInfo.lclVarInfo);
+        var inlineCandidateInfo = inlineInfo.inlineCandidateInfo;
+        var useInitClassHelper = (inlineCandidateInfo.initClassResult & CORINFO_INITCLASS_USE_HELPER) is not 0;
 
         // Create the null check statement (but not appending it to the statement list yet) for the 'this' pointer if
         // necessary.
@@ -1444,7 +1446,7 @@ public partial class Compiler
 
         var nullcheck = null as GenTree;
 
-        if (((call.Flags & GTF_CALL_NULLCHECK) is not 0) && !inlineInfo.thisDereferencedFirst)
+        if (((call.Flags & GTF_CALL_NULLCHECK) is not 0) && (!inlineInfo.thisDereferencedFirst || useInitClassHelper))
         {
             // Call impInlineFetchArg to "reserve" a temp for the "this" pointer.
             var thisOp = impInlineFetchArg(ref inlArgInfo[0], lclVarInfo[0]);
@@ -1453,7 +1455,7 @@ public partial class Compiler
             {
                 nullcheck = gtNewNullCheck(thisOp);
                 // The NULL-check statement will be inserted to the statement list after those statements
-                // that assign arguments to temps and before the actual body of the inlinee method.
+                // that assign arguments to temps and before the class initializer and inlinee body.
             }
         }
 
@@ -1490,27 +1492,27 @@ public partial class Compiler
 
         assert(ilArgNum == inlineInfo.argCnt);
 
+        // A null callvirt receiver must fault before any type initializer runs.
+        if (nullcheck is not null)
+        {
+            newStmt = gtNewStmt(nullcheck, callDI);
+            fgInsertStmtAfter(block, afterStmt, newStmt);
+            afterStmt = newStmt;
+        }
+
         // Add the CCTOR check if asked for.
         // Note: We no longer do the optimization that is done before by staticAccessedFirstUsingHelper in the old inliner.
         //       Therefore we might prepend redundant call to HELPER.CORINFO_HELP_GETSHARED_NONGCSTATIC_BASE
         //       before the inlined method body, even if a static field of this type was accessed in the inlinee
         //       using a helper before any other observable side-effect.
 
-        if ((inlineInfo.inlineCandidateInfo.initClassResult & CORINFO_INITCLASS_USE_HELPER) is not 0)
+        if (useInitClassHelper)
         {
-            var exactClass = eeGetClassFromContext(inlineInfo.inlineCandidateInfo.exactContextHandle);
+            var exactClass = eeGetClassFromContext(inlineCandidateInfo.exactContextHandle);
             var tree = fgGetSharedCCtor(exactClass);
             assert(tree is not null);
 
             newStmt = gtNewStmt(tree, callDI);
-            fgInsertStmtAfter(block, afterStmt, newStmt);
-            afterStmt = newStmt;
-        }
-
-        // Insert the nullcheck statement now.
-        if (nullcheck is not null)
-        {
-            newStmt = gtNewStmt(nullcheck, callDI);
             fgInsertStmtAfter(block, afterStmt, newStmt);
             afterStmt = newStmt;
         }
@@ -1894,29 +1896,6 @@ public partial class Compiler
             var lastStmt = block.LastStmt;
             noway_assert((lastStmt is not null) && (lastStmt.NextStmt is null));
             var insertionPoint = lastStmt.PrevStmt;
-
-            if (Configuration.DEBUG)
-            {
-                if (block.Kind is BBJ_COND)
-                {
-                    assert(lastStmt.RootNode.Oper is GT_JTRUE);
-                }
-                else if (block.Kind is BBJ_RETURN)
-                {
-                    assert((lastStmt.RootNode.Oper is GT_RETURN or GT_SWIFT_ERROR_RET or GT_JMP) ||
-                           // Void tail-prefixed calls and real tail calls have no trailing GT_RETURN.
-                           ((lastStmt.RootNode.Oper is GT_CALL) && ((info.compRetType is TYP_VOID) || lastStmt.RootNode.AsCall().IsTailCall)));
-                }
-                else if (block.Kind is BBJ_EHFINALLYRET or BBJ_EHFAULTRET or BBJ_EHFILTERRET)
-                {
-                    assert(lastStmt.RootNode.Oper is GT_RETFILT);
-                }
-                else
-                {
-                    assert(block.Kind is BBJ_SWITCH);
-                    assert(lastStmt.RootNode.Oper is GT_SWITCH);
-                }
-            }
 
             stmt.NextStmt = lastStmt;
             lastStmt.PrevStmt = stmt;
@@ -4423,9 +4402,9 @@ public partial class Compiler
 
                 if ((clause.Flags & CORINFO_EH_CLAUSE_FILTER) != 0)
                 {
-                    if (clause.FilterOffset > info.compILCodeSize)
+                    if (clause.FilterOffset >= info.compILCodeSize)
                     {
-                        BADCODE("filter offset > codesize");
+                        BADCODE("filter offset >= codesize");
                     }
 
                     jumpTarget[clause.FilterOffset] = true;
@@ -4648,7 +4627,10 @@ public partial class Compiler
             if ((clause.Flags & CORINFO_EH_CLAUSE_FILTER) != 0)
             {
                 filtBB = fgLookupBB(clause.FilterOffset);
-                assert(filtBB is not null);
+                if (filtBB is null)
+                {
+                    BADCODE("Filter Clause is invalid");
+                }
 
                 HBtab.ebdFilter = filtBB;
                 filtBB.CatchType = BBCT_FILTER;
@@ -4656,7 +4638,7 @@ public partial class Compiler
 
                 var block = filtBB;
 
-                // Mark all BBs that belong to the filter with the XTnum of the corresponding handler
+                // The EH table is sorted below, so filter blocks get their handler index afterward.
                 while (true)
                 {
                     if (block is null)
@@ -4664,9 +4646,6 @@ public partial class Compiler
                         BADCODE($"Missing endfilter for filter at offset {filtBB.bbCodeOffs:X4}");
                         return;
                     }
-
-                    // Still inside the filter
-                    block.HndIndex = XTnum;
 
                     if (block.Kind is BBJ_EHFILTERRET)
                     {
@@ -4802,6 +4781,22 @@ public partial class Compiler
                 }
 
                 block = block.Next;
+            }
+
+            if (HBtab.HasFilter)
+            {
+                block = HBtab.ebdFilter;
+
+                while (block != hndBegBB)
+                {
+                    if (block is null)
+                    {
+                        BADCODE("Filter Clause is invalid");
+                    }
+
+                    block.HndIndex = XTnum;
+                    block = block.Next;
+                }
             }
 
             // Mark all blocks within the covered range of the try
@@ -5267,7 +5262,11 @@ public partial class Compiler
                     case CEE_STLOC_3:
                     {
                         varNum = (opcode - CEE_STLOC_0);
-                        StoreLocal(this, varNum);
+                        if (!StoreLocal(this, varNum))
+                        {
+                            return;
+                        }
+
                         break;
                     }
 
@@ -5303,6 +5302,12 @@ public partial class Compiler
 
                         if (compIsForInlining)
                         {
+                            if (varNum >= impInlineInfo.argCnt)
+                            {
+                                compInlineResult.NoteFatal(InlineObservation.CALLEE_BAD_ARGUMENT_NUMBER);
+                                return;
+                            }
+
                             varType = impInlineInfo.lclVarInfo[varNum].lclTypeInfo;
                             impInlineInfo.inlArgInfo[varNum].argHasLdargaOp = true;
                         }
@@ -5336,23 +5341,26 @@ public partial class Compiler
 
                         if (compIsForInlining)
                         {
-                            if (varNum < impInlineInfo.argCnt)
+                            if (varNum >= impInlineInfo.argCnt)
                             {
-                                impInlineInfo.inlArgInfo[varNum].argHasStargOp = true;
+                                compInlineResult.NoteFatal(InlineObservation.CALLEE_BAD_ARGUMENT_NUMBER);
+                                return;
                             }
+
+                            impInlineInfo.inlArgInfo[varNum].argHasStargOp = true;
                         }
                         else
                         {
+                            if (varNum >= info.compILargsCount)
+                            {
+                                BADCODE("bad argument number");
+                            }
+
                             // account for possible hidden param
                             varNum = compMapILargNum(varNum);
 
-                            // This check is only intended to prevent an AV.
-                            // Bad varNum values will later be handled properly by the verifier.
-                            if ((varNum >= 0) && (varNum < lvaTable.Length))
-                            {
-                                // In non-inline cases, note written-to arguments.
-                                lvaTable[varNum].lvHasILStoreOp = true;
-                            }
+                            // In non-inline cases, note written-to arguments.
+                            lvaTable[varNum].lvHasILStoreOp = true;
                         }
 
                         break;
@@ -5373,6 +5381,12 @@ public partial class Compiler
 
                         if (compIsForInlining)
                         {
+                            if (varNum >= info.compMethodInfo->locals.numArgs)
+                            {
+                                compInlineResult.NoteFatal(InlineObservation.CALLEE_BAD_LOCAL_NUMBER);
+                                return;
+                            }
+
                             varType = impInlineInfo.lclVarInfo[varNum + impInlineInfo.argCnt].lclTypeInfo;
                             impInlineInfo.lclVarInfo[varNum + impInlineInfo.argCnt].lclHasLdlocaOp = true;
                         }
@@ -5402,7 +5416,11 @@ public partial class Compiler
                         }
 
                         varNum = (sz is sizeof(byte)) ? codeAddr[0] : BinaryPrimitives.ReadUInt16LittleEndian(new ReadOnlySpan<byte>(codeAddr, sizeof(ushort)));
-                        StoreLocal(this, varNum);
+                        if (!StoreLocal(this, varNum))
+                        {
+                            return;
+                        }
+
                         break;
                     }
 
@@ -5754,19 +5772,7 @@ public partial class Compiler
                             case CEE_BRFALSE:
                             case CEE_BRTRUE:
                             {
-                                var op1 = fgStack.Top();
-
-                                if (FgStack.IsConstantOrConstArg(op1, impInlineInfo))
-                                {
-                                    compInlineResult.Note(InlineObservation.CALLSITE_FOLDABLE_BRANCH);
-                                }
-                                else if (FgStack.IsArgument(op1))
-                                {
-                                    // E.g. brtrue is basically "if (X == 0)"
-                                    compInlineResult.Note(InlineObservation.CALLEE_ARG_FEEDS_CONSTANT_TEST);
-                                }
-
-                                fgStack.PushUnknown();
+                                ObserveBranchPrecise(this, ref fgStack);
                                 break;
                             }
 
@@ -6087,13 +6093,27 @@ public partial class Compiler
                             case CEE_LDARG_2:
                             case CEE_LDARG_3:
                             {
-                                fgStack.PushArgument(opcode - CEE_LDARG_0);
+                                var argNum = opcode - CEE_LDARG_0;
+
+                                if (compIsForInlining && (argNum >= impInlineInfo.argCnt))
+                                {
+                                    compInlineResult.NoteFatal(InlineObservation.CALLEE_BAD_ARGUMENT_NUMBER);
+                                    return;
+                                }
+
+                                fgStack.PushArgument(argNum);
                                 break;
                             }
 
                             case CEE_LDARG_S:
                             case CEE_LDARG:
                             {
+                                if (compIsForInlining && (varNum >= impInlineInfo.argCnt))
+                                {
+                                    compInlineResult.NoteFatal(InlineObservation.CALLEE_BAD_ARGUMENT_NUMBER);
+                                    return;
+                                }
+
                                 fgStack.PushArgument(varNum);
                                 break;
                             }
@@ -6853,6 +6873,34 @@ public partial class Compiler
             }
         }
 
+        static void ObserveBranchPrecise(Compiler compiler, ref FgStack fgStack)
+        {
+            var compInlineResult = compiler.compInlineResult;
+            var impInlineInfo = compiler.impInlineInfo;
+
+            assert(compInlineResult is not null);
+
+            var op1 = fgStack.Top();
+            if ((impInlineInfo is not null) && FgStack.IsArgument(op1) &&
+                ((op1 - FgStack.SLOT_ARGUMENT) >= impInlineInfo.argCnt))
+            {
+                compInlineResult.NoteFatal(InlineObservation.CALLEE_BAD_ARGUMENT_NUMBER);
+                return;
+            }
+
+            if (FgStack.IsConstantOrConstArg(op1, impInlineInfo))
+            {
+                compInlineResult.Note(InlineObservation.CALLSITE_FOLDABLE_BRANCH);
+            }
+            else if (FgStack.IsArgument(op1))
+            {
+                // E.g. brtrue is basically "if (X == 0)"
+                compInlineResult.Note(InlineObservation.CALLEE_ARG_FEEDS_CONSTANT_TEST);
+            }
+
+            fgStack.PushUnknown();
+        }
+
         static void ObserveComparisonPrecise(Compiler compiler, ref FgStack fgStack)
         {
             var compInlineResult = compiler.compInlineResult;
@@ -6862,6 +6910,21 @@ public partial class Compiler
 
             var op1 = fgStack.Top(1);
             var op2 = fgStack.Top(0);
+
+            if (impInlineInfo is not null)
+            {
+                if (FgStack.IsArgument(op1) && ((op1 - FgStack.SLOT_ARGUMENT) >= impInlineInfo.argCnt))
+                {
+                    compInlineResult.NoteFatal(InlineObservation.CALLEE_BAD_ARGUMENT_NUMBER);
+                    return;
+                }
+
+                if (FgStack.IsArgument(op2) && ((op2 - FgStack.SLOT_ARGUMENT) >= impInlineInfo.argCnt))
+                {
+                    compInlineResult.NoteFatal(InlineObservation.CALLEE_BAD_ARGUMENT_NUMBER);
+                    return;
+                }
+            }
 
             if (FgStack.IsConstantOrConstArg(op1, impInlineInfo) &&
                 FgStack.IsConstantOrConstArg(op2, impInlineInfo))
@@ -6896,8 +6959,19 @@ public partial class Compiler
             fgStack.PushUnknown();
         }
 
-        static void StoreLocal(Compiler compiler, int varNum)
+        static bool StoreLocal(Compiler compiler, int varNum)
         {
+            if (varNum >= compiler.info.compMethodInfo->locals.numArgs)
+            {
+                if (compiler.compIsForInlining)
+                {
+                    compiler.compInlineResult.NoteFatal(InlineObservation.CALLEE_BAD_LOCAL_NUMBER);
+                    return false;
+                }
+
+                BADCODE("bad local number");
+            }
+
             if (compiler.compIsForInlining)
             {
                 var inlineInfo = compiler.impInlineInfo;
@@ -6917,24 +6991,20 @@ public partial class Compiler
                 varNum += compiler.info.compArgsCount;
                 var lvaTable = compiler.lvaTable;
 
-                // This check is only intended to prevent an AV.
-                // Bad varNum values will later be handled properly by the verifier.
+                ref var lvaDesc = ref lvaTable[varNum];
 
-                if (varNum < lvaTable.Length)
+                // In non-inline cases, note written-to locals.
+                if (lvaDesc.lvHasILStoreOp)
                 {
-                    ref var lvaDesc = ref lvaTable[varNum];
-
-                    // In non-inline cases, note written-to locals.
-                    if (lvaDesc.lvHasILStoreOp)
-                    {
-                        lvaDesc.lvHasMultipleILStoreOp = true;
-                    }
-                    else
-                    {
-                        lvaDesc.lvHasILStoreOp = true;
-                    }
+                    lvaDesc.lvHasMultipleILStoreOp = true;
+                }
+                else
+                {
+                    lvaDesc.lvHasILStoreOp = true;
                 }
             }
+
+            return true;
         }
 
         [DoesNotReturn]
@@ -8256,10 +8326,7 @@ public partial class Compiler
                     case CEE_NEWOBJ:
                     {
                         // CTRL_CALL
-                        if (Configuration.DEBUG)
-                        {
-                            opts.callInstrCount++;
-                        }
+                        opts.callInstrCount++;
                         break;
                     }
 
@@ -11127,7 +11194,7 @@ public partial class Compiler
 
         if (Configuration.DEBUG &&
             opts.jitFlags->IsSet(JitFlags.JIT_FLAG_PGO_INSTR) &&
-            (JitConfig.JitPropagateSynthesizedCountsToProfileData > 0))
+            fgShouldWriteSynthesizedCounts())
         {
             JITDUMP("Synthesizing profile data and writing it out as the actual profile data\n");
             ProfileSynthesis.Run(this, ProfileSynthesisOption.AssignLikelihoods);
@@ -11699,6 +11766,9 @@ public partial class Compiler
             handlerTab.ebdTryBeg = newTryBeg;
             JITDUMP($"EH#{ehGetIndex(handlerTab)}: New first block of try: {FMT_BB(newTryBeg.bbNum)}\n");
         }
+
+        // Try entry blocks must not be removed during flow graph optimizations.
+        newTryBeg.SetFlags(BBF_DONT_REMOVE);
     }
 
     public void fgSetTryEnd(ref EHblkDsc handlerTab, BasicBlock newTryLast)
@@ -15426,6 +15496,7 @@ public partial class Compiler
                 var constant = new GenTreeIntCon(data.Type, 0, fields: null, data, NodeThreading.AllLocals);
                 constant._vnPair.SetBoth(ValueNumStore.NoVN);
                 store.DataOwner.DataRef = constant;
+                gtUpdateStmtSideEffects(store.Statement);
                 // Rebuild the entire list immediately; no transient link transfer
                 // is needed between this owner update and resequencing.
                 fgSequenceLocals(store.Statement);
@@ -16151,6 +16222,18 @@ public partial class Compiler
         newBlock.inheritWeight(curr);
         newBlock.CopyFlags(curr);
         newBlock.RemoveFlags(BBF_KEEP_BBJ_ALWAYS | BBF_OSR_PATCHPOINT | BBF_BACKWARD_JUMP_TARGET | BBF_LOOP_ALIGN);
+
+        if (curr.Kind is BBJ_EHFILTERRET)
+        {
+            if (!bbIsTryBeg(curr) && !bbIsHandlerBeg(curr))
+            {
+                curr.RemoveFlags(BBF_DONT_REMOVE);
+            }
+        }
+        else
+        {
+            newBlock.RemoveFlags(BBF_DONT_REMOVE);
+        }
 
         // Callers also use this to split in the middle or at the beginning. Conservatively
         // clear the safe point until they establish which block contains the original code.

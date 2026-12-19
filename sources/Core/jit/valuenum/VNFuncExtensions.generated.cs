@@ -18,6 +18,7 @@ public static partial class VNFuncExtensions
         (ValueNumStore.VNFOpAttrib)0x05, // VNF_STORE_LCL_VAR
         (ValueNumStore.VNFOpAttrib)0x05, // VNF_STORE_LCL_FLD
         (ValueNumStore.VNFOpAttrib)0x00, // VNF_LCL_ADDR
+        (ValueNumStore.VNFOpAttrib)0x05, // VNF_STORE_LCL_VARS
         (ValueNumStore.VNFOpAttrib)0x00, // VNF_CATCH_ARG
         (ValueNumStore.VNFOpAttrib)0x00, // VNF_ASYNC_CONTINUATION
         (ValueNumStore.VNFOpAttrib)0x00, // VNF_LABEL

@@ -18,12 +18,6 @@ public sealed partial class CodeGen
     {
         assert(tree.Oper is GT_IND);
 
-        if (Configuration.FEATURE_SIMD && tree.Type is TYP_SIMD12)
-        {
-            genLoadIndTypeSimd12Arm64(tree);
-            return;
-        }
-
         var type = tree.Type;
         var ins = ins_Load(type);
         var targetReg = tree.RegNum;
@@ -42,7 +36,11 @@ public sealed partial class CodeGen
             attr = EA_SCALABLE_ARM64;
         }
 
-        if (Configuration.TARGET_ARM64)
+        if (Configuration.FEATURE_SIMD && type is TYP_SIMD12)
+        {
+            genLoadIndTypeSimd12Arm64(tree);
+        }
+        else if (Configuration.TARGET_ARM64)
         {
             Emitter.emitInsLoadStoreOpArm64(ins, attr, targetReg, tree);
         }

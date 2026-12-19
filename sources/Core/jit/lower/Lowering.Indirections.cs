@@ -234,6 +234,13 @@ public sealed partial class Lowering
                 return;
             }
 
+            if ((node.Oper is GT_NULLCHECK) && ((node.Flags & GTF_IND_NONFAULTING) == 0) &&
+                node.Addr.IsIntegralConst(0))
+            {
+                MakeSrcContained(node, node.Addr);
+                return;
+            }
+
             var foldable = GetFoldableAddrMode(node);
             if ((node.Oper is GT_IND) &&
                 (((node.Flags & GTF_IND_NONFAULTING) == 0) || (node.Type is TYP_SIMD12)))
@@ -303,7 +310,10 @@ public sealed partial class Lowering
             return null;
         }
 
-        if (!IsInvariantInRange(lea.BaseAddress, indirNode))
+        var baseAddress = lea.BaseAddress;
+        var isVolatileLoad = baseAddress.Oper.IsIndir && ((baseAddress.Flags & GTF_IND_VOLATILE) != 0);
+        var ignoredFlags = isVolatileLoad ? GTF_EMPTY : GTF_ORDER_SIDEEFF;
+        if (!IsInvariantInRange(baseAddress, indirNode, ignoredFlags))
         {
             return null;
         }
@@ -383,6 +393,11 @@ public sealed partial class Lowering
         {
             // A contained address needs a target register; otherwise a compare can perform the probe.
             useNullCheck = !ind.Addr.IsContained;
+            if (Configuration.TARGET_AMD64 && useNullCheck && (ind.Addr.Type is TYP_REF))
+            {
+                // A dword compare on the object header avoids a REX prefix for some byte registers.
+                ind.ChangeType(TYP_INT);
+            }
             ind.Flags &= ~GTF_DONT_EXTEND;
         }
         else

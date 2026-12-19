@@ -11,6 +11,95 @@ public sealed partial class Lowering
 {
     private sealed partial class DecomposeLongs
     {
+        private GenTree? DecomposeStoreLclVars(GenTreeStoreLclVars store)
+        {
+            var count = 0;
+            for (var destinationIndex = 0; destinationIndex < store.Count; destinationIndex++)
+            {
+                var destination = store.GetDestination(destinationIndex);
+                var type = _compiler.lvaGetDesc(destination.LclNum).Type;
+                count += varTypeIsLong(type) ? 2 : 1;
+            }
+
+            var next = store.Next;
+            if (count == store.Count)
+            {
+                return next;
+            }
+
+            JITDUMP($"Decomposing long destinations of [{store.TreeId:D6}]\n");
+
+            var destinations = new GenTreeStoreLclVars.Destination[count];
+            var longStores = new LIR.Range(null, null);
+            var index = 0;
+            var tempCount = 0;
+            for (var destinationIndex = 0; destinationIndex < store.Count; destinationIndex++)
+            {
+                var destination = store.GetDestination(destinationIndex);
+                ref var descriptor = ref _compiler.lvaGetDesc(destination.LclNum);
+                if (!varTypeIsLong(descriptor.Type))
+                {
+                    destinations[index++] = destination;
+                    continue;
+                }
+
+                int loLclNum;
+                int hiLclNum;
+                if (descriptor.lvPromoted)
+                {
+                    assert(descriptor.lvFieldCnt == 2);
+                    loLclNum = descriptor.lvFieldLclStart;
+                    hiLclNum = loLclNum + 1;
+                }
+                else
+                {
+                    loLclNum = GetStoreLclVarsTemp(tempCount++);
+                    hiLclNum = GetStoreLclVarsTemp(tempCount++);
+
+                    var lo = _compiler.gtNewLclvNode(TYP_INT, loLclNum);
+                    var hi = _compiler.gtNewLclvNode(TYP_INT, hiLclNum);
+                    var value = new GenTreeOp(GT_LONG, TYP_LONG, lo, hi);
+                    var longStore = _compiler.gtNewStoreLclVarNode(destination.LclNum, value);
+                    longStores.InsertAtEnd(LIR.SeqTree(_compiler, longStore));
+                }
+
+                var loDestination = new GenTreeStoreLclVars.Destination {
+                    LclNum = loLclNum,
+                    Offset = destination.Offset,
+                };
+                destinations[index++] = loDestination;
+
+                var hiDestination = new GenTreeStoreLclVars.Destination {
+                    LclNum = hiLclNum,
+                    Offset = unchecked(destination.Offset + 4),
+                };
+                destinations[index++] = hiDestination;
+            }
+
+            assert(index == count);
+            store.ReplaceDestinations(destinations);
+            if (!longStores.IsEmpty)
+            {
+                Range().InsertAfter(store, longStores);
+            }
+
+            return next;
+        }
+
+        private int GetStoreLclVarsTemp(int index)
+        {
+            var temps = _storeLclVarsTemps ??= [];
+            assert(index <= temps.Count);
+            if (index == temps.Count)
+            {
+                var lclNum = _compiler.lvaGrabTemp(true, "long half of multi-local store");
+                _compiler.lvaGetDesc(lclNum).Type = TYP_INT;
+                temps.Add(lclNum);
+            }
+
+            return temps[index];
+        }
+
         private GenTree? DecomposeLclVar(ref LIR.Use use)
         {
             assert(use.IsInitialized());
@@ -360,41 +449,14 @@ public sealed partial class Lowering
             return FinalizeDecomposition(ref use, select, hiSelect, hiSelect);
         }
 
-        private GenTree? DecomposeMul(ref LIR.Use use)
+        private GenTree? DecomposeMulLong(ref LIR.Use use)
         {
             assert(use.IsInitialized());
             var tree = use.Def().AsOp();
-            assert(tree.Oper is GT_MUL);
-            assert(tree.Is64RsltMul);
-            var op1 = tree.Op1;
-            var op2 = tree.Op2;
-            assert((op1.Type is TYP_LONG) && (op2.Type is TYP_LONG));
-            assert(op1.Oper is GT_CAST);
-            if (op2.Oper is not GT_CAST)
-            {
-                assert(op2.Oper is GT_LONG);
-                assert(op2.AsOp().Op1.Oper.IsIntegralConst);
-                assert(op2.AsOp().Op2.Oper.IsIntegralConst);
-                Range().Remove(op2.AsOp().Op2);
-            }
-
-            Range().Remove(op1);
-            Range().Remove(op2);
-            tree.Op1 = op1.AsUnOp().Op1;
-            tree.Op2 = op2.AsUnOp().Op1;
-            var multiply = CreateMultiRegMultiply(tree);
-            Range().ReplaceNode(tree, multiply);
-            use.ReplaceWith(multiply);
+            assert(tree.Oper is GT_MUL_LONG);
+            assert(genActualTypeIsInt(tree.Op1.Type) && genActualTypeIsInt(tree.Op2.Type));
 
             return StoreNodeToVar(ref use);
-        }
-
-        private static GenTreeMultiRegOp CreateMultiRegMultiply(GenTreeOp tree)
-        {
-            var multiply = new GenTreeMultiRegOp(GT_MUL_LONG, TYP_LONG, tree.Op1, tree.Op2, tree, NodeThreading.LIR) {
-                Flags = tree.Flags,
-            };
-            return multiply;
         }
 
         private GenTree? DecomposeUMod(ref LIR.Use use)

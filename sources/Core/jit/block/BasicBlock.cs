@@ -1351,7 +1351,7 @@ public sealed partial class BasicBlock : LIR.Range
 
     public bool isBBWeightCold(Compiler comp) => bbWeight < (getCalledCount(comp) * BB_COLD_WEIGHT);
 
-    public bool HasTerminator => _kind is BBJ_EHFINALLYRET or BBJ_EHFAULTRET or BBJ_EHFILTERRET or BBJ_COND or BBJ_SWITCH or BBJ_RETURN;
+    public bool HasTerminator => _kind is BBJ_EHFILTERRET or BBJ_COND or BBJ_SWITCH or BBJ_RETURN;
 
     public BasicBlockFlags FlagsRaw
     {
@@ -1925,7 +1925,7 @@ public sealed partial class BasicBlock : LIR.Range
         dspFlag(this, BBF_BACKWARD_JUMP_SOURCE, "bwd-src");
         dspFlag(this, BBF_OSR_PATCHPOINT, "osr-ppoint");
         dspFlag(this, BBF_PARTIAL_COMPILATION_PATCHPOINT, "pc-ppoint");
-        dspFlag(this, BBF_HAS_HISTOGRAM_PROFILE, "hist");
+        dspFlag(this, BBF_MAY_HAVE_HISTOGRAM_PROFILE, "hist");
         dspFlag(this, BBF_TAILCALL_SUCCESSOR, "tail-succ");
         dspFlag(this, BBF_RECURSIVE_TAILCALL, "r-tail");
         dspFlag(this, BBF_NO_CSE_IN, "no-cse");
@@ -1939,7 +1939,7 @@ public sealed partial class BasicBlock : LIR.Range
         dspFlag(this, BBF_HAS_ALIGN, "has-align");
         dspFlag(this, BBF_HAS_MDARRAYREF, "mdarr");
         dspFlag(this, BBF_NEEDS_GCPOLL, "gcpoll");
-        dspFlag(this, BBF_HAS_VALUE_PROFILE, "val-prof");
+        dspFlag(this, BBF_MAY_HAVE_VALUE_PROFILE, "val-prof");
         dspFlag(this, BBF_MAY_HAVE_BOUNDS_CHECKS, "bnds-chk");
         dspFlag(this, BBF_ASYNC_RESUMPTION, "a-resume");
         dspFlag(this, BBF_CATCH_RESUMPTION, "c-resume");

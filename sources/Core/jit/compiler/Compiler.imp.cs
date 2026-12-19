@@ -779,6 +779,7 @@ public partial class Compiler
     /// <param name="likelihood">odds that this class is the class seen at runtime</param>
     /// <param name="instParamLookup">lookup to use if the target signature requires an instantiation argument</param>
     /// <param name="originalMethodHandle">method handle of base method (before devirt)</param>
+    /// <param name="guardedBaseMethodHandle">profiled generic virtual method handle used by the runtime guard</param>
     /// <param name="resolvedToken">resolved token for methodHandle, used to get R2R call info; nullptr when unavailable</param>
     /// <param name="unboxedResolvedToken">resolved token for the unboxed entry, paired with pResolvedToken</param>
     /// <remarks>
@@ -795,11 +796,12 @@ public partial class Compiler
         int likelihood,
         in CORINFO_LOOKUP instParamLookup,
         CORINFO_METHOD_HANDLE originalMethodHandle,
+        CORINFO_METHOD_HANDLE guardedBaseMethodHandle,
         in CORINFO_RESOLVED_TOKEN resolvedToken,
         in CORINFO_RESOLVED_TOKEN unboxedResolvedToken)
     {
         // This transformation only makes sense for delegate and virtual calls
-        assert(call.IsDelegateInvoke || call.IsVirtual);
+        assert(call.IsDelegateInvoke || call.IsDevirtualizationCandidate(this));
 
         assert(compCurBB is not null);
 
@@ -849,6 +851,7 @@ public partial class Compiler
         // here, as the devirtualized half of this call will likely become an inline candidate.
         var inlineCandidateInfo = new InlineCandidateInfo {
             guardedMethodHandle = methodHandle,
+            guardedBaseMethodHandle = guardedBaseMethodHandle,
             guardedClassHandle = classHandle,
             likelihood = likelihood,
             exactContextHandle = contextHandle,
@@ -894,12 +897,6 @@ public partial class Compiler
         if (compClassifyGDVProbeType(call) is not GDVProbeType.None)
         {
             JITDUMP("Call will be probed for instrumentation, no guarded devirtualization.\n");
-            return;
-        }
-
-        if (call.IsGenericVirtual(this))
-        {
-            JITDUMP("Generic virtual methods are not supported by guarded devirtualization, sorry.\n");
             return;
         }
 
@@ -1024,6 +1021,7 @@ public partial class Compiler
                         likelyHood,
                         dvInfo.instParamLookup,
                         baseMethod,
+                        NO_METHOD_HANDLE,
                         dvInfo.resolvedTokenDevirtualizedMethod,
                         dvInfo.resolvedTokenDevirtualizedUnboxedMethod);
                 }
@@ -1051,6 +1049,18 @@ public partial class Compiler
             var likelyClass = unchecked((CORINFO_CLASS_HANDLE)(likelyClasses[candidateId]));
             var likelyMethod = unchecked((CORINFO_METHOD_HANDLE)(likelyMethods[candidateId]));
             var likelihood = likelihoods[candidateId];
+            var guardedBaseMethod = NO_METHOD_HANDLE;
+
+            if (call.IsGenericVirtual(this) && (likelyMethod != NO_METHOD_HANDLE))
+            {
+                if (!info.compCompHnd->haveSameMethodDefinition(baseMethod, likelyMethod))
+                {
+                    JITDUMP("Skipping GVM instantiation from a different declaration (stale profile)\n");
+                    continue;
+                }
+
+                guardedBaseMethod = likelyMethod;
+            }
 
             scoped ref var instParamLookup = ref Unsafe.NullRef<CORINFO_LOOKUP>();
             scoped ref var resolvedToken = ref Unsafe.NullRef<CORINFO_RESOLVED_TOKEN>();
@@ -1076,7 +1086,7 @@ public partial class Compiler
                 }
 
                 // Figure out which method will be called.
-                dvInfo.virtualMethod = baseMethod;
+                dvInfo.virtualMethod = guardedBaseMethod != NO_METHOD_HANDLE ? guardedBaseMethod : baseMethod;
                 dvInfo.objClass = likelyClass;
                 dvInfo.context = originalContext;
                 dvInfo.pResolvedTokenVirtualMethod = null;
@@ -1178,6 +1188,7 @@ public partial class Compiler
                 likelihood,
                 instParamLookup,
                 baseMethod,
+                guardedBaseMethod,
                 resolvedToken,
                 unboxedResolvedToken);
         }
@@ -1772,6 +1783,15 @@ public partial class Compiler
             return -1;
         }
 
+        GenTree PopNullableHasValue(genTreeOps oper = GT_NE)
+        {
+            var addr = impGetNodeAddr(impPopStack().val, CHECK_SPILL_ALL, GTF_IND_MUST_PRESERVE_FLAGS, out var indirFlags);
+
+            assert(OFFSETOF__CORINFO_NullableOfT__hasValue == 0);
+
+            return gtNewBinaryNode(oper, TYP_INT, gtNewIndir(TYP_UBYTE, addr, indirFlags), gtNewIconNode(TYP_INT, 0));
+        }
+
         switch ((OPCODE)codeAddr[0])
         {
             case CEE_UNBOX_ANY:
@@ -1860,6 +1880,55 @@ public partial class Compiler
                         impPushOnStack(gtNewTrue(), new typeInfo(TYP_INT));
                         return 0;
                     }
+
+                    if (info.compCompHnd->getBoxHelper(resolvedToken.hClass) is CORINFO_HELP_BOX_NULLABLE)
+                    {
+                        JITDUMP("\n Importing BOX; BR_TRUE/FALSE as nullableVT.hasValue\n");
+                        impPushOnStack(PopNullableHasValue(), new typeInfo(TYP_INT));
+                        return 0;
+                    }
+                }
+
+                break;
+            }
+
+            case CEE_LDNULL:
+            {
+                if ((opts is not BoxPatterns.IsByRefLike) && (codeAddr + 3 <= codeEndp))
+                {
+                    var cmpOpcode = impGetNonPrefixOpcode(codeAddr + 1, codeEndp);
+
+                    if (cmpOpcode is not CEE_CEQ and not CEE_CGT_UN)
+                    {
+                        break;
+                    }
+
+                    if (opts is BoxPatterns.MakeInlineObservation)
+                    {
+                        // Don't skip the IL: the scan doesn't know block boundaries here.
+                        assert(compInlineResult is not null);
+                        compInlineResult.Note(InlineObservation.CALLEE_FOLDABLE_BOX);
+                        return 0;
+                    }
+
+                    var boxHelper = info.compCompHnd->getBoxHelper(resolvedToken.hClass);
+
+                    if (boxHelper is CORINFO_HELP_BOX)
+                    {
+                        JITDUMP("\n Importing BOX; LDNULL; CEQ/CGT_UN as constant\n");
+                        impSpillSideEffects(spillGlobEffects: false, CHECK_SPILL_ALL, "spilling side-effects");
+                        _ = impPopStack();
+                        impPushOnStack(gtNewIconNode(TYP_INT, cmpOpcode is CEE_CEQ ? 0 : 1), new typeInfo(TYP_INT));
+                        return 3;
+                    }
+
+                    if (boxHelper is CORINFO_HELP_BOX_NULLABLE)
+                    {
+                        JITDUMP("\n Importing BOX; LDNULL; CEQ/CGT_UN as nullableVT.hasValue\n");
+                        var oper = cmpOpcode is CEE_CEQ ? GT_EQ : GT_NE;
+                        impPushOnStack(PopNullableHasValue(oper), new typeInfo(TYP_INT));
+                        return 3;
+                    }
                 }
 
                 break;
@@ -1944,11 +2013,7 @@ public partial class Compiler
 
                                 if (castResult is TypeCompareState.Must)
                                 {
-                                    // hasValue is at offset zero. Preserve any volatile
-                                    // or unaligned flags when exposing the struct address.
-                                    var objToBox = impPopStack().val;
-                                    objToBox = impGetNodeAddr(objToBox, CHECK_SPILL_ALL, GTF_IND_MUST_PRESERVE_FLAGS, out var indirFlags);
-                                    impPushOnStack(gtNewIndir(TYP_UBYTE, objToBox, indirFlags), new typeInfo(TYP_INT));
+                                    impPushOnStack(PopNullableHasValue(), new typeInfo(TYP_INT));
                                     JITDUMP("\n Importing BOX; ISINST; BR_TRUE/FALSE as nullableVT.hasValue\n");
                                     return returnToken;
                                 }
@@ -2230,7 +2295,7 @@ public partial class Compiler
                         probeIndex = info.compHandleHistogramProbeCount++,
                     };
                     call._handleHistogramProfileCandidateInfo = candidateInfo;
-                    compCurBB.SetFlags(BBF_HAS_HISTOGRAM_PROFILE);
+                    compCurBB.SetFlags(BBF_MAY_HAVE_HISTOGRAM_PROFILE);
                 }
             }
             else
@@ -2866,7 +2931,7 @@ public partial class Compiler
         };
 
         // Flag block as needing scrutiny
-        compCurBB.SetFlags(BBF_HAS_HISTOGRAM_PROFILE);
+        compCurBB.SetFlags(BBF_MAY_HAVE_HISTOGRAM_PROFILE);
     }
 
     /// <summary>convert a helper call to a user call and mark it for inlining.</summary>
@@ -6930,14 +6995,22 @@ public partial class Compiler
                 case CEE_STARG:
                 {
                     var lclNum = BinaryPrimitives.ReadUInt16LittleEndian(new ReadOnlySpan<byte>(codeAddr, sizeof(ushort)));
-                    Starg(this, block, TYP_UNKNOWN, lclNum, clsHnd: null);
+                    if (!Starg(this, block, TYP_UNKNOWN, lclNum, clsHnd: null))
+                    {
+                        return;
+                    }
+
                     break;
                 }
 
                 case CEE_STARG_S:
                 {
                     var lclNum = codeAddr[0];
-                    Starg(this, block, TYP_UNKNOWN, lclNum, clsHnd: null);
+                    if (!Starg(this, block, TYP_UNKNOWN, lclNum, clsHnd: null))
+                    {
+                        return;
+                    }
+
                     break;
                 }
 
@@ -6945,7 +7018,11 @@ public partial class Compiler
                 {
                     var lclNum = BinaryPrimitives.ReadUInt16LittleEndian(new ReadOnlySpan<byte>(codeAddr, sizeof(ushort)));
                     JITDUMP($" {lclNum}");
-                    LocSt(this, block, TYP_UNKNOWN, lclNum, clsHnd: null);
+                    if (!LocSt(this, block, TYP_UNKNOWN, lclNum, clsHnd: null))
+                    {
+                        return;
+                    }
+
                     break;
                 }
 
@@ -6953,7 +7030,11 @@ public partial class Compiler
                 {
                     var lclNum = codeAddr[0];
                     JITDUMP($" {lclNum}");
-                    LocSt(this, block, TYP_UNKNOWN, lclNum, clsHnd: null);
+                    if (!LocSt(this, block, TYP_UNKNOWN, lclNum, clsHnd: null))
+                    {
+                        return;
+                    }
+
                     break;
                 }
 
@@ -6964,21 +7045,33 @@ public partial class Compiler
                 {
                     var lclNum = (opcode - CEE_STLOC_0);
                     assert(lclNum is >= 0 and <= 3);
-                    LocSt(this, block, TYP_UNKNOWN, lclNum, clsHnd: null);
+                    if (!LocSt(this, block, TYP_UNKNOWN, lclNum, clsHnd: null))
+                    {
+                        return;
+                    }
+
                     break;
                 }
 
                 case CEE_LDLOCA:
                 {
                     var lclNum = BinaryPrimitives.ReadUInt16LittleEndian(new ReadOnlySpan<byte>(codeAddr, sizeof(ushort)));
-                    Ldloca(this, lclNum);
+                    if (!Ldloca(this, lclNum))
+                    {
+                        return;
+                    }
+
                     break;
                 }
 
                 case CEE_LDLOCA_S:
                 {
                     var lclNum = codeAddr[0];
-                    Ldloca(this, lclNum);
+                    if (!Ldloca(this, lclNum))
+                    {
+                        return;
+                    }
+
                     break;
                 }
 
@@ -7063,8 +7156,7 @@ public partial class Compiler
 
                     assert(stackState.esStackDepth is 0);
 
-                    var op1 = gtNewUnaryNode(GT_RETFILT, TYP_VOID, op1: null);
-                    Append(this, op1);
+                    impNoteBranchOffs();
                     break;
                 }
 
@@ -7142,6 +7234,12 @@ public partial class Compiler
                 case CEE_JMP:
                 {
                     assert(!compIsForInlining);
+
+                    if (Configuration.TARGET_WASM && IsNativeAot)
+                    {
+                        // TODO-WASM: Implement jmp. See https://github.com/dotnet/runtime/issues/69919
+                        IMPL_LIMITATION("Jmp not supported on WASM");
+                    }
 
                     if (IsReadyToRun)
                     {
@@ -8475,27 +8573,19 @@ public partial class Compiler
                     var op1 = impPopStack().val;
                     assertImp(op1.Type is TYP_REF, op1);
 
-                    if (IsAot)
+                    var useLdftn = IsAot
+                        ? callInfo.kind != CORINFO_VIRTUALCALL_LDVIRTFTN
+                        : (((mflags & (CORINFO_FLG_FINAL | CORINFO_FLG_STATIC)) is not 0) ||
+                           ((mflags & CORINFO_FLG_VIRTUAL) is 0));
+
+                    if (useLdftn)
                     {
-                        if (callInfo.kind != CORINFO_VIRTUALCALL_LDVIRTFTN)
+                        // A direct lookup discards the receiver. Preserve its evaluation and ldvirtftn's null check.
+                        if (fgAddrCouldBeNull(op1))
                         {
-                            if ((op1.Flags & GTF_SIDE_EFFECT) is not 0)
-                            {
-                                op1 = gtUnusedValNode(op1);
-                                _ = impAppendTree(op1, CHECK_SPILL_ALL, impCurStmtDI);
-                            }
-
-                            if (!TryDoLdftn(this, prefixFlags, resolvedToken, constrainedResolvedToken, callInfo))
-                            {
-                                return;
-                            }
-
-                            break;
+                            _ = impAppendTree(gtNewNullCheck(op1), CHECK_SPILL_ALL, impCurStmtDI);
                         }
-                    }
-                    else if (((mflags & (CORINFO_FLG_FINAL | CORINFO_FLG_STATIC)) is not 0) || ((mflags & CORINFO_FLG_VIRTUAL) is 0))
-                    {
-                        if ((op1.Flags & GTF_SIDE_EFFECT) is not 0)
+                        else if ((op1.Flags & GTF_SIDE_EFFECT) is not 0)
                         {
                             op1 = gtUnusedValNode(op1);
                             _ = impAppendTree(op1, CHECK_SPILL_ALL, impCurStmtDI);
@@ -8507,6 +8597,13 @@ public partial class Compiler
                         }
 
                         break;
+                    }
+
+                    // NativeAOT may perform the virtual lookup outside managed code; null-check the receiver first.
+                    if (IsNativeAot && fgAddrCouldBeNull(op1))
+                    {
+                        op1 = impCloneExpr(op1, out var receiver, CHECK_SPILL_ALL, "ldvirtftn receiver");
+                        _ = impAppendTree(gtNewNullCheck(receiver), CHECK_SPILL_ALL, impCurStmtDI);
                     }
 
                     var fptr = impImportLdvirtftn(op1, resolvedToken, callInfo);
@@ -11300,12 +11397,18 @@ public partial class Compiler
             Append(compiler, op1);
         }
 
-        static void Ldloca(Compiler compiler, int lclNum)
+        static bool Ldloca(Compiler compiler, int lclNum)
         {
             JITDUMP($" {lclNum}");
 
             if (compiler.compIsForInlining)
             {
+                if (lclNum >= compiler.info.compMethodInfo->locals.numArgs)
+                {
+                    compiler.compInlineResult.NoteFatal(InlineObservation.CALLEE_BAD_LOCAL_NUMBER);
+                    return false;
+                }
+
                 // Have we allocated a temp for this local?
                 lclNum = compiler.impInlineFetchLocal(lclNum, "Inline ldloca(s) first use temp");
 
@@ -11319,12 +11422,20 @@ public partial class Compiler
                 compiler.assertImp(lclNum < compiler.info.compLocalsCount);
                 AdrVar(compiler, lclNum);
             }
+
+            return true;
         }
 
-        static void LocSt(Compiler compiler, BasicBlock block, var_types lclTyp, int lclNum, CORINFO_CLASS_HANDLE clsHnd)
+        static bool LocSt(Compiler compiler, BasicBlock block, var_types lclTyp, int lclNum, CORINFO_CLASS_HANDLE clsHnd)
         {
             if (compiler.compIsForInlining)
             {
+                if (lclNum >= compiler.info.compMethodInfo->locals.numArgs)
+                {
+                    compiler.compInlineResult.NoteFatal(InlineObservation.CALLEE_BAD_LOCAL_NUMBER);
+                    return false;
+                }
+
                 var inlineInfo = compiler.impInlineInfo;
                 lclTyp = inlineInfo.lclVarInfo[lclNum + inlineInfo.argCnt].lclTypeInfo;
 
@@ -11337,6 +11448,8 @@ public partial class Compiler
                 lclNum += compiler.info.compArgsCount;
                 VarSt(compiler, block, lclTyp, lclNum, clsHnd, isLocal: true);
             }
+
+            return true;
         }
 
         static void MathOp2(Compiler compiler, genTreeOps oper)
@@ -11597,13 +11710,20 @@ public partial class Compiler
             compiler.impPushOnStack(compiler.gtFoldExpr(op), new typeInfo());
         }
 
-        static void Starg(Compiler compiler, BasicBlock block, var_types lclTyp, int lclNum, CORINFO_CLASS_HANDLE clsHnd)
+        static bool Starg(Compiler compiler, BasicBlock block, var_types lclTyp, int lclNum, CORINFO_CLASS_HANDLE clsHnd)
         {
             JITDUMP($" {lclNum}");
 
             if (compiler.compIsForInlining)
             {
                 var inlineInfo = compiler.impInlineInfo;
+
+                if (lclNum >= inlineInfo.argCnt)
+                {
+                    compiler.compInlineResult.NoteFatal(InlineObservation.CALLEE_BAD_ARGUMENT_NUMBER);
+                    return false;
+                }
+
                 var op1 = compiler.impInlineFetchArg(ref inlineInfo.inlArgInfo[lclNum], inlineInfo.lclVarInfo[lclNum]);
 
                 noway_assert(op1.Oper is GT_LCL_VAR);
@@ -11612,6 +11732,12 @@ public partial class Compiler
             }
             else
             {
+                if (lclNum >= compiler.info.compILargsCount)
+                {
+                    debugBadCode("Bad IL");
+                    badCode();
+                }
+
                 // account for possible hidden param
                 lclNum = compiler.compMapILargNum(lclNum);
                 compiler.assertImp((lclNum >= 0) && (lclNum < compiler.info.compArgsCount));
@@ -11625,6 +11751,8 @@ public partial class Compiler
                 assert(compiler.lvaTable[lclNum].lvHasILStoreOp);
                 VarSt(compiler, block, lclTyp, lclNum, clsHnd, isLocal: false);
             }
+
+            return true;
         }
 
         static void Stind(Compiler compiler, var_types lclTyp, OPCODE opcode, int prefixFlags)
@@ -11810,15 +11938,15 @@ public partial class Compiler
         {
             JITDUMP($" {lclNum}");
 
-            if ((lclNum < 0) || (lclNum >= compiler.info.compILargsCount))
-            {
-                debugBadCode("Bad IL");
-                badCode();
-            }
-
             if (compiler.compIsForInlining)
             {
                 var inlineInfo = compiler.impInlineInfo;
+
+                if (lclNum >= inlineInfo.argCnt)
+                {
+                    compiler.compInlineResult.NoteFatal(InlineObservation.CALLEE_BAD_ARGUMENT_NUMBER);
+                    return false;
+                }
 
                 // In IL, LDARGA(_S) is used to load the byref managed pointer of struct argument,
                 // followed by a ldfld to load the field.
@@ -11836,6 +11964,12 @@ public partial class Compiler
             }
             else
             {
+                if ((lclNum < 0) || (lclNum >= compiler.info.compILargsCount))
+                {
+                    debugBadCode("Bad IL");
+                    badCode();
+                }
+
                 // account for possible hidden param
                 lclNum = compiler.compMapILargNum(lclNum);
                 compiler.assertImp((lclNum >= 0) && (lclNum < compiler.info.compArgsCount));
@@ -12147,7 +12281,7 @@ public partial class Compiler
             }
             call = gtNewVirtualFunctionLookupHelperCallNode(TYP_I_IMPL, CORINFO_HELP_GVMLOOKUP_FOR_SLOT, thisPtr, dispatchCell);
         }
-        else if (Configuration.TARGET_WASM && IsNativeAot && isInterface)
+        else if ((Configuration.TARGET_WASM || Configuration.TARGET_X86) && IsNativeAot && isInterface)
         {
             var dispatchCell = impLookupToTree(callInfo.codePointerLookup, GTF_ICON_GLOBAL_PTR, null);
             if (dispatchCell is null)
@@ -14026,6 +14160,8 @@ public partial class Compiler
     public unsafe int impInlineFetchLocal(int lclNum, string reason)
     {
         assert(compIsForInlining);
+        assert(lclNum < info.compMethodInfo->locals.numArgs);
+        assert(lclNum < MAX_INL_LCLS);
 
         var tmpNum = impInlineInfo.lclTmpNum[lclNum];
 
@@ -14448,7 +14584,7 @@ public partial class Compiler
     /// <returns>true if the tree is a cast helper eligible to be profiled</returns>
     public bool impIsCastHelperEligibleForClassProbe(GenTree tree)
     {
-        if (!opts.IsInstrumented || (JitConfig.JitProfileCasts is not 1))
+        if (!opts.IsInstrumented || (IsAot && !fgR2RCastProfiling) || (JitConfig.JitProfileCasts is not 1))
         {
             return false;
         }
@@ -14693,7 +14829,7 @@ public partial class Compiler
     {
         if (compIsForInlining)
         {
-            if (ilArgNum >= info.compArgsCount)
+            if (ilArgNum >= impInlineInfo.argCnt)
             {
                 compInlineResult.NoteFatal(InlineObservation.CALLEE_BAD_ARGUMENT_NUMBER);
                 return;
@@ -14708,7 +14844,7 @@ public partial class Compiler
         }
         else
         {
-            if ((ilArgNum < 0) || (ilArgNum >= info.compArgsCount))
+            if ((ilArgNum < 0) || (ilArgNum >= info.compILargsCount))
             {
                 debugBadCode("Bad IL");
                 badCode();
@@ -15017,7 +15153,7 @@ public partial class Compiler
 
         if (call._callType is CT_INDIRECT)
         {
-            // Ignore indirect calls, unless they are indirect virtual stub calls with profile info.
+            // Ignore indirect calls unless they have a guarded direct call candidate.
 
             if (!call.IsGuardedDevirtualizationCandidate)
             {
@@ -15026,7 +15162,7 @@ public partial class Compiler
             }
             else
             {
-                assert(call.IsVirtualStub);
+                assert(call.IsDevirtualizationCandidate(this));
             }
         }
 
@@ -17814,12 +17950,6 @@ public partial class Compiler
             assert(stackState.esStackDepth is 0 && impOpcodeIsCallOpcode(opcode));
 
             opcode = CEE_RET; // To prevent trying to spill if CALL_SITE_BOUNDARIES
-
-            // impImportCall() would have already appended TYP_VOID calls
-            if (info.compRetType == TYP_VOID)
-            {
-                return true;
-            }
         }
 
         _ = impAppendTree(op1, CHECK_SPILL_NONE, impCurStmtDI);
@@ -18026,7 +18156,9 @@ public partial class Compiler
         {
             var storeLcl = lastTree.AsLclVarCommon();
 
-            if ((storeLcl.LclNum != valueLcl.LclNum) || !storeLcl.Data.IsIntegralConst(0))
+            if ((storeLcl.LclNum != valueLcl.LclNum) ||
+                !storeLcl.Data.IsIntegralConst(0) ||
+                (storeLcl.Data.Type != TYP_INT))
             {
                 return false;
             }
@@ -19942,6 +20074,8 @@ public partial class Compiler
         // Make the updates.
         call.Flags &= ~GTF_CALL_VIRT_VTABLE;
         call.Flags &= ~GTF_CALL_VIRT_STUB;
+        call._callMoreFlags &= ~GTF_CALL_M_R2R_INTERFACE_LDVIRTFTN;
+        call.IsFatPointerCandidate = false;
         call._callMethHnd = derivedMethod;
         call._callType = CT_USER_FUNC;
         call._controlExpr = null;
@@ -20236,14 +20370,21 @@ public partial class Compiler
         {
             // For R2R, getCallInfo triggers bookkeeping on the zap
             // side and acquires the actual symbol to call so we need to call it here.
-            assert(!Unsafe.IsNullRef(in derivedResolvedToken));
+            CORINFO_CONST_LOOKUP entryPoint;
+            if (dcInfo.isDelegateCall)
+            {
+                // Use the same exact entry point as the guard, not a virtual slot.
+                info.compCompHnd->getFunctionFixedEntryPoint(derivedMethod, false, &entryPoint);
+            }
+            else
+            {
+                assert(!Unsafe.IsNullRef(in derivedResolvedToken));
+                eeGetCallInfo(derivedResolvedToken, in Unsafe.NullRef<CORINFO_RESOLVED_TOKEN>(), CORINFO_CALLINFO_ALLOWINSTPARAM, out var derivedCallInfo);
+                entryPoint = derivedCallInfo.codePointerLookup.constLookup;
+            }
 
-            // Look up the new call info.
-            eeGetCallInfo(derivedResolvedToken, in Unsafe.NullRef<CORINFO_RESOLVED_TOKEN>(), CORINFO_CALLINFO_ALLOWINSTPARAM, out var derivedCallInfo);
-
-            // Update the call.
             call._callMoreFlags &= ~GTF_CALL_M_VIRTSTUB_REL_INDIRECT;
-            call._entryPoint = derivedCallInfo.codePointerLookup.constLookup;
+            call._entryPoint = entryPoint;
         }
 
         if (Configuration.DEBUG)
@@ -23883,14 +24024,15 @@ public partial class Compiler
     /// <param name="call">the call (either virtual or cast helper)</param>
     /// <param name="ilOffset">exact IL offset of the call</param>
     /// <param name="isInterface">whether or not the call target is defined on an interface</param>
-    /// <param name="classGuesses">the classes to guess for (mutually exclusive with methodGuess)</param>
-    /// <param name="methodGuesses">the methods to guess for (mutually exclusive with classGuess)</param>
+    /// <param name="classGuesses">the classes to guess for</param>
+    /// <param name="methodGuesses">the methods to guess for</param>
     /// <param name="candidatesCount">number of guesses</param>
     /// <param name="likelihoods">estimates of the likelihoods that the guesses will succeed</param>
     /// <param name="verboseLogging">whether or not to do verbose logging</param>
     public unsafe void pickGDV(GenTreeCall call, IL_OFFSET ilOffset, bool isInterface, Span<nint> classGuesses, Span<nint> methodGuesses, out int candidatesCount, Span<int> likelihoods, bool verboseLogging = true)
     {
         candidatesCount = 0;
+        var isGenericVirtual = call.IsGenericVirtual(this);
 
         // Get the relevant pgo info for this call
         assert(call._inlineContext is not null);
@@ -23903,7 +24045,7 @@ public partial class Compiler
 
         var numberOfClasses = 0;
 
-        if (call.IsVirtualStub || call.IsVirtualVtable || call.IsHelperCall())
+        if (call.IsVirtual || call.IsR2RInterfaceLdvirtftn || call.IsHelperCall() || isGenericVirtual)
         {
             numberOfClasses = getLikelyClasses(likelyClasses, schema, pgoInfo.PgoData, ilOffset);
         }
@@ -23920,7 +24062,13 @@ public partial class Compiler
         // impDevirtualizeCall and what happens in
         // GuardedDevirtualizationTransformer.CreateThen for method GDV.
         //
-        if (!IsAot && (call.IsVirtualVtable || call.IsDelegateInvoke))
+        var useMethodProfile = !IsAot && (call.IsVirtualVtable || call.IsDelegateInvoke || isGenericVirtual);
+        if (Configuration.TARGET_WASM)
+        {
+            useMethodProfile |= IsReadyToRun && call.IsDelegateInvoke;
+        }
+
+        if (useMethodProfile)
         {
             assert(!call.IsHelperCall());
             numberOfMethods = getLikelyMethods(likelyMethods, schema, pgoInfo.PgoData, ilOffset);
@@ -23961,7 +24109,7 @@ public partial class Compiler
             }
         }
 
-        if ((numberOfClasses < 1) && (numberOfMethods < 1))
+        if ((numberOfClasses < 1) && ((numberOfMethods < 1) || isGenericVirtual))
         {
             if (verboseLogging)
             {
@@ -24001,9 +24149,9 @@ public partial class Compiler
 
         if (Configuration.DEBUG && (verbose || (JitConfig.EnableExtraSuperPmiQueries is not 0)) && (numberOfMethods > 0))
         {
-            assert(call._callType is CT_USER_FUNC);
+            assert((call._callType is CT_USER_FUNC) || isGenericVirtual);
 
-            var baseMethName = eeGetMethodFullName(call._callMethHnd);
+            var baseMethName = isGenericVirtual ? "<generic virtual>" : eeGetMethodFullName(call._callMethHnd);
             JITDUMP($"Likely methods for call [{call.TreeId:D6}] to method {baseMethName}\n");
 
             for (var i = 0; i < numberOfMethods; i++)
@@ -24053,7 +24201,8 @@ public partial class Compiler
 
             // Reuse the random inliner's random state.
             var random = impInlineRoot._inlineStrategy.GetRandom(JitConfig.JitRandomGuardedDevirtualization);
-            var index = random.Next(numberOfClasses + numberOfMethods);
+            var guessCount = isGenericVirtual ? numberOfClasses : numberOfClasses + numberOfMethods;
+            var index = random.Next(guessCount);
 
             if (index < numberOfClasses)
             {
@@ -24062,6 +24211,12 @@ public partial class Compiler
 
                 classGuesses[0] = likelyClass.handle;
                 likelihoods[0] = 100;
+
+                if (isGenericVirtual && (numberOfMethods > 0))
+                {
+                    var methodIndex = random.Next(numberOfMethods);
+                    methodGuesses[0] = likelyMethods[methodIndex].handle;
+                }
 
                 candidatesCount = 1;
 
@@ -24238,15 +24393,24 @@ public partial class Compiler
 
         if (numberOfMethods > 0)
         {
-            // For method guessing we only support a single target for now
+            if (isGenericVirtual && (candidatesCount is 0))
+            {
+                JITDUMP("Not guessing for generic virtual method; no class guess available\n");
+                return;
+            }
+
+            // For method guessing we only support a single target for now.
+            ref var likelyMethod = ref likelyMethods[0];
+            var methodLikelihood = likelyMethod.likelihood;
+            var likelihood = isGenericVirtual
+                ? estimateJointLikelihood(likelihoods[0], methodLikelihood)
+                : methodLikelihood;
             const int LikelihoodThreshold = 30;
 
-            ref var likelyMethod = ref likelyMethods[0];
-
-            if (likelyMethod.likelihood >= LikelihoodThreshold)
+            if (likelihood >= LikelihoodThreshold)
             {
                 methodGuesses[0] = likelyMethod.handle;
-                likelihoods[0] = likelyMethod.likelihood;
+                likelihoods[0] = likelihood;
 
                 candidatesCount = 1;
                 return;
@@ -24254,9 +24418,23 @@ public partial class Compiler
 
             if (verboseLogging)
             {
-                JITDUMP($"Not guessing for method; likelihood is below {(call.IsDelegateInvoke ? "delegate" : "virtual")} call threshold {LikelihoodThreshold}\n");
+                JITDUMP($"Not guessing for method; likelihood {likelihood}% is below {(call.IsDelegateInvoke ? "delegate" : "virtual")} call threshold {LikelihoodThreshold}%\n");
             }
         }
+    }
+
+    private static int estimateJointLikelihood(int classLikelihood, int methodLikelihood)
+    {
+        var lo = int.Min(classLikelihood, methodLikelihood);
+        var hi = int.Max(classLikelihood, methodLikelihood);
+        if (hi is 100)
+        {
+            return lo;
+        }
+
+        var miss = 100 - hi;
+        var denominator = (100 - lo) * (150 + hi);
+        return lo * (denominator - (miss * miss)) / denominator;
     }
 
     public void ReimportSpillClique(SpillCliqueDir predOrSucc, BasicBlock blk)

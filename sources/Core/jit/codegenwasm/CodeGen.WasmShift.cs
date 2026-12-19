@@ -21,7 +21,7 @@ public sealed partial class CodeGen
         if (treeNode.Type is TYP_LONG)
         {
             assert(genActualType(treeNode.Op2.Type) is TYP_INT);
-            GetEmitter().emitIns(INS_i64_extend_u_i32);
+            GetEmitter().emitIns(INS_i64_extend_i32_u);
         }
 
         instruction ins;

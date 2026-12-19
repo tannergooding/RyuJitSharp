@@ -111,6 +111,63 @@ internal static unsafe class WasmControlFlowDiagnosticsTests
     }
 
     [Test]
+    public static void IfDiagnosticOpensAtTheConditionalBranch()
+    {
+        WithCompiler(compiler => {
+            var blocks = NewBlocks(compiler, BBJ_COND, BBJ_RETURN, BBJ_RETURN);
+            blocks[0].TrueEdge = compiler.fgAddRefPred(blocks[1], blocks[0]);
+            blocks[0].FalseEdge = compiler.fgAddRefPred(blocks[2], blocks[0]);
+            var interval = new WasmInterval(0, 2, WasmInterval.Kind.Block);
+            interval.SetIf();
+            compiler.fgWasmIntervals = [interval];
+
+            Assert.That(CaptureDump(compiler), Does.Contain("FALLTHROUGH-inv\nIf (2)\n"));
+        });
+    }
+
+    [Test]
+    public static void IfElseDiagnosticElidesThenToJoinBranch()
+    {
+        WithCompiler(compiler => {
+            var blocks = NewBlocks(compiler, BBJ_COND, BBJ_ALWAYS, BBJ_RETURN, BBJ_RETURN);
+            blocks[0].TrueEdge = compiler.fgAddRefPred(blocks[1], blocks[0]);
+            blocks[0].FalseEdge = compiler.fgAddRefPred(blocks[2], blocks[0]);
+            blocks[1].TargetEdge = compiler.fgAddRefPred(blocks[3], blocks[1]);
+
+            var ifElse = new WasmInterval(0, 3, WasmInterval.Kind.Block);
+            ifElse.SetIfElse(2);
+            compiler.fgWasmIntervals = [ifElse];
+
+            var output = CaptureDump(compiler);
+
+            Assert.That(output, Does.Contain("FALLTHROUGH-inv\nIfElse (3)\n"));
+            Assert.That(output, Does.Contain("FALLTHROUGH-else\n"));
+            Assert.That(output, Does.Contain("ELSE   (3)\n"));
+            Assert.That(output, Does.Not.Contain("BR 0 (3)"));
+        });
+    }
+
+    [Test]
+    public static void DotDumpOmitsTheBlockSubsumedByAnIfElse()
+    {
+        WithCompiler(compiler => {
+            var blocks = NewBlocks(compiler, BBJ_COND, BBJ_RETURN, BBJ_RETURN, BBJ_RETURN);
+            blocks[0].TrueEdge = compiler.fgAddRefPred(blocks[1], blocks[0]);
+            blocks[0].FalseEdge = compiler.fgAddRefPred(blocks[2], blocks[0]);
+            var ifElse = new WasmInterval(0, 3, WasmInterval.Kind.Block);
+            ifElse.SetIfElse(2);
+            var ifInner = new WasmInterval(0, 2, WasmInterval.Kind.Block);
+            ifInner.SetIfInner();
+            compiler.fgWasmIntervals = [ifElse, ifInner];
+
+            var output = Capture(compiler, compiler.fgDumpWasmControlFlowDot);
+
+            Assert.That(output, Does.Contain("cluster_0_3IfElse"));
+            Assert.That(output, Does.Not.Contain("cluster_0_2IfInner"));
+        });
+    }
+
+    [Test]
     public static void SwitchDumpPreservesDuplicateCaseOrderAndNestedDepth()
     {
         WithCompiler(compiler => {

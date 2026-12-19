@@ -336,6 +336,16 @@ public partial class Compiler
 
             if (fgGlobalMorph && !tree.HasOverflowCheck && !operand.HasOverflowCheckEx)
             {
+                if (Configuration.TARGET_32BIT && (operand.Oper is GT_MUL_LONG))
+                {
+                    var multiply = gtNewBinaryNode(GT_MUL, TYP_INT, operand.AsOp().Op1, operand.AsOp().Op2);
+                    if (operand.IsReverseOp)
+                    {
+                        multiply.Flags |= GTF_REVERSE_OPS;
+                    }
+                    return fgMorphTree(multiply);
+                }
+
                 var canPushCast = operand.Oper is GT_ADD or GT_SUB or GT_MUL or GT_AND or GT_OR or GT_XOR or GT_NOT or GT_NEG;
                 if (operand.Oper is GT_LSH)
                 {
@@ -381,10 +391,6 @@ public partial class Compiler
                     if (operand.Oper.IsBinary)
                     {
                         operand.AsOp().Op2 = gtNewCastNode(TYP_INT, operand.AsOp().Op2, false, destinationType);
-                    }
-                    if (operand.Oper is GT_MUL)
-                    {
-                        operand.Flags &= ~GTF_MUL_64RSLT;
                     }
                     operand.Type = TYP_INT;
                     return fgMorphTree(operand);

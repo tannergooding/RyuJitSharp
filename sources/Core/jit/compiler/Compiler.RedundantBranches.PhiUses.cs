@@ -12,11 +12,8 @@ public partial class Compiler
         int localNumber, int ssaNumber, BasicBlock block, List<JumpThreadInfo.PhiUse> uses)
         : IGenTreeVisitor<JumpThreadPhiUseVisitor>
     {
-        public static bool ComputeStack => true;
         public static bool DoPreOrder => true;
         public static bool DoLclVarsOnly => true;
-
-        private readonly GenTreeStack _ancestors = [];
 
         public readonly fgWalkResult PreOrderVisit(ref GenTree use, GenTree? user)
         {
@@ -25,26 +22,7 @@ public partial class Compiler
                 var local = use.AsLclVarCommon();
                 if ((local.LclNum == localNumber) && (local.SsaNum == ssaNumber))
                 {
-                    var phiUse = new JumpThreadInfo.PhiUse(block, local);
-                    GenTree? child = null;
-                    foreach (var ancestor in _ancestors)
-                    {
-                        if (child is null)
-                        {
-                            child = ancestor;
-                        }
-                        else if ((ancestor.Oper is GT_COMMA) && (ancestor.AsOp().Op2 == child))
-                        {
-                            phiUse.CommaParents.Add(ancestor.AsOp());
-                            child = ancestor;
-                        }
-                        else
-                        {
-                            break;
-                        }
-                    }
-
-                    uses.Add(phiUse);
+                    uses.Add(new JumpThreadInfo.PhiUse(block, local));
                 }
             }
 
@@ -54,20 +32,18 @@ public partial class Compiler
         public readonly fgWalkResult PostOrderVisit(ref GenTree use, GenTree? user) => WALK_CONTINUE;
 
         public fgWalkResult WalkTree(ref GenTree use, GenTree? user)
-            => IGenTreeVisitor<JumpThreadPhiUseVisitor>.WalkTree(ref this, ref use, user, _ancestors);
+            => IGenTreeVisitor<JumpThreadPhiUseVisitor>.WalkTree(ref this, ref use, user);
     }
 
-    private static bool optGetThreadedSsaNumForBlock(
-        JumpThreadInfo info, GenTreeLclVar phiDef, out int replacementSsaNum)
+    private static bool optPhiArgsAgreeForPreds(GenTreeLclVar phiDef, HashSet<BasicBlock> predecessors)
     {
-        assert(info.NumAmbiguousPreds != 0);
         var covered = new HashSet<BasicBlock>();
-        replacementSsaNum = SsaConfig.RESERVED_SSA_NUM;
         var found = false;
+        var ssaNumber = SsaConfig.RESERVED_SSA_NUM;
         foreach (var use in phiDef.Data.AsPhi().Uses)
         {
             var arg = use.Node.AsPhiArg();
-            if (!info.AmbiguousPreds.Contains(arg.PredBB))
+            if (!predecessors.Contains(arg.PredBB))
             {
                 continue;
             }
@@ -75,25 +51,21 @@ public partial class Compiler
             _ = covered.Add(arg.PredBB);
             if (!found)
             {
-                replacementSsaNum = arg.SsaNum;
+                ssaNumber = arg.SsaNum;
                 found = true;
             }
-            else if (replacementSsaNum != arg.SsaNum)
+            else if (ssaNumber != arg.SsaNum)
             {
                 return false;
             }
         }
 
-        return found && covered.SetEquals(info.AmbiguousPreds);
+        return found && covered.SetEquals(predecessors);
     }
 
-    private static bool optGetThreadedSsaNumForSuccessor(
-        JumpThreadInfo info, GenTreeLclVar phiDef, BasicBlock successor,
-        out bool hasThreadedPreds, out int replacementSsaNum)
+    private static HashSet<BasicBlock> optPredsReachingSuccessor(JumpThreadInfo info, BasicBlock successor)
     {
-        hasThreadedPreds = false;
-        replacementSsaNum = SsaConfig.RESERVED_SSA_NUM;
-        var expected = new HashSet<BasicBlock>(info.AmbiguousPreds);
+        var predecessors = new HashSet<BasicBlock>(info.AmbiguousPreds);
         foreach (var predecessor in info.Block.PredBlocks)
         {
             if (info.AmbiguousPreds.Contains(predecessor))
@@ -104,34 +76,11 @@ public partial class Compiler
             var target = info.TruePreds.Contains(predecessor) ? info.TrueTarget : info.FalseTarget;
             if (target == successor)
             {
-                _ = expected.Add(predecessor);
-                hasThreadedPreds = true;
+                _ = predecessors.Add(predecessor);
             }
         }
 
-        var covered = new HashSet<BasicBlock>();
-        var found = false;
-        foreach (var use in phiDef.Data.AsPhi().Uses)
-        {
-            var arg = use.Node.AsPhiArg();
-            if (!expected.Contains(arg.PredBB))
-            {
-                continue;
-            }
-
-            _ = covered.Add(arg.PredBB);
-            if (!found)
-            {
-                replacementSsaNum = arg.SsaNum;
-                found = true;
-            }
-            else if (replacementSsaNum != arg.SsaNum)
-            {
-                return false;
-            }
-        }
-
-        return found && covered.SetEquals(expected);
+        return predecessors;
     }
 
     private bool optFindPhiUsesInBlockAndSuccessors(
@@ -169,7 +118,7 @@ public partial class Compiler
         return info.PhiUses.Count - initialCount == ssaDef.NumUses;
     }
 
-    private bool optCanRewritePhiUses(JumpThreadInfo info)
+    private bool optPhiUsesAllowThreading(JumpThreadInfo info)
     {
         foreach (var statement in info.Block.Statements)
         {
@@ -191,54 +140,31 @@ public partial class Compiler
                 return false;
             }
 
-            var hasBlockUse = false;
-            foreach (var use in info.PhiUses)
+            bool hasUseIn(BasicBlock useBlock)
             {
-                if ((use.Use.LclNum == phiDef.LclNum) && (use.Use.SsaNum == phiDef.SsaNum) &&
-                    (use.Block == info.Block))
-                {
-                    hasBlockUse = true;
-                    break;
-                }
-            }
-
-            var removePhiDef = false;
-            if (hasBlockUse && (info.NumAmbiguousPreds != 0))
-            {
-                if (!optGetThreadedSsaNumForBlock(info, phiDef, out var replacement))
-                {
-                    JITDUMP($"Ambiguous preds do not agree on a replacement SSA for " +
-                        $"V{phiDef.LclNum:D2}.{phiDef.SsaNum} in {FMT_BB(info.Block.bbNum)}\n");
-                    return false;
-                }
-
                 foreach (var use in info.PhiUses)
                 {
-                    if ((use.Use.LclNum == phiDef.LclNum) && (use.Use.SsaNum == phiDef.SsaNum) &&
-                        (use.Block == info.Block))
+                    if ((use.Block == useBlock) && (use.Use.LclNum == phiDef.LclNum) &&
+                        (use.Use.SsaNum == phiDef.SsaNum))
                     {
-                        use.ReplacementSsaNum = replacement;
+                        return true;
                     }
                 }
 
-                info.PhiDefsToRemove.Add(statement);
-                removePhiDef = true;
+                return false;
+            }
+
+            if (hasUseIn(info.Block) && (info.NumAmbiguousPreds != 0) &&
+                !optPhiArgsAgreeForPreds(phiDef, info.AmbiguousPreds))
+            {
+                JITDUMP($"Ambiguous preds do not agree on a reaching SSA for " +
+                    $"V{phiDef.LclNum:D2}.{phiDef.SsaNum} in {FMT_BB(info.Block.bbNum)}\n");
+                return false;
             }
 
             foreach (var successor in info.Block.Succs)
             {
-                var hasSuccUse = false;
-                foreach (var use in info.PhiUses)
-                {
-                    if ((use.Use.LclNum == phiDef.LclNum) && (use.Use.SsaNum == phiDef.SsaNum) &&
-                        (use.Block == successor))
-                    {
-                        hasSuccUse = true;
-                        break;
-                    }
-                }
-
-                if (!hasSuccUse)
+                if (!hasUseIn(successor))
                 {
                     continue;
                 }
@@ -250,26 +176,11 @@ public partial class Compiler
                     return false;
                 }
 
-                if (!optGetThreadedSsaNumForSuccessor(
-                    info, phiDef, successor, out var threaded, out var replacement))
+                if (!optPhiArgsAgreeForPreds(phiDef, optPredsReachingSuccessor(info, successor)))
                 {
                     JITDUMP($"{FMT_BB(info.Block.bbNum)} successor {FMT_BB(successor.bbNum)} " +
                         $"incoming defs for V{phiDef.LclNum:D2}.{phiDef.SsaNum} do not agree\n");
                     return false;
-                }
-
-                if (!threaded && !removePhiDef)
-                {
-                    continue;
-                }
-
-                foreach (var use in info.PhiUses)
-                {
-                    if ((use.Use.LclNum == phiDef.LclNum) && (use.Use.SsaNum == phiDef.SsaNum) &&
-                        (use.Block == successor))
-                    {
-                        use.ReplacementSsaNum = replacement;
-                    }
                 }
             }
         }

@@ -230,6 +230,148 @@ internal static unsafe class RiscVCodeGenPortTests
     }
 
     [Test]
+    public static void MultiRegisterLocalLoadReadsItsStackHome()
+    {
+        WithCodeGen((compiler, codeGen) =>
+        {
+            InitializeStackRecorderLocal(compiler, codeGen, framePointerBased: false, stackOffset: 0);
+            var load = compiler.gtNewLclvNode(TYP_LONG, 0);
+            load.RegNum = REG_RISCV64_A2;
+            load.Flags |= GTF_VAR_MULTIREG;
+
+            var descriptors = CurrentInstructionBuffer(codeGen.Emitter)
+                ?? throw new AssertionException("Missing current instruction buffer.");
+            var initialCount = descriptors.Count;
+
+            codeGen.genCodeForTreeNode(load);
+
+            Assert.That(descriptors.Count, Is.EqualTo(initialCount + 1));
+            Assert.That(descriptors[^1].idIns(), Is.EqualTo(INS_ld));
+            Assert.That(descriptors[^1].idReg1(), Is.EqualTo(REG_RISCV64_A2));
+            Assert.That(descriptors[^1].idAddr().iiaLclVar.lvaVarNum(), Is.Zero);
+        });
+    }
+
+    [Test]
+    public static void StoreLclVarsDispatchesToRiscVCodeGen()
+    {
+        Assume.That(Configuration.FEATURE_MULTIREG_RET);
+
+        WithCodeGen((compiler, codeGen) =>
+        {
+            compiler.lvaCount = 2;
+            compiler.info.compLocalsCount = 2;
+            compiler.lvaTable =
+            [
+                new() { Type = TYP_LONG },
+                new() { Type = TYP_LONG },
+            ];
+
+            var source = new GenTreeCall(TYP_STRUCT);
+            var returnType = new ReturnTypeDesc();
+            ReturnTypes(ref returnType)[0] = TYP_LONG;
+            ReturnTypes(ref returnType)[1] = TYP_LONG;
+            source._returnTypeDesc = returnType;
+            source.SetRegNumByIdx(REG_RISCV64_A0, 0);
+            source.SetRegNumByIdx(REG_RISCV64_A1, 1);
+
+            var store = compiler.gtNewStoreLclVarsNode(source,
+            [
+                new GenTreeStoreLclVars.Destination { LclNum = 0, RegNum = REG_RISCV64_A2 },
+                new GenTreeStoreLclVars.Destination { LclNum = 1, RegNum = REG_RISCV64_A3 },
+            ]);
+            var descriptors = CurrentInstructionBuffer(codeGen.Emitter)
+                ?? throw new AssertionException("Missing current instruction buffer.");
+            var initialCount = descriptors.Count;
+            var initialSize = CurrentInstructionGroupSize(codeGen.Emitter);
+
+            Assert.DoesNotThrow(() => codeGen.genCodeForTreeNode(store));
+
+            Assert.That(descriptors.Count, Is.EqualTo(initialCount + 2));
+            Assert.That(descriptors[^2].idReg1(), Is.EqualTo(REG_RISCV64_A2));
+            Assert.That(descriptors[^2].idReg2(), Is.EqualTo(REG_RISCV64_A0));
+            Assert.That(descriptors[^1].idReg1(), Is.EqualTo(REG_RISCV64_A3));
+            Assert.That(descriptors[^1].idReg2(), Is.EqualTo(REG_RISCV64_A1));
+            Assert.That(RiscVCodeGenPortTests.CurrentInstructionGroupSize(codeGen.Emitter), Is.GreaterThan(initialSize));
+        });
+    }
+
+    [Test]
+    public static void MultiRegisterLocalVariableStoreDispatchesToRiscVCodeGen()
+    {
+        Assume.That(Configuration.FEATURE_MULTIREG_RET);
+
+        WithCodeGen((compiler, codeGen) =>
+        {
+            compiler.lvaCount = 3;
+            compiler.info.compLocalsCount = 3;
+            compiler.lvaEnregMultiRegVars = true;
+            compiler.lvaTrackedCount = 2;
+            compiler.lvaTrackedToVarNum = [1, 2];
+            compiler.compCurLife = VarSetOps.MakeEmpty(compiler);
+            compiler.lvaTable =
+            [
+                new()
+                {
+                    Type = TYP_STRUCT,
+                    Layout = new ClassLayout(16),
+                    lvIsMultiRegDest = true,
+                    lvPromoted = true,
+                    lvFieldLclStart = 1,
+                    lvFieldCnt = 2,
+                },
+                new() { Type = TYP_LONG, lvIsStructField = true, lvTracked = true, lvLRACandidate = true, _varIndex = 0 },
+                new() { Type = TYP_LONG, lvIsStructField = true, lvTracked = true, lvLRACandidate = true, _varIndex = 1 },
+            ];
+            codeGen.GCInfo.gcTrkStkPtrLcls = VarSetOps.MakeEmpty(compiler);
+            codeGen.GCInfo.gcVarPtrSetCur = VarSetOps.MakeEmpty(compiler);
+            codeGen.initializeVariableLiveKeeper();
+
+            var source = new GenTreeCall(TYP_STRUCT);
+            source._returnTypeDesc.InitializeReturnType(
+                compiler,
+                TYP_LONG,
+                null,
+                CorInfoCallConvExtension.Managed);
+            ReturnTypes(ref source._returnTypeDesc)[1] = TYP_LONG;
+            source.SetRegNumByIdx(REG_RISCV64_A0, 0);
+            source.SetRegNumByIdx(REG_RISCV64_A1, 1);
+
+            var store = new GenTreeLclVar(TYP_STRUCT, 0, source) { Flags = GTF_VAR_DEF };
+            store.SetMultiRegStore();
+            store.SetRegNumByIdx(REG_RISCV64_A2, 0);
+            store.SetRegNumByIdx(REG_RISCV64_A3, 1);
+
+            var descriptors = CurrentInstructionBuffer(codeGen.Emitter)
+                ?? throw new AssertionException("Missing current instruction buffer.");
+            var initialCount = descriptors.Count;
+
+            codeGen.genCodeForTreeNode(store);
+
+            Assert.That(descriptors.Count, Is.EqualTo(initialCount + 2));
+            Assert.That(descriptors[^2].idReg1(), Is.EqualTo(REG_RISCV64_A2));
+            Assert.That(descriptors[^2].idReg2(), Is.EqualTo(REG_RISCV64_A0));
+            Assert.That(descriptors[^1].idReg1(), Is.EqualTo(REG_RISCV64_A3));
+            Assert.That(descriptors[^1].idReg2(), Is.EqualTo(REG_RISCV64_A1));
+        });
+    }
+
+    [Test]
+    public static void SameRegisterGcStorePublishesItsGcStateLabel()
+    {
+        WithCodeGen((_, codeGen) =>
+        {
+            codeGen.Interruptible = true;
+            codeGen.GCInfo.gcRegGCrefSetCur = new(SRBM_A2);
+            var data = new GenTreeIntCon(TYP_I_IMPL, 1);
+
+            ReportSameRegGCStore(codeGen, TYP_REF, data, REG_RISCV64_A2, REG_RISCV64_A2);
+
+            Assert.That(CurrentGcRefRegs(codeGen.Emitter), Is.EqualTo(SRBM_A2));
+        });
+    }
+
+    [Test]
     public static void CompareExchangeExtendsTheReloadedSpilledComparand()
     {
         WithCodeGen((compiler, codeGen) =>
@@ -3567,6 +3709,16 @@ internal static unsafe class RiscVCodeGenPortTests
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "emitCurIGjmpList")]
     private static extern ref Emitter.instrDescJmp? CurrentJumpList(Emitter emitter);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "emitThisGCrefRegs")]
+    private static extern ref regMask CurrentGcRefRegs(Emitter emitter);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "genReportSameRegGCStore")]
+    private static extern void ReportSameRegGCStore(
+        CodeGen codeGen, var_types targetType, GenTree data, regNumber dataReg, regNumber targetReg);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_regType")]
+    private static extern ref InlineArrayMaxRetRegCount<var_types> ReturnTypes(ref ReturnTypeDesc descriptor);
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "emitCurCodeOffset")]
     private static extern ref int CurrentCodeOffset(Emitter emitter);

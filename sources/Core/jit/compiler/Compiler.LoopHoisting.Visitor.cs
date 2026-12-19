@@ -361,7 +361,7 @@ public partial class Compiler
                         if (helper.MutatesHeap ||
                             ((call._callMoreFlags & GTF_CALL_M_ALLOC_SIDE_EFFECTS) != 0) ||
                             (helper.MayRunCctor && (call.Flags & GTF_CALL_HOISTABLE) == 0) ||
-                            (!hoistable && !helper.NoThrowFor(_compiler)))
+                            (!hoistable && !helper.NoThrow))
                         {
                             _canHoistSideEffects = false;
                         }

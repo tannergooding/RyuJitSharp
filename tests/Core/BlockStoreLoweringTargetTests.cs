@@ -135,6 +135,43 @@ internal static unsafe class BlockStoreLoweringTargetTests
         });
     }
 
+    [Test]
+    public static void WasmGcBlockStoreUsesLongAccessForAnEightByteNonGcRun()
+    {
+        Assume.That(Configuration.TARGET_WASM, "This test requires the Wasm target.");
+
+        WithCompiler(compiler => {
+            var layoutBuilder = new ClassLayoutBuilder(compiler, 12);
+            layoutBuilder.SetGCPtrType(0, TYP_REF);
+            var layout = ClassLayout.Create(compiler, layoutBuilder);
+            compiler.lvaTable[1].Type = TYP_STRUCT;
+            compiler.lvaSetStruct(1, layout, unsafeValueClsCheck: false);
+
+            var destination = compiler.gtNewLclvNode(TYP_BYREF, 0);
+            var source = compiler.gtNewLclvNode(TYP_STRUCT, 1);
+            var store = new GenTreeBlk(TYP_STRUCT, destination, source, layout) {
+                Flags = GTF_ASG,
+            };
+            var block = NewBlock(destination, source, store);
+            compiler.compCurBB = block;
+            compiler.fgNodeThreading = NodeThreading.LIR;
+            var lowering = new Lowering(compiler, new LinearScan(compiler));
+            LoweringBlock(lowering) = block;
+
+            Assert.That(TryDecomposeBlockStoreAsIndirs(lowering, store), Is.True);
+            var longStore = block.FirstNode;
+            while ((longStore is not null) &&
+                ((longStore.Oper is not GT_STOREIND) || (longStore.AsStoreInd().Data.Type is not TYP_LONG)))
+            {
+                longStore = longStore.Next;
+            }
+
+            Assert.That(longStore, Is.Not.Null);
+            Assert.That(longStore!.Flags & GTF_IND_NONFAULTING, Is.Not.Zero);
+            Assert.That(longStore.HasOrderingSideEffect, Is.True);
+        });
+    }
+
     private static BasicBlock NewBlock(params ReadOnlySpan<GenTree> nodes)
     {
         var block = new BasicBlock(null, null);
@@ -159,6 +196,9 @@ internal static unsafe class BlockStoreLoweringTargetTests
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ContainBlockStoreAddress")]
     private static extern void ContainBlockStoreAddress(
         Lowering lowering, GenTreeBlk block, uint size, GenTree address, GenTree? addressParent);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "TryDecomposeBlockStoreAsIndirs")]
+    private static extern bool TryDecomposeBlockStoreAsIndirs(Lowering lowering, GenTreeBlk block);
 
     private static void WithCompiler(Action<Compiler> action)
     {

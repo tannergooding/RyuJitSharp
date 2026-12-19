@@ -64,6 +64,15 @@ public partial class Compiler
                 break;
             }
 
+            case GT_STORE_LCL_VARS:
+            {
+                if (tree.RequiresGlobRefFlag(this))
+                {
+                    tree.AddAllEffectsFlags(GTF_GLOB_REF);
+                }
+                break;
+            }
+
             case GT_QMARK:
             case GT_JTRUE:
             {
@@ -117,18 +126,18 @@ public partial class Compiler
                 assert(op2 is not null);
                 if (Configuration.TARGET_32BIT && !Configuration.TARGET_WASM && (type is TYP_LONG))
                 {
-                    if (tree.Is64RsltMul)
+                    var longMul = fgRecognizeAndMorphLongMul(tree.AsOp());
+                    if (longMul is not null)
                     {
-                        tree = fgMorphLongMul(tree.AsOp());
+                        tree = longMul;
+                        operation = tree.Oper;
+                        op1 = tree.AsOp().Op1;
+                        op2 = tree.AsOp().Op2;
                         goto DoneMorphingChildren;
                     }
-                    tree = fgRecognizeAndMorphLongMul(tree.AsOp());
+
                     op1 = tree.AsOp().Op1;
                     op2 = tree.AsOp().Op2;
-                    if (tree.Is64RsltMul)
-                    {
-                        goto DoneMorphingChildren;
-                    }
                     var helper = tree.HasOverflowCheck
                         ? ((tree.Flags & GTF_UNSIGNED) != 0 ? CORINFO_HELP_ULMUL_OVF : CORINFO_HELP_LMUL_OVF)
                         : CORINFO_HELP_LMUL;
@@ -328,7 +337,8 @@ public partial class Compiler
                     {
                         value = fgMorphRetInd(tree.AsUnOp());
                     }
-                    _ = fgTryReplaceStructLocalWithFields(ref value);
+                    ref var effectiveValue = ref GenTree.EffectiveUse(ref value);
+                    _ = fgTryReplaceStructLocalWithFields(ref effectiveValue);
                 }
                 if (fgGlobalMorph && varTypeIsSmall(info.compRetType) && (value is not null)
                     && (value.Type is not TYP_VOID) && fgCastNeeded(value, info.compRetType))
@@ -605,11 +615,7 @@ public partial class Compiler
             {
                 if (Configuration.TARGET_32BIT && !Configuration.TARGET_WASM && (type is TYP_LONG))
                 {
-                    if (Configuration.DEBUG)
-                    {
-                        tree.AsOp().DebugCheckLongMul();
-                    }
-                    return tree;
+                    assert(type is not TYP_LONG);
                 }
                 goto case GT_ADD;
             }
@@ -994,10 +1000,20 @@ public partial class Compiler
             case GT_SWIFT_ERROR_RET:
             {
                 ref var value = ref (operation is GT_RETURN ? ref tree.AsUnOp().Op1Ref : ref tree.AsOp().Op2Ref);
-                if ((value is not null) && ((genReturnBB is null) || (compCurBB == genReturnBB))
-                    && fgTryReplaceStructLocalWithFields(ref value))
+                if ((value is not null) && ((genReturnBB is null) || (compCurBB == genReturnBB)))
                 {
-                    value = fgMorphTree(value);
+                    ref var effectiveValue = ref GenTree.EffectiveUse(ref value);
+                    if (fgTryReplaceStructLocalWithFields(ref effectiveValue))
+                    {
+                        effectiveValue = fgMorphTree(effectiveValue);
+
+                        var newEffects = effectiveValue.Flags & GTF_ALL_EFFECT;
+                        for (var comma = value; comma.Oper is GT_COMMA; comma = comma.AsOp().Op2)
+                        {
+                            comma.Flags |= newEffects;
+                        }
+                        tree.Flags |= newEffects;
+                    }
                 }
                 break;
             }

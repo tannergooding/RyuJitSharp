@@ -53,6 +53,92 @@ internal static unsafe class AssertionRelationalTests
         });
     }
 
+    [TestCase(GT_LT, 16, 1)]
+    [TestCase(GT_EQ, 16, 0)]
+    [TestCase(GT_NE, 16, 1)]
+    public static void GlobalRelopFoldsKnownMaskBits(genTreeOps oper, int constant, int expected)
+    {
+        WithCompiler((compiler, store) =>
+        {
+            var sourceVN = store.VNForExpr(null, TYP_INT);
+            var maskedVN = store.VNForFunc(TYP_INT, VNF_AND, sourceVN, store.VNForIntCon(15));
+            var left = compiler.gtNewLclvNode(TYP_INT, 0);
+            left._vnPair.SetBoth(maskedVN);
+            var right = compiler.gtNewIconNode(TYP_INT, constant);
+            right._vnPair.SetBoth(store.VNForIntCon(constant));
+            var relop = compiler.gtNewBinaryNode(oper, TYP_INT, left, right);
+            relop._vnPair.SetBoth(store.VNForExpr(null, TYP_INT));
+            var statement = compiler.gtNewStmt(relop);
+            var traits = compiler.apTraits ?? throw new InvalidOperationException();
+            var assertions = BitOps.MakeEmpty(traits);
+
+            var result = compiler.optAssertionPropGlobal_RelOp(
+                assertions, relop, statement, new BasicBlock(null, null));
+
+            Assert.That(result?.AsIntCon().IconValue, Is.EqualTo((nint)expected));
+            Assert.That(statement.RootNode, Is.SameAs(result));
+        });
+    }
+
+    [Test]
+    public static void GlobalBooleanCompareUsesKnownZeroOrOneRange()
+    {
+        WithCompiler((compiler, store) =>
+        {
+            var sourceVN = store.VNForExpr(null, TYP_INT);
+            var booleanVN = store.VNForFunc(TYP_INT, VNF_AND, sourceVN, store.VNForIntCon(1));
+            var boolean = compiler.gtNewLclvNode(TYP_INT, 0);
+            boolean._vnPair.SetBoth(booleanVN);
+            var zero = compiler.gtNewIconNode(TYP_INT, 0);
+            zero._vnPair.SetBoth(store.VNForIntCon(0));
+            var relop = compiler.gtNewBinaryNode(GT_NE, TYP_INT, boolean, zero);
+            relop._vnPair.SetBoth(store.VNForExpr(null, TYP_INT));
+            var statement = compiler.gtNewStmt(relop);
+            var traits = compiler.apTraits ?? throw new InvalidOperationException();
+            var assertions = BitOps.MakeEmpty(traits);
+
+            var result = compiler.optAssertionPropGlobal_RelOp(
+                assertions, relop, statement, new BasicBlock(null, null));
+
+            Assert.That(result, Is.SameAs(boolean));
+            Assert.That(statement.RootNode, Is.SameAs(boolean));
+        });
+    }
+
+    [Test]
+    public static void GlobalSignedGreaterOrEqualUsesCheckedBoundRange()
+    {
+        WithCompiler((compiler, store) =>
+        {
+            var valueVN = store.VNForExpr(null, TYP_INT);
+            var boundVN = store.VNForExpr(null, TYP_INT);
+            store.SetVNIsCheckedBound(boundVN);
+
+            var valueAtLeastBound = compiler.optAddAssertion(
+                AssertionDsc.CreateCompareCheckedBound(compiler, VNF_GE, valueVN, boundVN, 0));
+            var boundNonnegative = compiler.optAddAssertion(
+                AssertionDsc.CreateConstantBound(compiler, VNF_GE, boundVN, store.VNForIntCon(0)));
+            var traits = compiler.apTraits ?? throw new InvalidOperationException();
+            var assertions = BitOps.MakeEmpty(traits);
+            BitOps.AddElemD(traits, assertions, valueAtLeastBound - 1);
+            BitOps.AddElemD(traits, assertions, boundNonnegative - 1);
+
+            var value = compiler.gtNewLclvNode(TYP_INT, 0);
+            value._vnPair.SetBoth(valueVN);
+            var bound = compiler.gtNewLclvNode(TYP_INT, 1);
+            bound._vnPair.SetBoth(boundVN);
+            var relop = compiler.gtNewBinaryNode(GT_GE, TYP_INT, value, bound);
+            relop._vnPair.SetBoth(store.VNForExpr(null, TYP_INT));
+            var statement = compiler.gtNewStmt(relop);
+
+            var result = compiler.optAssertionPropGlobal_RelOp(
+                assertions, relop, statement, new BasicBlock(null, null));
+
+            Assert.That(result?.AsIntCon().IconValue, Is.EqualTo((nint)1));
+            Assert.That(statement.RootNode, Is.SameAs(result));
+        });
+    }
+
     [TestCase(true, GT_EQ, 1)]
     [TestCase(true, GT_NE, 0)]
     [TestCase(false, GT_EQ, -1)]

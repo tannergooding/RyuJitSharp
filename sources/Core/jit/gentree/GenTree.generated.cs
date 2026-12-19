@@ -105,6 +105,12 @@ public partial class GenTree
         assert(this is GenTreeLclVar);
         return Unsafe.As<GenTreeLclVar>(this);
     }
+    public GenTreeStoreLclVars AsStoreLclVars()
+    {
+        assert(_oper is GT_STORE_LCL_VARS);
+        assert(this is GenTreeStoreLclVars);
+        return Unsafe.As<GenTreeStoreLclVars>(this);
+    }
     public GenTreeLclFld AsLclFld()
     {
         assert(_oper is GT_LCL_FLD or GT_STORE_LCL_FLD or GT_LCL_ADDR);

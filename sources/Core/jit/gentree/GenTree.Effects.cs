@@ -39,6 +39,19 @@ public partial class GenTree
             {
                 return compiler.lvaGetDesc(AsLclVarCommon().LclNum).RequiresGlobRefFlag;
             }
+            case GT_STORE_LCL_VARS:
+            {
+                var store = AsStoreLclVars();
+                for (var index = 0; index < store.Count; index++)
+                {
+                    if (compiler.lvaGetDesc(store.GetDestination(index).LclNum).RequiresGlobRefFlag)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
             case GT_IND:
             case GT_BLK:
             {

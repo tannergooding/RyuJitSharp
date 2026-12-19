@@ -95,6 +95,30 @@ internal static unsafe class NarrowingTests
     }
 
     [Test]
+    public static void LongMaskedComparisonNarrowsUnsignedIntConstant()
+    {
+        Assume.That(!Configuration.TARGET_64BIT, "This test covers 32-bit target narrowing.");
+
+        WithCompiler(compiler => {
+            var input = compiler.gtNewLclvNode(TYP_LONG, 0);
+            var mask = compiler.gtNewLconNode(0xFFFFFFFFL);
+            var masked = compiler.gtNewBinaryNode(GT_AND, TYP_LONG, input, mask);
+            var constant = compiler.gtNewLconNode(0x80000000L);
+            var comparison = compiler.gtNewBinaryNode(GT_EQ, TYP_INT, masked, constant);
+
+            Assert.That(compiler.fgOptimizeEqualityComparisonWithConst(comparison), Is.SameAs(comparison));
+            Assert.That(comparison.Op1.Type, Is.EqualTo(TYP_INT));
+            Assert.That(comparison.Op1.Oper, Is.EqualTo(GT_AND));
+            Assert.That(comparison.Op1.AsOp().Op2.Type, Is.EqualTo(TYP_INT));
+            Assert.That(comparison.Op1.AsOp().Op2.AsIntCon().IconValue,
+                Is.EqualTo(unchecked((nint)(int)0xFFFFFFFF)));
+            Assert.That(comparison.Op2.Type, Is.EqualTo(TYP_INT));
+            Assert.That(comparison.Op2.AsIntCon().IconValue,
+                Is.EqualTo(unchecked((nint)(int)0x80000000)));
+        });
+    }
+
+    [Test]
     public static void FailedBinaryProbeDoesNotPartiallyNarrowItsFirstOperand()
     {
         WithCompiler(compiler => {

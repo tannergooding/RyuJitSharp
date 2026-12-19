@@ -48,7 +48,7 @@ public sealed partial class Lowering
 
         var doubleValue = value.AsDblCon().DconVal;
         var_types type;
-        nint integerValue;
+        long integerValue;
         if (store.Type is TYP_FLOAT)
         {
             type = TYP_INT;
@@ -63,10 +63,12 @@ public sealed partial class Lowering
 
             assert(store.Type is TYP_DOUBLE);
             type = TYP_LONG;
-            integerValue = unchecked((nint)BitConverter.DoubleToInt64Bits(doubleValue));
+            integerValue = BitConverter.DoubleToInt64Bits(doubleValue);
         }
 
-        var constant = new GenTreeIntCon(type, integerValue, null, value, NodeThreading.LIR);
+        var constant = type is TYP_LONG
+            ? GenTreeIntCon.CreateLongConstant(type, integerValue, null, value, NodeThreading.LIR)
+            : new GenTreeIntCon(type, unchecked((nint)integerValue), null, value, NodeThreading.LIR);
         constant._vnPair.SetBoth(ValueNumStore.NoVN);
         BlockRange().ReplaceNode(value, constant);
         assert(!store.Oper.IsLocalStore || CompilerInstance.lvaGetDesc(store.AsLclVarCommon().LclNum).lvDoNotEnregister);
@@ -117,7 +119,7 @@ public sealed partial class Lowering
         }
         if (srcIsMultiReg)
         {
-            _ = CheckMultiRegLclVar(lclStore.AsLclVar(), src.GetMultiRegCount(CompilerInstance));
+            _ = CheckMultiRegStoreLclVar(lclStore.AsLclVar(), src.GetMultiRegCount(CompilerInstance));
         }
         var localRegisterType = descriptor.GetRegisterType(lclStore);
 
@@ -287,8 +289,10 @@ public sealed partial class Lowering
         }
     }
 
-    private bool CheckMultiRegLclVar(GenTreeLclVar node, int registerCount)
+    private bool CheckMultiRegStoreLclVar(GenTreeLclVar node, int registerCount)
     {
+        assert(node.Oper is GT_STORE_LCL_VAR);
+
         var canEnregisterAsMultiReg = false;
         var canEnregisterAsSingleReg = false;
         if (Configuration.FEATURE_MULTIREG_RET || Configuration.FEATURE_HW_INTRINSICS)
@@ -296,7 +300,7 @@ public sealed partial class Lowering
             ref var descriptor = ref CompilerInstance.lvaGetDesc(node.LclNum);
             if (descriptor.lvDoNotEnregister)
             {
-                assert(!node.IsMultiReg);
+                assert(!node.IsMultiRegStore);
                 return false;
             }
 
@@ -323,8 +327,8 @@ public sealed partial class Lowering
             else
             {
                 canEnregisterAsSingleReg = varTypeIsSimd(node.Type);
-                if (Configuration.TARGET_XARCH && (node.Oper is GT_STORE_LCL_VAR) &&
-                    varTypeIsStruct(node.Op1.Type) && (node.Op1.Oper is not GT_CALL))
+                if (Configuration.TARGET_XARCH && varTypeIsStruct(node.Op1.Type) &&
+                    (node.Op1.Oper is not GT_CALL))
                 {
                     canEnregisterAsSingleReg = false;
                 }
@@ -334,7 +338,7 @@ public sealed partial class Lowering
             {
                 if (canEnregisterAsMultiReg)
                 {
-                    node.SetMultiReg();
+                    node.SetMultiRegStore();
                 }
             }
             else
@@ -536,18 +540,6 @@ public sealed partial class Lowering
     private void LowerLclVar(GenTreeLclVar local)
     {
         WidenSIMD12IfNecessary(local);
-        ref var descriptor = ref CompilerInstance.lvaGetDesc(local.LclNum);
-        if (local.IsMultiRegLclVar &&
-            (!descriptor.lvPromoted ||
-                (CompilerInstance.lvaGetPromotionType(in descriptor) is not Compiler.lvaPromotionType.PROMOTION_TYPE_INDEPENDENT) ||
-                (descriptor.lvFieldCnt > Configuration.MAX_MULTIREG_COUNT)))
-        {
-            local.ClearMultiReg();
-            if (local.Type is TYP_STRUCT)
-            {
-                CompilerInstance.lvaSetVarDoNotEnregister(local.LclNum, DoNotEnregisterReason.BlockOp);
-            }
-        }
     }
 
     private unsafe GenTreeLclVar SpillStructCallResult(GenTreeCall call)

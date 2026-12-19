@@ -4,12 +4,33 @@ using System;
 using System.Runtime.CompilerServices;
 using NUnit.Framework;
 using static RyuJitSharp.genTreeOps;
+using static RyuJitSharp.Globals;
 using static RyuJitSharp.var_types;
 
 namespace RyuJitSharp.UnitTests;
 
 internal static unsafe class LoweringDispatchTests
 {
+    [TestCase(false)]
+    [TestCase(true)]
+    public static void ReferenceConstantsAreRetypedAsNonGcValues(bool frozenObject)
+    {
+        WithCompiler(compiler => {
+            var constant = frozenObject
+                ? compiler.gtNewIconHandleNode((nint)0x1000, GTF_ICON_OBJ_HDL)
+                : compiler.gtNewIconNode(TYP_I_IMPL, 0);
+            constant.ChangeType(TYP_REF);
+            var block = NewBlock(constant);
+
+            new Lowering(compiler, new LinearScan(compiler)).LowerRange(
+                block, new LIR.ReadOnlyRange(constant, constant));
+
+            Assert.That(constant.Type, Is.EqualTo(TYP_I_IMPL));
+            Assert.That(block.FirstNode, Is.SameAs(constant));
+            Assert.That(block.LastNode, Is.SameAs(constant));
+        });
+    }
+
     [TestCase(GT_LSH, TYP_INT, 3L, 33, 6L)]
     [TestCase(GT_RSH, TYP_LONG, long.MinValue, 63, -1L)]
     [TestCase(GT_RSZ, TYP_INT, -1L, 4, 268435455L)]

@@ -18,6 +18,14 @@ public sealed class WasmInterval
         Try,
     }
 
+    public enum IfForm
+    {
+        None,
+        If,
+        IfElse,
+        IfInner,
+    }
+
     // _chain refers to the conflict-set member with the lowest start index.
     private WasmInterval _chain;
 
@@ -31,6 +39,8 @@ public sealed class WasmInterval
 
     // True when this Block interval is the [exnref]-result wrapper paired with a Try.
     private bool _isExnRefWrapper;
+    private IfForm _ifForm;
+    private uint _elseIndex;
 
     public WasmInterval(uint start, uint end, Kind kind)
     {
@@ -40,6 +50,8 @@ public sealed class WasmInterval
         _end = end;
         _chainEnd = end;
         _kind = kind;
+        _ifForm = IfForm.None;
+        _elseIndex = 0;
     }
 
     public uint Start()
@@ -97,6 +109,70 @@ public sealed class WasmInterval
         return _isExnRefWrapper;
     }
 
+    public bool IsIf()
+    {
+        return _ifForm is IfForm.If or IfForm.IfElse;
+    }
+
+    public bool IsIfElse()
+    {
+        return _ifForm is IfForm.IfElse;
+    }
+
+    public bool IsIfInner()
+    {
+        return _ifForm is IfForm.IfInner;
+    }
+
+    public uint ElseIndex()
+    {
+        assert(IsIfElse());
+        return _elseIndex;
+    }
+
+    internal static bool CanFallThroughElse(
+        ArrayStack<WasmInterval> activeIntervals, uint nextIndex, uint targetIndex)
+    {
+        var height = activeIntervals.Height();
+        for (var index = 0; index < height; index++)
+        {
+            var interval = activeIntervals.Top(index);
+            if (interval.End() == nextIndex)
+            {
+                if (interval.IsTry() || interval.IsExnRefWrapper())
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            return interval.IsIfElse() && (interval.ElseIndex() == nextIndex) &&
+                (interval.End() == targetIndex);
+        }
+
+        return false;
+    }
+
+    public void SetIf()
+    {
+        assert(IsBlock() && !IsExnRefWrapper() && (_ifForm is IfForm.None));
+        _ifForm = IfForm.If;
+    }
+
+    public void SetIfElse(uint elseIndex)
+    {
+        assert(IsBlock() && !IsExnRefWrapper() && (_ifForm is IfForm.None));
+        _ifForm = IfForm.IfElse;
+        _elseIndex = elseIndex;
+    }
+
+    public void SetIfInner()
+    {
+        assert(IsBlock() && !IsExnRefWrapper() && (_ifForm is IfForm.None));
+        _ifForm = IfForm.IfInner;
+    }
+
     public void SetChain(WasmInterval chain)
     {
         _chain = chain;
@@ -147,6 +223,18 @@ public sealed class WasmInterval
             {
                 jitprintf("X");
             }
+            else if (_ifForm is IfForm.If)
+            {
+                jitprintf("I");
+            }
+            else if (_ifForm is IfForm.IfElse)
+            {
+                jitprintf($"IE(else {_elseIndex:D3})");
+            }
+            else if (_ifForm is IfForm.IfInner)
+            {
+                jitprintf("II");
+            }
         }
 
         if (!ReferenceEquals(_chain, this))
@@ -162,8 +250,22 @@ public sealed class WasmInterval
 
     public string KindString()
     {
+        if (_kind is Kind.Block)
+        {
+            if (_isExnRefWrapper)
+            {
+                return "ExnRefWrapper";
+            }
+
+            return _ifForm switch {
+                IfForm.If => "If",
+                IfForm.IfElse => "IfElse",
+                IfForm.IfInner => "IfInner",
+                _ => "Block",
+            };
+        }
+
         return _kind switch {
-            Kind.Block => _isExnRefWrapper ? "ExnRefWrapper" : "Block",
             Kind.Loop => "Loop",
             Kind.Try => "Try",
             _ => "??",

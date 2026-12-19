@@ -90,11 +90,28 @@ public sealed partial class RangeCheck
             : GetRangeFromAssertionsWorker(comp, vn, assertions, budget, []);
     }
 
-    public static Range GetRangeFromAssertions(Compiler comp, ValueNum vn, ASSERT_TP? assertions, int budget = 10)
+    public static Range GetRangeFromAssertions(Compiler comp, ValueNum vn, ASSERT_TP? assertions,
+        int budget = 10, ValueNum preferredBoundVN = ValueNumStore.NoVN)
     {
-        return vn == ValueNumStore.NoVN
-            ? new(new(LimitType.Unknown))
-            : GetRangeFromAssertionsWorker(comp, vn, assertions, budget, []);
+        if (vn == ValueNumStore.NoVN)
+        {
+            return new(new(LimitType.Unknown));
+        }
+
+        var range = GetRangeFromAssertionsWorker(comp, vn, assertions, budget, []);
+        if (preferredBoundVN != ValueNumStore.NoVN)
+        {
+            var store = comp.vnStore;
+            assert(store is not null);
+            if (range.LowerLimit.IsUnknown)
+            {
+                range = GetRangeFromType(store.TypeOfVN(vn));
+            }
+
+            MergeEdgeAssertions(comp, vn, preferredBoundVN, assertions, ref range);
+        }
+
+        return range;
     }
 
     private static Range GetRangeFromAssertionsWorker(

@@ -162,19 +162,19 @@ public sealed partial class ScalarEvolutionContext
                     return NewLocal(local.LclNum, local.SsaNum);
                 }
 
-                var defNode = ssaDsc.DefNode;
-                if (defNode is null)
+                if ((ssaDsc.DefNode is not GenTreeLclVarCommon defStore) ||
+                    (defStore.Oper is not GT_STORE_LCL_VAR))
                 {
                     return null;
                 }
 
-                if (defNode.LclNum != local.LclNum)
+                if (defStore.LclNum != local.LclNum)
                 {
-                    assert(dsc.lvIsStructField && defNode.LclNum == dsc.lvParentLcl);
+                    assert(dsc.lvIsStructField && defStore.LclNum == dsc.lvParentLcl);
                     return null;
                 }
 
-                return Analyze(ssaDsc.Block, defNode.Data, depth + 1);
+                return Analyze(ssaDsc.Block, defStore.Data, depth + 1);
             }
 
             case GT_PHI:
@@ -218,20 +218,20 @@ public sealed partial class ScalarEvolutionContext
                 var enterScev = NewLocal(enterSsa.LclNum, enterSsa.SsaNum);
                 ref var dsc = ref _compiler.lvaGetDesc(enterSsa.LclNum);
                 ref readonly var ssaDsc = ref dsc.GetPerSsaData(backedgeSsa.SsaNum);
-                var defNode = ssaDsc.DefNode;
-                if (defNode is null)
+                if ((ssaDsc.DefNode is not GenTreeLclVarCommon defStore) ||
+                    (defStore.Oper is not GT_STORE_LCL_VAR))
                 {
                     return null;
                 }
 
-                if (defNode.LclNum != enterSsa.LclNum)
+                if (defStore.LclNum != enterSsa.LclNum)
                 {
-                    assert(dsc.lvIsStructField && defNode.LclNum == dsc.lvParentLcl);
+                    assert(dsc.lvIsStructField && defStore.LclNum == dsc.lvParentLcl);
                     return null;
                 }
 
                 assert(ssaDsc.Block is not null);
-                var simpleAddRec = CreateSimpleAddRec(phi, enterScev, ssaDsc.Block, defNode.Data);
+                var simpleAddRec = CreateSimpleAddRec(phi, enterScev, ssaDsc.Block, defStore.Data);
                 if (simpleAddRec is not null)
                 {
                     return simpleAddRec;
@@ -242,14 +242,14 @@ public sealed partial class ScalarEvolutionContext
                 Scev? result;
                 if (_usingEphemeralCache)
                 {
-                    result = Analyze(ssaDsc.Block, defNode.Data, depth + 1);
+                    result = Analyze(ssaDsc.Block, defStore.Data, depth + 1);
                 }
                 else
                 {
                     _usingEphemeralCache = true;
                     try
                     {
-                        result = Analyze(ssaDsc.Block, defNode.Data, depth + 1);
+                        result = Analyze(ssaDsc.Block, defStore.Data, depth + 1);
                     }
                     finally
                     {

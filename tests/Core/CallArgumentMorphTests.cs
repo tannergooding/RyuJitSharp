@@ -308,6 +308,42 @@ internal static unsafe class CallArgumentMorphTests
         });
     }
 
+    [Test]
+    public static void PseudoStructArgumentReplacesItsEffectiveLocalUse()
+    {
+        WithCompiler(compiler => {
+            var layout = new ClassLayout(4);
+            compiler.lvaTable = new LclVarDsc[3];
+            compiler.lvaCount = 3;
+            compiler.lvaTable[0] = new LclVarDsc {
+                Type = TYP_STRUCT,
+                Layout = layout,
+                lvPromoted = true,
+                lvFieldLclStart = 1,
+                lvFieldCnt = 1,
+            };
+            compiler.lvaTable[1] = new LclVarDsc {
+                Type = TYP_INT,
+                lvIsStructField = true,
+                lvParentLcl = 0,
+            };
+            compiler.lvaTable[2].Type = TYP_INT;
+
+            var local = compiler.gtNewLclvNode(TYP_STRUCT, 0);
+            var store = compiler.gtNewStoreLclVarNode(2, compiler.gtNewIconNode(TYP_INT, 1));
+            var comma = compiler.gtNewBinaryNode(GT_COMMA, TYP_STRUCT, store, local);
+            var call = compiler.gtNewCallNode(TYP_VOID, CT_USER_FUNC, null);
+            var argument = call.Args.PushBack(
+                NewCallArg.CreateForStruct(comma, TYP_STRUCT, layout)
+                    .WithWellKnownArg(WellKnownArg.AsyncAwaiter));
+
+            Assert.That(TryMorphStructArg(compiler, argument), Is.True);
+            Assert.That(argument.Node, Is.SameAs(comma));
+            Assert.That(comma.AsOp().Op1, Is.SameAs(store));
+            Assert.That(comma.AsOp().Op2.Oper, Is.EqualTo(GT_FIELD_LIST));
+        });
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public static void VirtualStubCellsCanBeResetAndReclassifiedWithoutDuplicatingArguments(bool indirect)
@@ -691,6 +727,23 @@ internal static unsafe class CallArgumentMorphTests
             var morphed = compiler.fgMorphTree(store);
 
             Assert.That(morphed.Oper, Is.EqualTo(GT_STORE_LCL_VAR));
+            Assert.That(morphed.Flags & GTF_GLOB_REF, Is.EqualTo(GTF_GLOB_REF));
+        });
+    }
+
+    [Test]
+    public static void MorphingAddressExposedMultiLocalStoresAddsGlobalReference()
+    {
+        WithCompiler(compiler => {
+            compiler.lvaTable[0].Type = TYP_INT;
+            compiler.lvaSetVarAddrExposed(0, AddressExposedReason.ESCAPE_ADDRESS);
+            var store = compiler.gtNewStoreLclVarsNode(
+                compiler.gtNewIconNode(TYP_INT, 1),
+                [new GenTreeStoreLclVars.Destination { LclNum = 0 }]);
+
+            var morphed = compiler.fgMorphTree(store);
+
+            Assert.That(morphed.Oper, Is.EqualTo(GT_STORE_LCL_VARS));
             Assert.That(morphed.Flags & GTF_GLOB_REF, Is.EqualTo(GTF_GLOB_REF));
         });
     }

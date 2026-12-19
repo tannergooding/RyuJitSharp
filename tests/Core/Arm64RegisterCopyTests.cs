@@ -1,6 +1,7 @@
 // Copyright (c) Tanner Gooding and Contributors. Licensed under the MIT License (MIT). See License.md in the repository root for more information.
 
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using NUnit.Framework;
 using static RyuJitSharp.GenTreeFlags;
@@ -214,6 +215,37 @@ internal static unsafe class Arm64RegisterCopyTests
         });
     }
 
+    [Test]
+    public static void Simd12LocalSpillUsesTheArchitectureSpecificStackStores()
+    {
+        Assume.That(Configuration.FEATURE_SIMD);
+
+        WithRegisterLife((compiler, codeGen) =>
+        {
+            var local = PrepareLocal(compiler, codeGen, TYP_SIMD12);
+            local.RegNum = REG_ARM64_V0;
+            local.Flags = GTF_VAR_DEF;
+            var descriptors = CurrentDescriptors(codeGen.Emitter) ??
+                throw new AssertionException("Missing descriptor buffer.");
+            var first = descriptors.Count;
+
+            codeGen.genSpillLocal(0, TYP_SIMD12, local, REG_ARM64_V0);
+
+            Assert.That(descriptors.Count, Is.EqualTo(first + 4));
+            Assert.That(descriptors[first].idIns(), Is.EqualTo(INS_str));
+            Assert.That(descriptors[first].idOpSize(), Is.EqualTo(EA_8BYTE));
+            Assert.That(descriptors[first].idReg1(), Is.EqualTo(REG_ARM64_V0));
+            Assert.That(descriptors[first].idAddr().iiaLclVar.lvaOffset(), Is.Zero);
+            Assert.That(descriptors[first + 1].idIns(), Is.EqualTo(INS_ext));
+            Assert.That(descriptors[first + 1].idSmallCns(), Is.EqualTo(8));
+            Assert.That(descriptors[first + 2].idIns(), Is.EqualTo(INS_str));
+            Assert.That(descriptors[first + 2].idOpSize(), Is.EqualTo(EA_4BYTE));
+            Assert.That(descriptors[first + 2].idReg1(), Is.EqualTo(REG_ARM64_V0));
+            Assert.That(descriptors[first + 2].idAddr().iiaLclVar.lvaOffset(), Is.EqualTo(8u));
+            Assert.That(descriptors[first + 3].idIns(), Is.EqualTo(INS_ext));
+        });
+    }
+
     [TestCase(TYP_INT, REG_ARM64_R0, EA_4BYTE)]
     [TestCase(TYP_REF, REG_ARM64_R0, EA_8BYTE)]
     [TestCase(TYP_BYREF, REG_ARM64_R0, EA_8BYTE)]
@@ -340,6 +372,9 @@ internal static unsafe class Arm64RegisterCopyTests
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "emitCurIGsize")]
     private static extern ref int GroupSize(Emitter emitter);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "emitCurIGfreeBase")]
+    private static extern ref List<Emitter.instrDesc>? CurrentDescriptors(Emitter emitter);
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "treeLifeUpdater")]
     private static extern ref TreeLifeUpdater? LifeUpdater(CodeGen codeGen);

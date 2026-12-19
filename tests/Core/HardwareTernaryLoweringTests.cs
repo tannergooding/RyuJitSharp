@@ -66,6 +66,29 @@ internal static unsafe class HardwareTernaryLoweringTests
         });
     }
 
+    [Test]
+    public static void NotFusionKeepsTernaryLogicWhenItsVectorWidthDiffers()
+    {
+        WithCompiler(compiler => {
+            var a = new GenTreeVecCon(TYP_SIMD16);
+            var b = new GenTreeVecCon(TYP_SIMD16);
+            var c = new GenTreeVecCon(TYP_SIMD16);
+            var control = compiler.gtNewIconNode(TYP_INT, 0xCA);
+            var inner = Ternary(a, b, c, control);
+            var allBitsSet = compiler.gtNewAllBitsSetConNode(TYP_SIMD32);
+            var outer = new GenTreeHWIntrinsic(TYP_SIMD32, NI_AVX2_Xor, TYP_INT, 32, inner, allBitsSet);
+            var consumer = new GenTreeUnOp(GT_NEG, TYP_SIMD32, outer);
+            var block = NewBlock(a, b, c, control, inner, allBitsSet, outer, consumer);
+            var lowering = NewLowering(compiler, block);
+
+            _ = LowerHWIntrinsic(lowering, outer);
+
+            Assert.That(inner.GetOp(4).AsIntCon().IconValue, Is.EqualTo((nint)0xCA));
+            Assert.That(outer.Type, Is.EqualTo(TYP_SIMD32));
+            Assert.That(consumer.Op1, Is.SameAs(outer));
+        });
+    }
+
     [TestCase(0xFC)] // A | B; after normalization the first slot is unused.
     [TestCase(0xFA)] // A | C; likewise normalize the live inputs into slots two and three.
     public static void TwoInputControlsNormalizeTheDeadFirstOperand(byte control)
@@ -176,6 +199,9 @@ internal static unsafe class HardwareTernaryLoweringTests
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "LowerHWIntrinsicTernaryLogic")]
     private static extern GenTree? LowerHWIntrinsicTernaryLogic(Lowering lowering, GenTreeHWIntrinsic node);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "LowerHWIntrinsic")]
+    private static extern GenTree? LowerHWIntrinsic(Lowering lowering, GenTreeHWIntrinsic node);
 
     private static void WithCompiler(Action<Compiler> action)
     {

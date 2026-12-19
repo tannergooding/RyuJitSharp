@@ -149,7 +149,7 @@ internal static unsafe class SysVX64ReturnExitTests
     }
 
     [Test]
-    public static void SpilledMultiregFieldLoadsFromPromotedStackHome()
+    public static void PromotedMultiRegisterReturnLoadsEachFieldFromItsStackHome()
     {
         WithReturn(TYP_STRUCT, (compiler, codeGen) =>
         {
@@ -159,22 +159,21 @@ internal static unsafe class SysVX64ReturnExitTests
             compiler.lvaTable =
             [
                 new LclVarDsc { Type = TYP_STRUCT, Layout = new ClassLayout(16),
-                    lvPromoted = true, lvFieldLclStart = 1, lvFieldCnt = 2, RegNum = REG_STK },
+                    lvPromoted = true, lvIsMultiRegRet = true, lvFieldLclStart = 1, lvFieldCnt = 2,
+                    lvOnFrame = true, StackOffset = -16, RegNum = REG_STK },
                 new LclVarDsc { Type = TYP_LONG, lvIsStructField = true, lvLRACandidate = true,
                     lvOnFrame = true, StackOffset = -16, RegNum = REG_X64_RCX },
                 new LclVarDsc { Type = TYP_LONG, lvIsStructField = true, lvLRACandidate = true,
                     lvOnFrame = true, StackOffset = -8, RegNum = REG_X64_RDX },
             ];
-            var local = new GenTreeLclVar(TYP_STRUCT, 0);
-            local.SetMultiReg();
-            local.SetRegNumByIdx(REG_X64_RCX, 0);
-            local.SetRegNumByIdx(REG_X64_NA, 1);
+            var local = new GenTreeLclVar(TYP_STRUCT, 0) { IsContained = true };
 
             codeGen.genReturn(new GenTreeUnOp(GT_RETURN, TYP_STRUCT, local));
 
             Assert.That(Descriptors(codeGen).Select(id => id.idIns()),
                 Is.EqualTo((instruction[])[INS_mov, INS_mov]));
-            Assert.That(Descriptors(codeGen)[1].idAddr().iiaLclVar.lvaOffset(), Is.Zero);
+            Assert.That(Descriptors(codeGen).Select(id => id.idAddr().iiaLclVar.lvaOffset()),
+                Is.EqualTo((uint[])[0, 8]));
         });
     }
 

@@ -9,13 +9,7 @@ public sealed partial class CodeGen
 {
     private void genAdjustStackLevel(BasicBlock block)
     {
-        if (Configuration.TARGET_WASM)
-        {
-            FatalJitException.ThrowFatalJitException(CORJIT_SKIPPED, FatalJitErrorCode.StackLevelAdjustmentIsNotSupportedOnWasm);
-            return;
-        }
-
-        if (Configuration.FEATURE_FIXED_OUT_ARGS)
+        if (Configuration.TARGET_WASM || Configuration.FEATURE_FIXED_OUT_ARGS)
         {
             return;
         }

@@ -13,7 +13,7 @@ public partial class Compiler
     {
         CannotThread,
         CanThread,
-        NeedsPhiUseResolution,
+        NeedsPhiUseCheck,
     }
 
     private sealed class JumpThreadInfo(BasicBlock block)
@@ -24,7 +24,6 @@ public partial class Compiler
         public readonly HashSet<BasicBlock> TruePreds = [];
         public readonly HashSet<BasicBlock> AmbiguousPreds = [];
         public readonly List<PhiUse> PhiUses = [];
-        public readonly List<Statement> PhiDefsToRemove = [];
         public BasicBlock? AmbiguousVNBlock;
         public ValueNum AmbiguousVN = ValueNumStore.NoVN;
         public int NumPreds;
@@ -37,8 +36,6 @@ public partial class Compiler
         {
             public readonly BasicBlock Block = block;
             public readonly GenTreeLclVarCommon Use = use;
-            public readonly List<GenTreeOp> CommaParents = [];
-            public int ReplacementSsaNum = SsaConfig.RESERVED_SSA_NUM;
         }
     }
 
@@ -109,7 +106,7 @@ public partial class Compiler
             }
         }
 
-        return hasGlobalPhiUses ? JumpThreadCheckResult.NeedsPhiUseResolution : JumpThreadCheckResult.CanThread;
+        return hasGlobalPhiUses ? JumpThreadCheckResult.NeedsPhiUseCheck : JumpThreadCheckResult.CanThread;
     }
 
     private bool optJumpThreadDom(
@@ -148,7 +145,7 @@ public partial class Compiler
         var check = optJumpThreadCheck(block, domBlock);
         if (check is not JumpThreadCheckResult.CanThread)
         {
-            if (check is JumpThreadCheckResult.NeedsPhiUseResolution)
+            if (check is JumpThreadCheckResult.NeedsPhiUseCheck)
             {
                 JITDUMP($"{FMT_BB(block.bbNum)} has global phi uses; no jump threading\n");
             }
@@ -361,7 +358,7 @@ public partial class Compiler
             }
         }
 
-        if ((check is JumpThreadCheckResult.NeedsPhiUseResolution) && !optCanRewritePhiUses(info))
+        if ((check is JumpThreadCheckResult.NeedsPhiUseCheck) && !optPhiUsesAllowThreading(info))
         {
             JITDUMP($"{FMT_BB(block.bbNum)} has global phi uses we cannot safely account for; no phi-based threading\n");
             return false;

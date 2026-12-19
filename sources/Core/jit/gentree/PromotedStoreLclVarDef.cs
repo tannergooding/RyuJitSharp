@@ -17,11 +17,23 @@ public readonly struct PromotedStoreLclVarDef : ILocalDef
         _index = (byte)index;
     }
 
-    public GenTreeLclVarCommon DefNode { get; }
+    public GenTree DefNode { get; }
 
     public int LclNum { get; }
 
     public int MultiDefIndex => _index;
+
+    public GenTreeFlags Flags
+    {
+        get
+        {
+            return DefNode.Flags;
+        }
+        set
+        {
+            DefNode.Flags = value;
+        }
+    }
 
     public bool IsEntire(Compiler compiler) => true;
 
@@ -31,5 +43,6 @@ public readonly struct PromotedStoreLclVarDef : ILocalDef
 
     public nint GetValueOffset(Compiler compiler) => compiler.lvaGetDesc(LclNum).lvFldOffset;
 
-    public ValueSize GetStoreSize(Compiler compiler) => compiler.lvaLclValueSize(DefNode.LclNum);
+    public ValueSize GetStoreSize(Compiler compiler)
+        => compiler.lvaLclValueSize(DefNode.AsLclVarCommon().LclNum);
 }

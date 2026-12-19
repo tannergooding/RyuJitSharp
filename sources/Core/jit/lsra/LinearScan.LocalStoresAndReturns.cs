@@ -8,7 +8,7 @@ namespace RyuJitSharp;
 public sealed partial class LinearScan
 {
     private void buildStoreLocDef(
-        GenTreeLclVarCommon store, ref LclVarDsc local, RefPosition? sourceUse, int index)
+        GenTree store, GenTree source, ref LclVarDsc local, RefPosition? sourceUse, int index)
     {
         assert(local.lvTracked);
         var interval = getIntervalForLocalVar(local._varIndex);
@@ -53,9 +53,9 @@ public sealed partial class LinearScan
         {
             candidates = _availableIntRegs & ~RBM_NON_BYTE_REGS.IntRegSet;
         }
-        else if (Configuration.TARGET_XARCH && store.Op1.IsContained &&
-            (store.Op1.Oper is GT_BITCAST) && varTypeUsesIntReg(registerType) &&
-            varTypeUsesFloatReg(store.Op1.AsUnOp().Op1.Type))
+        else if (Configuration.TARGET_XARCH && source.IsContained &&
+            (source.Oper is GT_BITCAST) && varTypeUsesIntReg(registerType) &&
+            varTypeUsesFloatReg(source.AsUnOp().Op1.Type))
         {
             // Until extended EVEX is available, int-to-float bitcasts require low GPRs.
             candidates = _lowGprRegs;
@@ -115,7 +115,7 @@ public sealed partial class LinearScan
             }
 
             assert(field.lvLRACandidate);
-            buildStoreLocDef(store, ref field, singleUse, index);
+            buildStoreLocDef(store, source, ref field, singleUse, index);
 
             if (multiRegSource && (index < destinationCount - 1))
             {
@@ -130,7 +130,7 @@ public sealed partial class LinearScan
     {
         var source = store.Op1;
         ref var local = ref _compiler.lvaGetDesc(store.LclNum);
-        if (store.IsMultiRegLclVar)
+        if (store.IsMultiRegStoreLclVar)
         {
             return buildMultiRegStoreLoc(store.AsLclVar());
         }
@@ -215,10 +215,46 @@ public sealed partial class LinearScan
 
         if (local.lvLRACandidate)
         {
-            buildStoreLocDef(store, ref local, singleUse, 0);
+            buildStoreLocDef(store, source, ref local, singleUse, 0);
         }
 
         return sourceCount;
+    }
+
+    private int buildStoreLclVars(GenTreeStoreLclVars store)
+    {
+        var source = store.Data;
+        var destinationCount = store.Count;
+        assert(source.IsMultiRegNode);
+        assert(destinationCount == source.GetMultiRegCount(_compiler));
+
+        for (var index = 0; index < destinationCount; index++)
+        {
+            ref var destination = ref store.GetDestination(index);
+            ref var local = ref _compiler.lvaGetDesc(destination.LclNum);
+            var candidates = SRBM_NONE;
+            if (Configuration.TARGET_X86 && varTypeIsByte(local.Type))
+            {
+                candidates = _availableIntRegs & ~RBM_NON_BYTE_REGS.IntRegSet;
+            }
+
+            var sourceUse = buildUse(source, candidates, index);
+            if (local.lvLRACandidate)
+            {
+                buildStoreLocDef(store, source, ref local, sourceUse, index);
+            }
+            else
+            {
+                destination.RegNum = REG_NA;
+            }
+
+            if (index + 1 < destinationCount)
+            {
+                _referenceBuildLocation += 2;
+            }
+        }
+
+        return destinationCount;
     }
 
     private int buildReturn(GenTree tree)
@@ -260,7 +296,7 @@ public sealed partial class LinearScan
         if ((tree.Type is not TYP_VOID) && !value.IsContained)
         {
             if (Configuration.FEATURE_MULTIREG_RET && Configuration.TARGET_ARM64 &&
-                varTypeIsSimd(tree.Type) && !value.IsMultiRegLclVar)
+                varTypeIsSimd(tree.Type))
             {
                 var returnRegister = _compiler.compRetTypeDesc.GetAbiReturnReg(0, _compiler.info.compCallConv);
                 _ = buildUse(value, genSingleTypeRegMask(returnRegister));
@@ -269,63 +305,22 @@ public sealed partial class LinearScan
 
             if (Configuration.FEATURE_MULTIREG_RET && varTypeIsStruct(tree.Type))
             {
-                if ((value.Oper is GT_LCL_VAR) && !value.IsMultiRegLclVar)
+                if (value.Oper is GT_LCL_VAR)
                 {
                     _ = buildUse(value);
                 }
                 else
                 {
-                    assert(value.IsMultiRegCall || (value.IsMultiRegLclVar && _compiler.lvaEnregMultiRegVars));
+                    assert(value.IsMultiRegCall);
                     var returnDescriptor = _compiler.compRetTypeDesc;
                     var sourceCount = (int)returnDescriptor.ReturnRegCount;
                     assert(value.GetMultiRegCount(_compiler) == sourceCount);
-                    var mismatchedTypes = false;
-
-                    if (value.IsMultiRegLclVar)
-                    {
-                        for (var index = 0; index < sourceCount; index++)
-                        {
-                            var sourceType = regType(value.AsLclVar().GetFieldTypeByIndex(_compiler, index));
-                            var destinationType = regType(returnDescriptor.GetReturnRegType(checked((byte)index)));
-                            if (sourceType != destinationType)
-                            {
-                                mismatchedTypes = true;
-                                var destinationMask = genSingleTypeRegMask(returnDescriptor.GetAbiReturnReg(
-                                    checked((byte)index), _compiler.info.compCallConv));
-
-                                if (varTypeUsesIntReg(destinationType))
-                                {
-                                    _ = buildInternalIntRegisterDefForNode(tree, destinationMask);
-                                }
-                                else if (Configuration.FEATURE_SIMD && Configuration.TARGET_XARCH &&
-                                    varTypeUsesMaskReg(destinationType))
-                                {
-                                    _ = buildInternalMaskRegisterDefForNode(tree, destinationMask);
-                                }
-                                else
-                                {
-                                    assert(varTypeUsesFloatReg(destinationType));
-                                    _ = buildInternalFloatRegisterDefForNode(tree, destinationMask);
-                                }
-                            }
-                        }
-                    }
 
                     for (var index = 0; index < sourceCount; index++)
                     {
-                        var matches = !mismatchedTypes ||
-                            (regType(value.AsLclVar().GetFieldTypeByIndex(_compiler, index)) ==
-                                regType(returnDescriptor.GetReturnRegType(checked((byte)index))));
-                        var candidates = matches
-                            ? genSingleTypeRegMask(returnDescriptor.GetAbiReturnReg(
-                                checked((byte)index), _compiler.info.compCallConv))
-                            : SRBM_NONE;
+                        var candidates = genSingleTypeRegMask(returnDescriptor.GetAbiReturnReg(
+                            checked((byte)index), _compiler.info.compCallConv));
                         _ = buildUse(value, candidates, index);
-                    }
-
-                    if (mismatchedTypes)
-                    {
-                        buildInternalRegisterUses();
                     }
 
                     return sourceCount;

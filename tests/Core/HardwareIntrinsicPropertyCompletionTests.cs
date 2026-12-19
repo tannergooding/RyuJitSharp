@@ -38,6 +38,20 @@ internal static unsafe class HardwareIntrinsicPropertyCompletionTests
         });
     }
 
+    [Test]
+    public static void EmbeddedMaskingRejectsMismatchedVectorSizes()
+    {
+        WithCompiler(compiler =>
+        {
+            var value = compiler.gtNewVconNode(TYP_SIMD32);
+            var node = new GenTreeHWIntrinsic(TYP_SIMD32, NI_AVX512_And, TYP_FLOAT, 32, value, value);
+            var targetType = TYP_ULONG;
+
+            Assert.That(node.IsEmbeddedMaskingCompatible(compiler, 16, 4, ref targetType, out _), Is.False);
+            Assert.That(targetType, Is.EqualTo(TYP_ULONG));
+        });
+    }
+
     [TestCase(TYP_FLOAT, false, 3, true)]
     [TestCase(TYP_DOUBLE, false, 3, false)]
     [TestCase(TYP_DOUBLE, false, 2, true)]
@@ -130,11 +144,11 @@ internal static unsafe class HardwareIntrinsicPropertyCompletionTests
             var targetType = TYP_UNKNOWN;
             var wrapperType = TYP_UNKNOWN;
 
-            Assert.That(node.IsEmbeddedMaskingCompatible(compiler, maskSize, ref targetType,
+            Assert.That(node.IsEmbeddedMaskingCompatible(compiler, size, maskSize, ref targetType,
                 out var broadcastOperandIndex), Is.True);
             Assert.That(targetType, Is.EqualTo(expectedType));
             Assert.That(broadcastOperandIndex, Is.Zero);
-            Assert.That(node.IsEmbeddedMaskingCompatible(compiler, maskSize, ref wrapperType), Is.True);
+            Assert.That(node.IsEmbeddedMaskingCompatible(compiler, size, maskSize, ref wrapperType), Is.True);
             Assert.That(wrapperType, Is.EqualTo(targetType));
         });
     }
@@ -149,7 +163,7 @@ internal static unsafe class HardwareIntrinsicPropertyCompletionTests
             var value = compiler.gtNewVconNode(TYP_SIMD16);
             var node = new GenTreeHWIntrinsic(TYP_SIMD16, NI_AVX512_Add, TYP_FLOAT, 16, value, value);
             var targetType = TYP_ULONG;
-            var result = node.IsEmbeddedMaskingCompatible(compiler, 4, ref targetType, out var broadcastOperandIndex);
+            var result = node.IsEmbeddedMaskingCompatible(compiler, 16, 4, ref targetType, out var broadcastOperandIndex);
 
             Assert.That(result, Is.EqualTo(enabled));
             Assert.That(targetType, Is.EqualTo(enabled ? TYP_UNDEF : TYP_ULONG));
@@ -180,7 +194,7 @@ internal static unsafe class HardwareIntrinsicPropertyCompletionTests
                 compiler.gtNewVconNode(TYP_SIMD16), memory);
             var targetType = TYP_ULONG;
 
-            Assert.That(node.IsEmbeddedMaskingCompatible(compiler, 4, ref targetType,
+            Assert.That(node.IsEmbeddedMaskingCompatible(compiler, 16, 4, ref targetType,
                 out var broadcastOperandIndex), Is.False);
             Assert.That(targetType, Is.EqualTo(TYP_ULONG));
             Assert.That(broadcastOperandIndex, Is.Zero);

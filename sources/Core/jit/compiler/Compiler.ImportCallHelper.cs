@@ -13,6 +13,16 @@ namespace RyuJitSharp;
 
 public partial class Compiler
 {
+    internal unsafe void impMarkR2RInterfaceLdvirtftn(GenTreeCall call, in CORINFO_CALL_INFO callInfo)
+    {
+        if (Configuration.TARGET_WASM && IsReadyToRun &&
+            (callInfo.classFlags & CorInfoFlag.CORINFO_FLG_INTERFACE) != 0 &&
+            callInfo.sig.sigInst.methInstCount is 0)
+        {
+            call._callMoreFlags |= GenTreeCallFlags.GTF_CALL_M_R2R_INTERFACE_LDVIRTFTN;
+        }
+    }
+
     private ref struct ImportCallHelper
     {
         /// <summary>tree for this pointer or uninitialized newobj temp (or null)</summary>
@@ -672,6 +682,7 @@ public partial class Compiler
                         // Now make an indirect call through the function pointer
                         indCall.ControlExpr = fptr;
                         indCall.Flags |= fptr.Flags & GTF_ALL_EFFECT;
+                        compiler.impMarkR2RInterfaceLdvirtftn(indCall, callInfo);
 
                         if (needsFatPointerHandling)
                         {
@@ -4498,7 +4509,8 @@ public partial class Compiler
                         assert(result == call);
 
                         assert(compiler.opts.OptEnabled(CLFLG_INLINING));
-                        assert(!isFatPointerCandidate); // We should not try to inline calli.
+                        // Fat pointer calls can only reach this path as GDV candidates.
+                        assert(!isFatPointerCandidate || isGuardedDevirtualizationCandidate);
 
                         // Make the call its own tree (spill the stack if needed).
                         // Do not consume the debug info here. This is particularly
@@ -4635,6 +4647,6 @@ public partial class Compiler
         profileInfo.ilOffset = ilOffset;
         profileInfo.probeIndex = 0;
         call._handleHistogramProfileCandidateInfo = profileInfo;
-        compCurBB.SetFlags(BBF_HAS_VALUE_PROFILE);
+        compCurBB.SetFlags(BBF_MAY_HAVE_VALUE_PROFILE);
     }
 }

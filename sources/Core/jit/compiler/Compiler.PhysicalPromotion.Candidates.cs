@@ -265,10 +265,6 @@ public partial class Compiler
                 {
                     flags |= PhysicalPromotionAccessKindFlags.IsStoreDestination;
                 }
-                if (local.Data.EffectiveVal.Oper.IsCall)
-                {
-                    flags |= PhysicalPromotionAccessKindFlags.IsStoredFromCall;
-                }
             }
 
             if (user is GenTreeCall call)

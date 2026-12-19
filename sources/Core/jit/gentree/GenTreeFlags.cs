@@ -241,9 +241,6 @@ public enum GenTreeFlags
     /// <summary>// GT_ADD/GT_MUL/GT_LSH/GT_CAST -- Do not CSE this node only, forms complex addressing mode</summary>
     GTF_ADDRMODE_NO_CSE = 1 << 31,
 
-    /// <summary>GT_MUL     -- produce 64-bit result</summary>
-    GTF_MUL_64RSLT = 1 << 30,
-
     /// <summary>GT_&lt;relop&gt; -- Is branch taken if ops are NaN?</summary>
     GTF_RELOP_NAN_UN = 1 << 31,
 

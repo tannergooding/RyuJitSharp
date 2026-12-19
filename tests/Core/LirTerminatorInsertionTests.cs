@@ -22,6 +22,7 @@ internal static class LirTerminatorInsertionTests
     [TestCase(BBJ_RETURN, GT_SWIFT_ERROR_RET)]
     [TestCase(BBJ_RETURN, GT_JMP)]
     [TestCase(BBJ_RETURN, GT_CALL)]
+    [TestCase(BBJ_EHFILTERRET, GT_RETFILT)]
     [TestCase(BBJ_ALWAYS, GT_NO_OP)]
     [TestCase(BBJ_THROW, GT_NO_OP)]
     public static void InsertionPreservesTheTerminatorAndRangeOwnership(BBKinds kind, genTreeOps lastOper)
@@ -52,7 +53,7 @@ internal static class LirTerminatorInsertionTests
 
             LIR.InsertBeforeTerminator(block, range);
 
-            var hasTerminator = kind is BBJ_COND or BBJ_SWITCH or BBJ_RETURN;
+            var hasTerminator = block.HasTerminator;
             Assert.That(block.FirstNode, Is.SameAs(prefix));
             Assert.That(block.LastNode, Is.SameAs(hasTerminator ? last : lastInserted));
             Assert.That(firstInserted.Prev, Is.SameAs(hasTerminator ? prefix : last));

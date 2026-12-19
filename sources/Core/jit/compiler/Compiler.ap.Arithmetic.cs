@@ -140,6 +140,7 @@ public partial class Compiler
         var castRange = IntegralRange.ForCastInput(cast);
         var castLower = IntegralRange.SymbolicToRealValue(castRange.LowerBound);
         var castUpper = IntegralRange.SymbolicToRealValue(castRange.UpperBound);
+        var inRange = false;
         if ((castLower >= int.MinValue) && (castUpper <= int.MaxValue))
         {
             var castToTypeRange = new Range(
@@ -152,18 +153,28 @@ public partial class Compiler
                     (inputRange.LowerLimit.Constant >= castToTypeRange.LowerLimit.Constant) &&
                     (inputRange.UpperLimit.Constant <= castToTypeRange.UpperLimit.Constant))
                 {
-                    if (canDropCast)
-                    {
-                        JITDUMP($"Removing cast {cast.TreeId:D6} as redundant based on VN assertions.\n");
-                        return optAssertionProp_Update(operand, cast, statement);
-                    }
-
-                    assert(cast.HasOverflowCheck);
-                    JITDUMP($"Clearing overflow flag for cast {cast.TreeId:D6} based on VN assertions.\n");
-                    cast.Flags &= ~GTF_OVERFLOW;
-                    return optAssertionProp_Update(cast, cast, statement);
+                    inRange = true;
                 }
             }
+        }
+
+        if (!inRange)
+        {
+            inRange = new KnownBitsAnalysis(this).IsInRange(operand, castLower, castUpper, assertions);
+        }
+
+        if (inRange)
+        {
+            if (canDropCast)
+            {
+                JITDUMP($"Removing cast {cast.TreeId:D6} as redundant based on VN assertions.\n");
+                return optAssertionProp_Update(operand, cast, statement);
+            }
+
+            assert(cast.HasOverflowCheck);
+            JITDUMP($"Clearing overflow flag for cast {cast.TreeId:D6} based on VN assertions.\n");
+            cast.Flags &= ~GTF_OVERFLOW;
+            return optAssertionProp_Update(cast, cast, statement);
         }
 
         return null;
@@ -226,6 +237,14 @@ public partial class Compiler
             return optAssertionProp_Update(sideEffects ?? gtNewNothingNode(), check, statement);
         }
 
+        var currentIndexIsInt = (indexVN != ValueNumStore.NoVN) && (vnStore.TypeOfVN(indexVN) is TYP_INT);
+        var currentIndexBase = indexVN;
+        var currentIndexOffset = 0;
+        if (currentIndexIsInt)
+        {
+            vnStore.PeelOffsetsI32(ref currentIndexBase, out currentIndexOffset);
+        }
+
         if (!BitVecOps.MaybeUninit(assertions))
         {
             string? matchingReason = null;
@@ -251,6 +270,22 @@ public partial class Compiler
 
                 if (GetIndexRange().IsConstantRange() && (GetIndexRange().LowerLimit.Constant >= 0))
                 {
+                    if (currentIndexIsInt && (vnStore.TypeOfVN(assertion.Op1.VN) is TYP_INT))
+                    {
+                        var previousIndexBase = assertion.Op1.VN;
+                        vnStore.PeelOffsetsI32(ref previousIndexBase, out var previousIndexOffset);
+
+                        if (previousIndexBase == currentIndexBase)
+                        {
+                            var delta = unchecked((uint)previousIndexOffset - (uint)currentIndexOffset);
+                            if ((delta > 0) && (delta <= int.MaxValue))
+                            {
+                                matchingReason = "a[i + c1] followed by a[i + c2] with c2 < c1";
+                                return false;
+                            }
+                        }
+                    }
+
                     var previousRange = RangeCheck.GetRangeFromAssertions(this, assertion.Op1.VN, null);
                     if (previousRange.IsConstantRange() &&
                         (previousRange.LowerLimit.Constant >= GetIndexRange().UpperLimit.Constant))
@@ -321,6 +356,11 @@ public partial class Compiler
             {
                 return DropBoundsCheck("upper bound of index is less than lower bound of length");
             }
+        }
+
+        if (new KnownBitsAnalysis(this).IsAlwaysLessUnsigned(indexTree, lengthTree, assertions))
+        {
+            return DropBoundsCheck("known bits: index is less than length");
         }
 
         return null;

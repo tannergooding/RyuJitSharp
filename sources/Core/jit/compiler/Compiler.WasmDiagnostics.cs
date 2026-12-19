@@ -44,24 +44,28 @@ public partial class Compiler
 
                 while (chain.Start() <= cursor)
                 {
-                    JITDUMP(
-                        $"  subgraph cluster_{chain.Start()}_{interval.End()}{interval.KindString()} {{\n");
-
-                    if (interval.IsLoop())
-                    {
-                        JITDUMP("    color=red;\n");
-                    }
-                    else if (interval.IsTry())
-                    {
-                        JITDUMP("    color=blue;\n");
-                    }
-                    else
-                    {
-                        JITDUMP("    color=black;\n");
-                    }
-
                     wasmCursor++;
-                    activeIntervals.Push(interval);
+
+                    if (!interval.IsIfInner())
+                    {
+                        JITDUMP(
+                            $"  subgraph cluster_{chain.Start()}_{interval.End()}{interval.KindString()} {{\n");
+
+                        if (interval.IsLoop())
+                        {
+                            JITDUMP("    color=red;\n");
+                        }
+                        else if (interval.IsTry())
+                        {
+                            JITDUMP("    color=blue;\n");
+                        }
+                        else
+                        {
+                            JITDUMP("    color=black;\n");
+                        }
+
+                        activeIntervals.Push(interval);
+                    }
 
                     if (wasmCursor >= intervals.Count)
                     {

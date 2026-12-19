@@ -18,12 +18,6 @@ public sealed partial class CodeGen
     {
         assert(tree.Oper is GT_STOREIND);
 
-        if (Configuration.FEATURE_SIMD && tree.Type is TYP_SIMD12)
-        {
-            genStoreIndTypeSimd12Arm64(tree);
-            return;
-        }
-
         var data = tree.Data;
         var addr = tree.Addr;
         var writeBarrierForm = GCInfo.gcIsWriteBarrierCandidate(tree);
@@ -76,6 +70,12 @@ public sealed partial class CodeGen
                 }
             }
 
+            if (Configuration.FEATURE_SIMD && type is TYP_SIMD12)
+            {
+                genStoreIndTypeSimd12Arm64(tree);
+                return;
+            }
+
             Emitter.emitInsLoadStoreOpArm64(ins, attr, dataReg, tree);
             genUpdateLife(tree);
         }
@@ -101,8 +101,8 @@ public sealed partial class CodeGen
         var data = treeNode.Data;
         assert(!data.IsContained);
 
-        var addrReg = genConsumeReg(addr);
-        var dataReg = genConsumeReg(data);
+        var addrReg = addr.RegNum;
+        var dataReg = data.RegNum;
         var tmpReg = InternalRegisters.GetSingle(treeNode);
 
         Emitter.emitIns_R_R(INS_str, EA_8BYTE, dataReg, addrReg);

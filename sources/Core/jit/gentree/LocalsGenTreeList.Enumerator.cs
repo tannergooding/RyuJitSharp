@@ -12,21 +12,20 @@ namespace RyuJitSharp;
 
 public partial struct LocalsGenTreeList
 {
-    public struct Enumerator : IEnumerator<GenTreeLclVarCommon>
+    public struct Enumerator : IEnumerator<GenTree>
     {
-        private readonly GenTreeLclVarCommon? _first;
-        private GenTreeLclVarCommon? _current;
+        private readonly GenTree? _first;
+        private GenTree? _current;
 
-        public Enumerator(GenTreeLclVarCommon? first)
+        public Enumerator(GenTree? first)
         {
             _first = first;
         }
 
 #nullable disable
-        public readonly GenTreeLclVarCommon Current => _current;
+        public readonly GenTree Current => _current;
 #nullable restore
 
-        [MemberNotNullWhen(true, nameof(Current))]
         public bool MoveNext()
         {
             var current = _current;
@@ -34,8 +33,8 @@ public partial struct LocalsGenTreeList
             if (current is not null)
             {
                 var next = current.Next;
-                assert((next is null) || (next.Oper.IsLocal || next.Oper is GT_LCL_ADDR));
-                current = next?.AsLclVarCommon();
+                assert((next is null) || next.Oper.IsAnyLocal || (next.Oper is GT_STORE_LCL_VARS));
+                current = next;
             }
             else
             {

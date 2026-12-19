@@ -33,6 +33,7 @@ internal static unsafe class ValueNumLoopMemoryDependenceTests
             compiler._loops = FlowGraphNaturalLoops.Find(compiler._dfsTree);
             compiler._blockToLoop = BlockToNaturalLoopMap.Build(compiler._loops);
             var store = new ValueNumStore(compiler);
+            store.SetLoops(compiler._loops);
             compiler.vnStore = store;
             var inside = store.VNForExpr(blocks[1], TYP_HEAP);
             var outside = store.VNForExpr(blocks[0], TYP_HEAP);

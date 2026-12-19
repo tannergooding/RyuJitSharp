@@ -13,6 +13,8 @@ public sealed class InlineCandidateInfo : HandleHistogramProfileCandidateInfo
 
     public unsafe CORINFO_METHOD_HANDLE guardedMethodHandle;
 
+    public unsafe CORINFO_METHOD_HANDLE guardedBaseMethodHandle;
+
     public CORINFO_LOOKUP guardedMethodInstParamLookup;
 
     public CORINFO_RESOLVED_TOKEN guardedMethodResolvedToken;

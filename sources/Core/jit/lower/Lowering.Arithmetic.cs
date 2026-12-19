@@ -17,25 +17,28 @@ public sealed partial class Lowering
             var op1 = node.Op1;
             var op2 = node.Op2;
 
-            if (op2.IsIntegralConst(0))
+            if (op2.IsIntegralConst(0) || (op1.IsIntegralConst(0) && !varTypeIsGC(op1.Type)))
             {
+                var zero = op2.IsIntegralConst(0) ? op2 : op1;
+                var value = (zero == op2) ? op1 : op2;
+
                 JITDUMP("Lower: optimize val + 0: ");
                 DISPNODE(node);
                 JITDUMP("Replaced with: ");
-                DISPNODE(op1);
+                DISPNODE(value);
                 if (BlockRange().TryGetUse(node, out var zeroUse))
                 {
-                    zeroUse.ReplaceWith(op1);
+                    zeroUse.ReplaceWith(value);
                 }
                 else
                 {
-                    op1.IsUnusedValue = true;
+                    value.IsUnusedValue = true;
                 }
 
                 var next = node.Next;
-                BlockRange().Remove(op2);
+                BlockRange().Remove(zero);
                 BlockRange().Remove(node);
-                JITDUMP($"Remove [{op2.TreeId:D6}], [{node.TreeId:D6}]\n");
+                JITDUMP($"Remove [{zero.TreeId:D6}], [{node.TreeId:D6}]\n");
                 return next;
             }
 
@@ -59,6 +62,10 @@ public sealed partial class Lowering
                         ? unchecked(first.IntegralValue + second.IntegralValue)
                         : unchecked((int)first.IntegralValue + (int)second.IntegralValue);
                     second.IntegralValue = result;
+                    if (second.IsIconHandle())
+                    {
+                        second.Flags &= ~GTF_ICON_HDL_MASK;
+                    }
                     node.Op1 = op1.AsOp().Op1;
                     BlockRange().Remove(first);
                     BlockRange().Remove(op1);

@@ -28,7 +28,8 @@ public partial struct GCInfo
     public void gcMakeRegPtrTable(GcInfoEncoder gcInfoEncoder, uint codeSize, uint prologSize,
         MakeRegPtrMode mode, ref uint callCount)
     {
-        if (!Configuration.TARGET_AMD64 || !Configuration.WINDOWS_AMD64_ABI ||
+        if ((!Configuration.TARGET_WASM &&
+             (!Configuration.TARGET_AMD64 || !Configuration.WINDOWS_AMD64_ABI)) ||
             Configuration.JIT32_GCENCODER)
         {
             FatalJitException.ThrowFatalJitException(CORJIT_SKIPPED, FatalJitErrorCode.ModernGCTableEncodingRequiresWindowsAMD64);
@@ -37,7 +38,8 @@ public partial struct GCInfo
 
         var compiler = Compiler;
         var encoder = new GcInfoEncoderWithLogging(gcInfoEncoder, compiler);
-        var noTrackedGCSlots = compiler.MinOpts;
+        var isWasmTarget = Configuration.TARGET_WASM;
+        var noTrackedGCSlots = isWasmTarget || compiler.MinOpts;
 
         if (mode == MakeRegPtrMode.MAKE_REG_PTR_MODE_ASSIGN_SLOTS)
         {
@@ -79,7 +81,7 @@ public partial struct GCInfo
                 {
                     flags |= GC_SLOT_INTERIOR;
                 }
-                if (variable.lvPinned)
+                if (isWasmTarget || variable.lvPinned)
                 {
                     flags |= GC_SLOT_PINNED;
                 }
@@ -124,6 +126,10 @@ public partial struct GCInfo
                     if (layout.GetGCPtrType(slot) == TYP_BYREF)
                     {
                         flags |= GC_SLOT_INTERIOR;
+                    }
+                    if (isWasmTarget)
+                    {
+                        flags |= GC_SLOT_PINNED;
                     }
                     var stackBase = variable.lvFramePointerBased ? GC_FRAMEREG_REL : GC_SP_REL;
                     if (mode == MakeRegPtrMode.MAKE_REG_PTR_MODE_ASSIGN_SLOTS)

@@ -545,6 +545,8 @@ public unsafe partial struct ICorJitInfo : ICorJitInfo.Interface
         //
         // pInstrumentationData
         //   `*pInstrumentationData` is set to the address of the instrumentation data.
+        //   For R2R PGO instrumentation, it may instead be the address of an import cell
+        //   containing the runtime instrumentation-data address.
         //
         JITINTERFACE_HRESULT allocPgoInstrumentationBySchema(CORINFO_METHOD_HANDLE ftnHnd, PgoInstrumentationSchema* pSchema, int countSchemaItems, byte** pInstrumentationData);
 

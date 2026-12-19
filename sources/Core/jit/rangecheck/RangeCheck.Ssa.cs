@@ -28,7 +28,8 @@ public sealed partial class RangeCheck
             return null;
         }
 
-        if ((definition.DefNode.Oper is not GT_STORE_LCL_VAR) || !definition.DefNode.HasSsaName)
+        if ((definition.DefNode is not GenTreeLclVarCommon defNode) ||
+            (defNode.Oper is not GT_STORE_LCL_VAR) || !defNode.HasSsaName)
         {
             return null;
         }
@@ -70,7 +71,7 @@ public sealed partial class RangeCheck
             {
                 var definition = GetSsaDefStore(tree.AsLclVarCommon());
                 return definition is not null &&
-                    IsMonotonicallyIncreasing(definition.Value.DefNode!.Data, rejectNegativeConstant);
+                    IsMonotonicallyIncreasing(definition.Value.DefNode!.AsLclVarCommon().Data, rejectNegativeConstant);
             }
 
             if (tree.Oper is GT_ADD)
@@ -174,7 +175,7 @@ public sealed partial class RangeCheck
         MergeEdgeAssertions(_compiler, normalVN, _preferredBound, assertions, ref range);
     }
 
-    private void MergeAssertion(BasicBlock block, GenTree tree, ref Range range)
+    private void MergeAssertion(BasicBlock block, GenTree tree, ref Range range, bool monotonicallyIncreasing)
     {
         if (Configuration.DEBUG && _compiler.verbose)
         {
@@ -238,7 +239,20 @@ public sealed partial class RangeCheck
 
         if (!BitVecOps.MaybeUninit(assertions))
         {
-            MergeEdgeAssertions(tree.AsLclVarCommon(), assertions, ref range);
+            var merged = range;
+            MergeEdgeAssertions(tree.AsLclVarCommon(), assertions, ref merged);
+
+            if (monotonicallyIncreasing)
+            {
+                // Loop lower bounds come from the seeds, not path-specific assertions.
+                merged.LowerLimit = range.LowerLimit;
+                if (!merged.IsValid())
+                {
+                    return;
+                }
+            }
+
+            range = merged;
         }
     }
 

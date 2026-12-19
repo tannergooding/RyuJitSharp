@@ -38,6 +38,23 @@ internal static unsafe class LinearScanScalarConversionTests
     }
 
     [Test]
+    public static void NonOverflowingIntToIntCastPreferencesTheSource()
+    {
+        Assume.That(Configuration.TARGET_64BIT);
+
+        WithAllocator((compiler, allocator) => {
+            var source = compiler.gtNewIconNode(TYP_INT, 17);
+            ReferenceBuildLocation(allocator) = 2;
+            var sourceDef = BuildDef(allocator, source, SRBM_NONE, 0);
+            var cast = new GenTreeCast(TYP_INT, source, false, TYP_INT);
+            ReferenceBuildLocation(allocator) = 4;
+
+            Assert.That(BuildCast(allocator, cast), Is.EqualTo(1));
+            Assert.That(TargetPreferredUse(allocator), Is.SameAs(sourceDef.nextRefPosition));
+        });
+    }
+
+    [Test]
     public static void OverflowingLongToIntCastDefinesAnInternalIntegerTemporary()
     {
         Assume.That(Configuration.TARGET_XARCH && !Configuration.TARGET_X86);

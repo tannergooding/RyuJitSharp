@@ -7,32 +7,7 @@ namespace RyuJitSharp;
 
 public partial class Compiler
 {
-    private GenTreeOp fgMorphLongMul(GenTreeOp mul)
-    {
-        mul.DebugCheckLongMul();
-
-        var op1 = mul.Op1;
-        var op2 = mul.Op2;
-
-        var op1Cast = op1.AsCast();
-        op1Cast.Op1 = fgMorphTree(op1Cast.CastOp);
-        op1.SetAllEffectsFlags(op1Cast.CastOp);
-
-        if (op2.Oper is GT_CAST)
-        {
-            var op2Cast = op2.AsCast();
-            op2Cast.Op1 = fgMorphTree(op2Cast.CastOp);
-            op2.SetAllEffectsFlags(op2Cast.CastOp);
-        }
-
-        mul.SetAllEffectsFlags(op1, op2);
-        op1.CanCse = false;
-        op2.CanCse = false;
-
-        return mul;
-    }
-
-    private GenTreeOp fgRecognizeAndMorphLongMul(GenTreeOp mul)
+    private GenTreeMultiRegOp? fgRecognizeAndMorphLongMul(GenTreeOp mul)
     {
         assert(mul.Oper is GT_MUL);
         assert(mul.Type is TYP_LONG);
@@ -45,17 +20,32 @@ public partial class Compiler
             (op1, op2) = (op2, op1);
             mul.Op1 = op1;
             mul.Op2 = op2;
+            mul.Flags &= ~GTF_REVERSE_OPS;
         }
 
         if (!mul.IsValidLongMul())
         {
-            return mul;
+            return null;
         }
 
-        mul.IsUnsigned = (op1.Flags & GTF_UNSIGNED) != 0;
-        mul.ClearOverflow();
-        mul.Set64RsltMul();
+        var isUnsigned = op1.AsCast().IsUnsigned;
+        var reverseOps = mul.IsReverseOp;
 
-        return fgMorphLongMul(mul);
+        var intOp1 = fgMorphTree(op1.AsCast().CastOp);
+        var intOp2 = op2.Oper is GT_CAST
+            ? fgMorphTree(op2.AsCast().CastOp)
+            : gtNewIconNode(TYP_INT, unchecked((int)op2.AsIntConCommon().IntegralValue));
+
+        var longMul = new GenTreeMultiRegOp(GT_MUL_LONG, TYP_LONG, intOp1, intOp2);
+        if (isUnsigned)
+        {
+            longMul.IsUnsigned = true;
+        }
+        if (reverseOps)
+        {
+            longMul.Flags |= GTF_REVERSE_OPS;
+        }
+
+        return longMul;
     }
 }

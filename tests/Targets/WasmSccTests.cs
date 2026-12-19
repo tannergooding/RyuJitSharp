@@ -496,7 +496,9 @@ internal static unsafe class WasmSccTests
     }
 
     [Test]
-    public static void ControlFlowPhaseReversesConditionalBranchForFallthrough()
+    [TestCase(GT_NE)]
+    [TestCase(GT_TEST_EQ)]
+    public static void ControlFlowPhaseFormsIfForConditionalFallthrough(genTreeOps compareOper)
     {
         WithCompiler(compiler =>
         {
@@ -513,7 +515,7 @@ internal static unsafe class WasmSccTests
 
             var left = compiler.gtNewIconNode(TYP_INT, 7);
             var right = compiler.gtNewIconNode(TYP_INT, 3);
-            var comparison = new GenTreeOp(GT_NE, TYP_INT, left, right);
+            var comparison = new GenTreeOp(compareOper, TYP_INT, left, right);
             var jump = new GenTreeUnOp(GT_JTRUE, TYP_VOID, comparison);
             entry.InsertAtEnd(left);
             entry.InsertAtEnd(right);
@@ -524,9 +526,10 @@ internal static unsafe class WasmSccTests
             compiler.compFuncInfoCount = 1;
 
             Assert.That(compiler.fgWasmControlFlow(), Is.EqualTo(PhaseStatus.MODIFIED_EVERYTHING));
-            Assert.That(entry.TrueTarget, Is.SameAs(falseBlock));
-            Assert.That(entry.FalseTarget, Is.SameAs(trueBlock));
-            Assert.That(entry.LastLIRNode?.AsUnOp().Op1.AsOp().Oper, Is.EqualTo(GT_EQ));
+            Assert.That(entry.TrueTarget, Is.SameAs(trueBlock));
+            Assert.That(entry.FalseTarget, Is.SameAs(falseBlock));
+            Assert.That(entry.LastLIRNode?.AsUnOp().Op1.AsOp().Oper, Is.EqualTo(compareOper));
+            Assert.That(compiler.fgWasmIntervals?.Any(interval => interval.IsIf()), Is.True);
         });
     }
 

@@ -218,8 +218,9 @@ internal static unsafe class GCPollInsertionTests
             Statement? terminator = null;
             if (kind is not BBJ_EHCATCHRET)
             {
+                var terminatorType = kind is BBJ_EHFILTERRET ? TYP_INT : TYP_VOID;
                 terminator = Append(compiler, block, compiler.gtNewUnaryNode(
-                    kind == BBJ_SWITCH ? GT_SWITCH : GT_RETFILT, TYP_VOID, compiler.gtNewIconNode(TYP_INT, 0)));
+                    kind == BBJ_SWITCH ? GT_SWITCH : GT_RETFILT, terminatorType, compiler.gtNewIconNode(TYP_INT, 0)));
             }
 
             Assert.That(compiler.fgInsertGCPolls(), Is.EqualTo(PhaseStatus.MODIFIED_EVERYTHING));

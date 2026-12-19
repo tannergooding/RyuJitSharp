@@ -223,14 +223,6 @@ public partial class Compiler
 
                             if (block.Kind is BBJ_EHFINALLYRET)
                             {
-                                var returnStatement = block.LastStmt;
-                                if (returnStatement is null)
-                                {
-                                    JitExceptionHelpers.ThrowInvalidOperationException(FatalJitErrorCode.FinallyReturnRequiresAStatement);
-                                }
-
-                                assert(returnStatement.RootNode.Oper is GT_RETFILT);
-                                fgRemoveStmt(block, returnStatement);
                                 var edge = fgAddRefPred(continuation, block);
                                 block.SetKindAndTargetEdge(BBJ_ALWAYS, edge);
                                 if (continuation.hasProfileWeight)

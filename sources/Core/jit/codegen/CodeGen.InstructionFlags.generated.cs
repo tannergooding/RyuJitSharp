@@ -5705,25 +5705,25 @@ public sealed partial class CodeGen
         (insInfoFlags)(0), // INS_f64_max
         (insInfoFlags)(0), // INS_f64_copysign
         (insInfoFlags)(0), // INS_i32_wrap_i64
-        (insInfoFlags)(0), // INS_i32_trunc_s_f32
-        (insInfoFlags)(0), // INS_i32_trunc_u_f32
-        (insInfoFlags)(0), // INS_i32_trunc_s_f64
-        (insInfoFlags)(0), // INS_i32_trunc_u_f64
-        (insInfoFlags)(0), // INS_i64_extend_s_i32
-        (insInfoFlags)(0), // INS_i64_extend_u_i32
-        (insInfoFlags)(0), // INS_i64_trunc_s_f32
-        (insInfoFlags)(0), // INS_i64_trunc_u_f32
-        (insInfoFlags)(0), // INS_i64_trunc_s_f64
-        (insInfoFlags)(0), // INS_i64_trunc_u_f64
-        (insInfoFlags)(0), // INS_f32_convert_s_i32
-        (insInfoFlags)(0), // INS_f32_convert_u_i32
-        (insInfoFlags)(0), // INS_f32_convert_s_i64
-        (insInfoFlags)(0), // INS_f32_convert_u_i64
+        (insInfoFlags)(0), // INS_i32_trunc_f32_s
+        (insInfoFlags)(0), // INS_i32_trunc_f32_u
+        (insInfoFlags)(0), // INS_i32_trunc_f64_s
+        (insInfoFlags)(0), // INS_i32_trunc_f64_u
+        (insInfoFlags)(0), // INS_i64_extend_i32_s
+        (insInfoFlags)(0), // INS_i64_extend_i32_u
+        (insInfoFlags)(0), // INS_i64_trunc_f32_s
+        (insInfoFlags)(0), // INS_i64_trunc_f32_u
+        (insInfoFlags)(0), // INS_i64_trunc_f64_s
+        (insInfoFlags)(0), // INS_i64_trunc_f64_u
+        (insInfoFlags)(0), // INS_f32_convert_i32_s
+        (insInfoFlags)(0), // INS_f32_convert_i32_u
+        (insInfoFlags)(0), // INS_f32_convert_i64_s
+        (insInfoFlags)(0), // INS_f32_convert_i64_u
         (insInfoFlags)(0), // INS_f32_demote_f64
-        (insInfoFlags)(0), // INS_f64_convert_s_i32
-        (insInfoFlags)(0), // INS_f64_convert_u_i32
-        (insInfoFlags)(0), // INS_f64_convert_s_i64
-        (insInfoFlags)(0), // INS_f64_convert_u_i64
+        (insInfoFlags)(0), // INS_f64_convert_i32_s
+        (insInfoFlags)(0), // INS_f64_convert_i32_u
+        (insInfoFlags)(0), // INS_f64_convert_i64_s
+        (insInfoFlags)(0), // INS_f64_convert_i64_u
         (insInfoFlags)(0), // INS_f64_promote_f32
         (insInfoFlags)(0), // INS_i32_reinterpret_f32
         (insInfoFlags)(0), // INS_i64_reinterpret_f64
@@ -5874,10 +5874,10 @@ public sealed partial class CodeGen
         (insInfoFlags)(0), // INS_i8x16_max_u
         (insInfoFlags)(0), // INS_f64x2_trunc
         (insInfoFlags)(0), // INS_i8x16_avgr_u
-        (insInfoFlags)(0), // INS_i16x8_extadd_pairwise_s_i8x16
-        (insInfoFlags)(0), // INS_i16x8_extadd_pairwise_u_i8x16
-        (insInfoFlags)(0), // INS_i32x4_extadd_pairwise_s_i16x8
-        (insInfoFlags)(0), // INS_i32x4_extadd_pairwise_u_i16x8
+        (insInfoFlags)(0), // INS_i16x8_extadd_pairwise_i8x16_s
+        (insInfoFlags)(0), // INS_i16x8_extadd_pairwise_i8x16_u
+        (insInfoFlags)(0), // INS_i32x4_extadd_pairwise_i16x8_s
+        (insInfoFlags)(0), // INS_i32x4_extadd_pairwise_i16x8_u
         (insInfoFlags)(0), // INS_i16x8_abs
         (insInfoFlags)(0), // INS_i16x8_neg
         (insInfoFlags)(0), // INS_i16x8_q15mulr_sat_s
@@ -5885,10 +5885,10 @@ public sealed partial class CodeGen
         (insInfoFlags)(0), // INS_i16x8_bitmask
         (insInfoFlags)(0), // INS_i16x8_narrow_i32x4_s
         (insInfoFlags)(0), // INS_i16x8_narrow_i32x4_u
-        (insInfoFlags)(0), // INS_i16x8_extend_low_s_i8x16
-        (insInfoFlags)(0), // INS_i16x8_extend_high_s_i8x16
-        (insInfoFlags)(0), // INS_i16x8_extend_low_u_i8x16
-        (insInfoFlags)(0), // INS_i16x8_extend_high_u_i8x16
+        (insInfoFlags)(0), // INS_i16x8_extend_low_i8x16_s
+        (insInfoFlags)(0), // INS_i16x8_extend_high_i8x16_s
+        (insInfoFlags)(0), // INS_i16x8_extend_low_i8x16_u
+        (insInfoFlags)(0), // INS_i16x8_extend_high_i8x16_u
         (insInfoFlags)(0), // INS_i16x8_shl
         (insInfoFlags)(0), // INS_i16x8_shr_s
         (insInfoFlags)(0), // INS_i16x8_shr_u
@@ -5905,18 +5905,18 @@ public sealed partial class CodeGen
         (insInfoFlags)(0), // INS_i16x8_max_s
         (insInfoFlags)(0), // INS_i16x8_max_u
         (insInfoFlags)(0), // INS_i16x8_avgr_u
-        (insInfoFlags)(0), // INS_i16x8_extmul_low_s_i8x16
-        (insInfoFlags)(0), // INS_i16x8_extmul_high_s_i8x16
-        (insInfoFlags)(0), // INS_i16x8_extmul_low_u_i8x16
-        (insInfoFlags)(0), // INS_i16x8_extmul_high_u_i8x16
+        (insInfoFlags)(0), // INS_i16x8_extmul_low_i8x16_s
+        (insInfoFlags)(0), // INS_i16x8_extmul_high_i8x16_s
+        (insInfoFlags)(0), // INS_i16x8_extmul_low_i8x16_u
+        (insInfoFlags)(0), // INS_i16x8_extmul_high_i8x16_u
         (insInfoFlags)(0), // INS_i32x4_abs
         (insInfoFlags)(0), // INS_i32x4_neg
         (insInfoFlags)(0), // INS_i32x4_all_true
         (insInfoFlags)(0), // INS_i32x4_bitmask
-        (insInfoFlags)(0), // INS_i32x4_extend_low_s_i16x8
-        (insInfoFlags)(0), // INS_i32x4_extend_high_s_i16x8
-        (insInfoFlags)(0), // INS_i32x4_extend_low_u_i16x8
-        (insInfoFlags)(0), // INS_i32x4_extend_high_u_i16x8
+        (insInfoFlags)(0), // INS_i32x4_extend_low_i16x8_s
+        (insInfoFlags)(0), // INS_i32x4_extend_high_i16x8_s
+        (insInfoFlags)(0), // INS_i32x4_extend_low_i16x8_u
+        (insInfoFlags)(0), // INS_i32x4_extend_high_i16x8_u
         (insInfoFlags)(0), // INS_i32x4_shl
         (insInfoFlags)(0), // INS_i32x4_shr_s
         (insInfoFlags)(0), // INS_i32x4_shr_u
@@ -5928,28 +5928,28 @@ public sealed partial class CodeGen
         (insInfoFlags)(0), // INS_i32x4_max_s
         (insInfoFlags)(0), // INS_i32x4_max_u
         (insInfoFlags)(0), // INS_i32x4_dot_i16x8_s
-        (insInfoFlags)(0), // INS_i32x4_extmul_low_s_i16x8
-        (insInfoFlags)(0), // INS_i32x4_extmul_high_s_i16x8
-        (insInfoFlags)(0), // INS_i32x4_extmul_low_u_i16x8
-        (insInfoFlags)(0), // INS_i32x4_extmul_high_u_i16x8
+        (insInfoFlags)(0), // INS_i32x4_extmul_low_i16x8_s
+        (insInfoFlags)(0), // INS_i32x4_extmul_high_i16x8_s
+        (insInfoFlags)(0), // INS_i32x4_extmul_low_i16x8_u
+        (insInfoFlags)(0), // INS_i32x4_extmul_high_i16x8_u
         (insInfoFlags)(0), // INS_i64x2_abs
         (insInfoFlags)(0), // INS_i64x2_neg
         (insInfoFlags)(0), // INS_i64x2_all_true
         (insInfoFlags)(0), // INS_i64x2_bitmask
-        (insInfoFlags)(0), // INS_i64x2_extend_low_s_i32x4
-        (insInfoFlags)(0), // INS_i64x2_extend_high_s_i32x4
-        (insInfoFlags)(0), // INS_i64x2_extend_low_u_i32x4
-        (insInfoFlags)(0), // INS_i64x2_extend_high_u_i32x4
+        (insInfoFlags)(0), // INS_i64x2_extend_low_i32x4_s
+        (insInfoFlags)(0), // INS_i64x2_extend_high_i32x4_s
+        (insInfoFlags)(0), // INS_i64x2_extend_low_i32x4_u
+        (insInfoFlags)(0), // INS_i64x2_extend_high_i32x4_u
         (insInfoFlags)(0), // INS_i64x2_shl
         (insInfoFlags)(0), // INS_i64x2_shr_s
         (insInfoFlags)(0), // INS_i64x2_shr_u
         (insInfoFlags)(0), // INS_i64x2_add
         (insInfoFlags)(0), // INS_i64x2_sub
         (insInfoFlags)(0), // INS_i64x2_mul
-        (insInfoFlags)(0), // INS_i64x2_extmul_low_s_i32x4
-        (insInfoFlags)(0), // INS_i64x2_extmul_high_s_i32x4
-        (insInfoFlags)(0), // INS_i64x2_extmul_low_u_i32x4
-        (insInfoFlags)(0), // INS_i64x2_extmul_high_u_i32x4
+        (insInfoFlags)(0), // INS_i64x2_extmul_low_i32x4_s
+        (insInfoFlags)(0), // INS_i64x2_extmul_high_i32x4_s
+        (insInfoFlags)(0), // INS_i64x2_extmul_low_i32x4_u
+        (insInfoFlags)(0), // INS_i64x2_extmul_high_i32x4_u
         (insInfoFlags)(0), // INS_f32x4_abs
         (insInfoFlags)(0), // INS_f32x4_neg
         (insInfoFlags)(0), // INS_f32x4_sqrt
@@ -5972,14 +5972,14 @@ public sealed partial class CodeGen
         (insInfoFlags)(0), // INS_f64x2_max
         (insInfoFlags)(0), // INS_f64x2_pmin
         (insInfoFlags)(0), // INS_f64x2_pmax
-        (insInfoFlags)(0), // INS_i32x4_trunc_sat_s_f32x4
-        (insInfoFlags)(0), // INS_i32x4_trunc_sat_u_f32x4
-        (insInfoFlags)(0), // INS_f32x4_convert_s_i32x4
-        (insInfoFlags)(0), // INS_f32x4_convert_u_i32x4
-        (insInfoFlags)(0), // INS_i32x4_trunc_sat_s_f64x2_zero
-        (insInfoFlags)(0), // INS_i32x4_trunc_sat_u_f64x2_zero
-        (insInfoFlags)(0), // INS_f64x2_convert_low_s_i32x4
-        (insInfoFlags)(0), // INS_f64x2_convert_low_u_i32x4
+        (insInfoFlags)(0), // INS_i32x4_trunc_sat_f32x4_s
+        (insInfoFlags)(0), // INS_i32x4_trunc_sat_f32x4_u
+        (insInfoFlags)(0), // INS_f32x4_convert_i32x4_s
+        (insInfoFlags)(0), // INS_f32x4_convert_i32x4_u
+        (insInfoFlags)(0), // INS_i32x4_trunc_sat_f64x2_s_zero
+        (insInfoFlags)(0), // INS_i32x4_trunc_sat_f64x2_u_zero
+        (insInfoFlags)(0), // INS_f64x2_convert_low_i32x4_s
+        (insInfoFlags)(0), // INS_f64x2_convert_low_i32x4_u
         (insInfoFlags)(0), // INS_i8x16_relaxed_swizzle
         (insInfoFlags)(0), // INS_i32x4_relaxed_trunc_f32x4_s
         (insInfoFlags)(0), // INS_i32x4_relaxed_trunc_f32x4_u

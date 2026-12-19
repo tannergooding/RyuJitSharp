@@ -4,6 +4,7 @@ using System;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using NUnit.Framework;
+using static RyuJitSharp.GenTreeFlags;
 using static RyuJitSharp.genTreeOps;
 using static RyuJitSharp.var_types;
 
@@ -11,18 +12,17 @@ namespace RyuJitSharp.UnitTests;
 
 internal static unsafe class LongMultiplyMorphAvailabilityTests
 {
-    [TestCase("fgMorphLongMul")]
-    [TestCase("fgRecognizeAndMorphLongMul")]
-    public static void Shared32BitMorphMethodsArePresentWithNativeSignatures(string methodName)
+    [Test]
+    public static void LongMultiplyRecognizerHasTheNativeSignature()
     {
         Assume.That(!Configuration.TARGET_64BIT && !Configuration.TARGET_WASM);
 
         var method = typeof(Compiler).GetMethod(
-            methodName,
+            "fgRecognizeAndMorphLongMul",
             BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new AssertionException($"{methodName} is not available for this target.");
+            ?? throw new AssertionException("Long multiply recognizer is not available for this target.");
 
-        Assert.That(method.ReturnType, Is.EqualTo(typeof(GenTreeOp)));
+        Assert.That(method.ReturnType, Is.EqualTo(typeof(GenTreeMultiRegOp)));
         var parameters = method.GetParameters();
         Assert.That(parameters, Has.Length.EqualTo(1));
         Assert.That(parameters[0].ParameterType, Is.EqualTo(typeof(GenTreeOp)));
@@ -45,18 +45,20 @@ internal static unsafe class LongMultiplyMorphAvailabilityTests
                     zeroExtend,
                     TYP_LONG);
             var multiply = new GenTreeOp(GT_MUL, TYP_LONG, first, second);
-            first.CanCse = true;
-            second.CanCse = true;
 
             var result = compiler.fgMorphTree(multiply);
 
-            Assert.That(result, Is.SameAs(multiply));
-            Assert.That(multiply.Is64RsltMul, Is.True);
-            Assert.That(multiply.IsUnsigned, Is.EqualTo(zeroExtend));
-            Assert.That(multiply.Op1, Is.SameAs(first));
-            Assert.That(multiply.Op2, Is.SameAs(second));
-            Assert.That(first.CanCse, Is.False);
-            Assert.That(second.CanCse, Is.False);
+            Assert.That(result, Is.InstanceOf<GenTreeMultiRegOp>());
+            Assert.That(result, Is.Not.SameAs(multiply));
+            Assert.That(result?.Oper, Is.EqualTo(GT_MUL_LONG));
+            Assert.That(result?.Type, Is.EqualTo(TYP_LONG));
+            Assert.That(result?.AsOp().Op1, Is.SameAs(firstValue));
+            Assert.That(result?.AsOp().Op2.Type, Is.EqualTo(TYP_INT));
+            Assert.That(result?.AsOp().IsUnsigned, Is.EqualTo(zeroExtend));
+            if (constantSecondOperand)
+            {
+                Assert.That(result?.AsOp().Op2.IsIntegralConst(7), Is.True);
+            }
         });
     }
 
@@ -75,35 +77,70 @@ internal static unsafe class LongMultiplyMorphAvailabilityTests
 
             var result = compiler.fgMorphTree(multiply);
 
-            Assert.That(result, Is.SameAs(multiply));
-            Assert.That(multiply.Is64RsltMul, Is.True);
-            Assert.That(multiply.Op1, Is.SameAs(cast));
-            Assert.That(multiply.Op2, Is.SameAs(constant));
+            Assert.That(result, Is.InstanceOf<GenTreeMultiRegOp>());
+            Assert.That(result, Is.Not.SameAs(multiply));
+            Assert.That(result?.Oper, Is.EqualTo(GT_MUL_LONG));
+            Assert.That(result?.AsOp().Op1, Is.SameAs(cast.AsCast().CastOp));
+            Assert.That(result?.AsOp().Op2.IsIntegralConst(7), Is.True);
         });
     }
 
-    [TestCase(false, false, false)]
-    [TestCase(true, false, false)]
-    [TestCase(false, true, true)]
-    [TestCase(true, true, false)]
-    public static void DebugCheckLongMulAcceptsValidCastAndConstantForms(
-        bool unsigned,
-        bool constantSecondOperand,
-        bool negativeConstant)
+    [Test]
+    public static void LongMultiplyCostIncludesWideningInstruction()
     {
-        Assume.That(TestConfiguration.IsDebug);
-
-        WithCompiler(_ =>
+        WithCompiler(compiler =>
         {
-            var firstValue = new GenTreeIntCon(TYP_INT, 1);
-            var first = new GenTreeCast(TYP_LONG, firstValue, unsigned, TYP_LONG);
-            GenTree second = constantSecondOperand
-                ? new GenTreeIntCon(TYP_LONG, negativeConstant ? -1 : 1)
-                : new GenTreeCast(TYP_LONG, new GenTreeIntCon(TYP_INT, 2), unsigned, TYP_LONG);
-            var multiply = new GenTreeOp(GT_MUL, TYP_LONG, first, second) { IsUnsigned = unsigned };
-            multiply.Set64RsltMul();
+            var first = compiler.gtNewLclvNode(TYP_INT, 0);
+            var second = compiler.gtNewLclvNode(TYP_INT, 1);
+            var multiply = new GenTreeMultiRegOp(GT_MUL_LONG, TYP_LONG, first, second);
 
-            Assert.DoesNotThrow(() => multiply.DebugCheckLongMul());
+            _ = compiler.gtSetEvalOrder(multiply);
+
+            Assert.That(multiply.CostEx - first.CostEx - second.CostEx,
+                Is.EqualTo(Configuration.TARGET_X86 ? 8 : 4));
+            Assert.That(multiply.CostSz - first.CostSz - second.CostSz, Is.EqualTo(3));
+        });
+    }
+
+    [TestCase(int.MinValue, 2, false, -4294967296L)]
+    [TestCase(-1, 2, true, 8589934590L)]
+    public static void LongMultiplyConstantFoldPreservesOperandSignedness(
+        int firstValue, int secondValue, bool isUnsigned, long expected)
+    {
+        WithCompiler(compiler =>
+        {
+            var first = compiler.gtNewIconNode(TYP_INT, firstValue);
+            var second = compiler.gtNewIconNode(TYP_INT, secondValue);
+            var multiply = new GenTreeMultiRegOp(GT_MUL_LONG, TYP_LONG, first, second);
+            if (isUnsigned)
+            {
+                multiply.Flags |= GTF_UNSIGNED;
+            }
+
+            var result = compiler.gtFoldExprBinaryConstInt(multiply, first.AsIntCon(), second.AsIntCon());
+
+            Assert.That(result.Oper, Is.EqualTo(GT_CNS_LNG));
+            Assert.That(result.AsLngCon().LconValue, Is.EqualTo(expected));
+        });
+    }
+
+    [Test]
+    public static void NarrowingCastOfLongMultiplyPreservesReverseEvaluationOrder()
+    {
+        WithCompiler(compiler =>
+        {
+            var first = compiler.gtNewLclvNode(TYP_INT, 0);
+            var second = compiler.gtNewLclvNode(TYP_INT, 1);
+            var multiply = new GenTreeMultiRegOp(GT_MUL_LONG, TYP_LONG, first, second);
+            multiply.Flags |= GTF_REVERSE_OPS;
+            var cast = compiler.gtNewCastNode(TYP_INT, multiply, false, TYP_INT);
+
+            var result = compiler.fgMorphTree(cast);
+
+            Assert.That(result.Oper, Is.EqualTo(GT_MUL));
+            Assert.That(result.Type, Is.EqualTo(TYP_INT));
+            GenTree[] expectedOperands = [second, first];
+            Assert.That(result.Operands, Is.EqualTo(expectedOperands));
         });
     }
 

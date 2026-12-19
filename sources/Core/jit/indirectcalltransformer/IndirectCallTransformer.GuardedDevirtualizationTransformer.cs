@@ -117,7 +117,30 @@ public sealed partial class IndirectCallTransformer
 
             var thisArg = _origCall.Args.ThisArg;
             assert(thisArg is not null);
-            SplitCall(_checkBlock, ref thisArg.EarlyNodeRef);
+            ref var fallbackUse = ref Unsafe.NullRef<GenTree>();
+            if (_origCall.IsR2RInterfaceLdvirtftn || _origCall.IsGenericVirtual(_compiler))
+            {
+                fallbackUse = ref _origCall.ControlExprRef;
+            }
+
+            SplitCall(_checkBlock, ref thisArg.EarlyNodeRef, ref fallbackUse);
+
+            var guardedInfo = _origCall.GetGdvCandidateInfo(checkIdx);
+            GenTree? runtimeGvmMethod = null;
+            if (guardedInfo.guardedBaseMethodHandle != NO_METHOD_HANDLE)
+            {
+                assert(_origCall.ControlExpr is GenTreeCall);
+                var lookupCall = _origCall.ControlExpr!.AsCall();
+                assert(lookupCall.IsHelperCall(CORINFO_HELP_VIRTUAL_FUNC_PTR));
+                var methodHandleArg = lookupCall.Args.FindWellKnownArg(WellKnownArg.RuntimeMethodHandle);
+                assert(methodHandleArg is not null);
+
+                // Evaluate the instantiation after the call arguments and share it with the fallback lookup.
+                SpillUseToTemp(_checkBlock, ref methodHandleArg!.EarlyNodeRef);
+                _compiler.gtUpdateNodeSideEffects(lookupCall);
+                runtimeGvmMethod = _compiler.gtCloneExpr(methodHandleArg.EarlyNode);
+            }
+
             var thisTree = _compiler.gtCloneExpr(thisArg.Node);
 
             // Chaining must also copy any receiver spill: the cold path bypasses
@@ -131,13 +154,22 @@ public sealed partial class IndirectCallTransformer
                 return;
             }
 
-            var guardedInfo = _origCall.GetGdvCandidateInfo(checkIdx);
             GenTree compare;
             if (guardedInfo.guardedClassHandle != NO_CLASS_HANDLE)
             {
                 var methodTable = _compiler.gtNewMethodTableLookup(thisTree);
                 var targetMethodTable = _compiler.gtNewIconEmbClsHndNode(guardedInfo.guardedClassHandle);
                 compare = _compiler.gtNewBinaryNode(GT_NE, TYP_INT, targetMethodTable, methodTable);
+
+                if (runtimeGvmMethod is not null)
+                {
+                    var targetGvmMethod = _compiler.gtNewIconEmbMethHndNode(guardedInfo.guardedBaseMethodHandle);
+                    var methodCompare = _compiler.gtNewBinaryNode(GT_NE, TYP_INT, targetGvmMethod, runtimeGvmMethod);
+                    var combinedCompare = _compiler.gtNewBinaryNode(GT_OR, TYP_INT, compare, methodCompare);
+                    var zero = _compiler.gtNewIconNode(TYP_INT, 0);
+                    compare = _compiler.gtNewBinaryNode(GT_NE, TYP_INT, combinedCompare, zero);
+                }
+
                 _compiler.Metrics.ClassGDV++;
             }
             else

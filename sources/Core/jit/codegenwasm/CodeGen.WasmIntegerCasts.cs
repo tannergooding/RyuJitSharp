@@ -70,13 +70,13 @@ public sealed partial class CodeGen
 
             case ZERO_EXTEND_INT:
             {
-                ins = INS_i64_extend_u_i32;
+                ins = INS_i64_extend_i32_u;
                 break;
             }
 
             case SIGN_EXTEND_INT:
             {
-                ins = INS_i64_extend_s_i32;
+                ins = INS_i64_extend_i32_s;
                 break;
             }
 
@@ -171,10 +171,10 @@ public sealed partial class CodeGen
         }
     }
 
-    public void genJumpToThrowHlpBlk(SpecialCodeKind codeKind)
+    public void genJumpToThrowHlpBlk(SpecialCodeKind codeKind, bool unconditional = false)
     {
-        // The i32 predicate is on top of the Wasm stack. Values below it remain on fall-through;
-        // the throwing path unwinds to its helper block or discards them in the inline if.
+        // The i32 predicate is on top of the Wasm stack unless the throw is unconditional. Values below it remain on
+        // fall-through; the throwing path unwinds to its helper block or discards them in the inline if.
         if (_compiler.fgUseThrowHelperBlocks())
         {
             var currentBlock = _compiler.compCurBB;
@@ -185,16 +185,24 @@ public sealed partial class CodeGen
 
             var target = add.acdDstBlk;
             assert(target is not null);
-            inst_JMP(EJ_jmpif, target);
+            inst_JMP(unconditional ? EJ_jmp : EJ_jmpif, target);
         }
         else
         {
-            genEmitIf();
+            if (!unconditional)
+            {
+                genEmitIf();
+            }
+
             // Managed throw helpers need the Wasm stack pointer as their argument.
             GetEmitter().emitIns_I(
                 INS_local_get, EA_PTRSIZE, unchecked((nint)GetStackPointerRegIndex()));
             genEmitHelperCallWasm(Compiler.acdHelper(codeKind), 0, EA_UNKNOWN);
-            genEmitEndIf();
+
+            if (!unconditional)
+            {
+                genEmitEndIf();
+            }
         }
     }
 }

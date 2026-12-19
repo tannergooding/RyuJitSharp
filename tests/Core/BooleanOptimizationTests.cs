@@ -98,14 +98,42 @@ internal static unsafe class BooleanOptimizationTests
     {
         var method = typeof(Compiler).GetMethod("GetBooleanRangeIntersection",
             BindingFlags.NonPublic | BindingFlags.Static) ?? throw new AssertionException("Missing range helper.");
-        object[] arguments = [TYP_I_IMPL, first, second, (nint)firstValue, (nint)secondValue,
-            (nint)0, (nint)0];
+        object[] arguments = [Configuration.TARGET_64BIT ? TYP_LONG : TYP_INT, first, second, firstValue,
+            secondValue, 0L, 0L];
         var result = (bool)(method.Invoke(null, arguments) ?? throw new AssertionException("No result."));
-        var actualStart = (nint)arguments[5];
-        var actualEnd = (nint)arguments[6];
+        var actualStart = (long)arguments[5];
+        var actualEnd = (long)arguments[6];
         Assert.That(result, Is.EqualTo(expected));
-        Assert.That((long)actualStart, Is.EqualTo(start));
-        Assert.That((long)actualEnd, Is.EqualTo(end));
+        Assert.That(actualStart, Is.EqualTo(start));
+        Assert.That(actualEnd, Is.EqualTo(end));
+    }
+
+    [Test]
+    public static void LongRangeFoldPreservesFullWidthBounds()
+    {
+        Assume.That(Configuration.TARGET_64BIT);
+
+        WithCompiler(compiler => {
+            const long start = 0x1_0000_0000;
+            const long end = 0x1_0000_0100;
+            compiler.lvaTable = [new LclVarDsc { Type = TYP_LONG }];
+            compiler.lvaCount = 1;
+            var variable = compiler.gtNewLclvNode(TYP_LONG, 0);
+            var first = compiler.gtNewBinaryNode(GT_GE, TYP_LONG, variable,
+                compiler.gtNewLconNode(start)).AsOp();
+            var second = compiler.gtNewBinaryNode(GT_LT, TYP_LONG,
+                compiler.gtNewLclvNode(TYP_LONG, 0), compiler.gtNewLconNode(end)).AsOp();
+            var method = typeof(Compiler).GetMethod("FoldBooleanRangeTests",
+                BindingFlags.NonPublic | BindingFlags.Instance) ??
+                throw new AssertionException("Missing range fold.");
+
+            Assert.That(method.Invoke(compiler, [first, false, second, false]), Is.EqualTo(true));
+            Assert.That(first.Op1.Oper, Is.EqualTo(GT_SUB));
+            Assert.That(first.Op1.AsOp().Op2.AsIntConCommon().IntegralValue, Is.EqualTo(start));
+            Assert.That(first.Op2.AsIntConCommon().IntegralValue, Is.EqualTo(end - start - 1));
+            Assert.That(first.Op1.AsOp().Op2.Type, Is.EqualTo(TYP_LONG));
+            Assert.That(first.Op2.Type, Is.EqualTo(TYP_LONG));
+        });
     }
 
     [TestCase(false)]

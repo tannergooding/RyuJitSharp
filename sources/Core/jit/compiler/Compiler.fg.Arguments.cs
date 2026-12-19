@@ -141,7 +141,7 @@ public partial class Compiler
         {
             // Pseudo arguments such as AsyncAwaiter may be decomposed for the
             // later stores into a continuation.
-            _ = fgTryReplaceStructLocalWithFields(ref argument.NodeRef);
+            _ = fgTryReplaceStructLocalWithFields(ref use);
 
             return true;
         }

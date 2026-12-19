@@ -14,6 +14,11 @@ public partial class Compiler
     [Conditional("DEBUG")]
     public void fgDebugCheckLinks()
     {
+        if (compIsForInlining && compInlineResult.IsFailure)
+        {
+            return;
+        }
+
         if (Configuration.DEBUG && (fgBBcount > 10000) && (expensiveDebugCheckLevel < 1))
         {
             return;
@@ -25,7 +30,7 @@ public partial class Compiler
         {
             if (block.IsLIR)
             {
-                _ = block.CheckLir(this, (activePhaseChecks & PhaseChecks.CHECK_LIR_UNUSED_VALUES) != 0);
+                _ = block.CheckLir(this, block, (activePhaseChecks & PhaseChecks.CHECK_LIR_UNUSED_VALUES) != 0);
             }
             else
             {
@@ -39,6 +44,11 @@ public partial class Compiler
     [Conditional("DEBUG")]
     public void fgDebugCheckStmtsList(BasicBlock block)
     {
+        if ((block.FirstStmt is null) && (compPostImportationCleanupDone || block.HasFlag(BBF_IMPORTED)))
+        {
+            assert(!block.HasTerminator || (compIsForInlining && (block.Kind is BBJ_RETURN)));
+        }
+
         foreach (var stmt in block.Statements)
         {
             noway_assert(stmt.PrevStmt is not null);
@@ -64,21 +74,59 @@ public partial class Compiler
             var tree = stmt.RootNode;
             noway_assert(tree is not null);
             fgDebugCheckFlagsAndTypes(tree, block);
-
-            if (block.Kind is not BBJ_RETURN)
-            {
-                assert(tree.Oper is not GT_RETURN, "GT_RETURN node found in a block that isn't BBJ_RETURN");
-            }
-            else
-            {
-                assert((tree.Oper is not GT_RETURN) || (stmt.NextStmt is null),
-                    "GT_RETURN node found that is not the last statement in the block");
-            }
+            fgDebugCheckTerminator(block, tree, stmt.NextStmt is null);
 
             if (fgNodeThreading is NodeThreading.AllTrees or NodeThreading.LIR)
             {
                 fgDebugCheckNodeLinks(block, stmt);
             }
+        }
+    }
+
+    [Conditional("DEBUG")]
+    public void fgDebugCheckTerminator(BasicBlock block, GenTree node, bool isLastNode)
+    {
+        if (isLastNode && block.HasTerminator && (!compIsForInlining || (block.Kind is not BBJ_RETURN)))
+        {
+            switch (block.Kind)
+            {
+                case BBJ_COND:
+                {
+                    assert(node.Oper.IsConditionalJump);
+                    break;
+                }
+
+                case BBJ_SWITCH:
+                {
+                    assert(node.Oper is GT_SWITCH or GT_SWITCH_TABLE);
+                    break;
+                }
+
+                case BBJ_RETURN:
+                {
+                    assert((node.Oper is GT_RETURN or GT_SWIFT_ERROR_RET or GT_RETURN_SUSPEND or GT_JMP) ||
+                        ((node.Oper is GT_CALL) && node.AsCall().IsFastTailCall));
+                    assert((node.Oper is GT_JMP or GT_CALL) == block.HasFlag(BBF_HAS_JMP));
+                    break;
+                }
+
+                case BBJ_EHFILTERRET:
+                {
+                    assert((node.Oper is GT_RETFILT) && (node.Type is TYP_INT));
+                    break;
+                }
+
+                default:
+                {
+                    unreached();
+                    break;
+                }
+            }
+        }
+        else
+        {
+            assert(!node.Oper.IsConditionalJump &&
+                (node.Oper is not GT_SWITCH and not GT_SWITCH_TABLE and not GT_RETURN and not GT_SWIFT_ERROR_RET and not GT_JMP and not GT_RETFILT));
         }
     }
 
@@ -124,6 +172,29 @@ public partial class Compiler
 
         switch (tree.Oper)
         {
+            case GT_STORE_LCL_VARS:
+            {
+                var store = tree.AsStoreLclVars();
+                assert((store.Type is TYP_VOID) && (store.Count > 0));
+                assert((tree.Flags & GTF_VAR_DEF) != 0);
+                var sourceSize = store.Data.GetLayout(this).Size;
+
+                for (var index = 0; index < store.Count; index++)
+                {
+                    ref var destination = ref store.GetDestination(index);
+                    ref var local = ref lvaGetDesc(destination.LclNum);
+                    var destinationSize = genTypeSize(local.Type);
+
+                    assert((local.Type is not TYP_STRUCT) && !local.lvPromoted);
+                    assert((destination.Flags & (GTF_VAR_DEF | GTF_VAR_USEASG)) == GTF_VAR_DEF);
+                    assert((destination.Offset <= sourceSize) &&
+                        (destinationSize <= sourceSize - destination.Offset));
+                }
+
+                fgDebugCheckStoreLclVarsDisjoint(store);
+                break;
+            }
+
             case GT_STORE_LCL_VAR:
             case GT_STORE_LCL_FLD:
             {
@@ -293,6 +364,25 @@ public partial class Compiler
         });
 
         fgDebugCheckFlagsHelper(tree, actualFlags, expectedFlags);
+    }
+
+    [Conditional("DEBUG")]
+    public void fgDebugCheckStoreLclVarsDisjoint(GenTreeStoreLclVars store)
+    {
+        for (var index = 0; index < store.Count; index++)
+        {
+            var destination = store.GetDestination(index);
+            var start = destination.Offset;
+            var end = unchecked(start + genTypeSize(lvaGetDesc(destination.LclNum).Type));
+
+            for (var otherIndex = 0; otherIndex < index; otherIndex++)
+            {
+                var other = store.GetDestination(otherIndex);
+                var otherStart = other.Offset;
+                var otherEnd = unchecked(otherStart + genTypeSize(lvaGetDesc(other.LclNum).Type));
+                assert((end <= otherStart) || (otherEnd <= start));
+            }
+        }
     }
 
     [Conditional("DEBUG")]

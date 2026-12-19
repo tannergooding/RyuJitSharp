@@ -142,7 +142,7 @@ public sealed partial class RangeCheck
                 result = GetRangeWorker(def.Block, def.DefNode.Data, monotonicallyIncreasing, childIndent);
             }
 
-            MergeAssertion(block, tree, ref result);
+            MergeAssertion(block, tree, ref result, monotonicallyIncreasing);
         }
         else if (tree.Oper is GT_XOR or GT_OR or GT_ADD or GT_AND or GT_RSH or GT_RSZ or GT_LSH or GT_UMOD or GT_MUL)
         {
@@ -169,7 +169,7 @@ public sealed partial class RangeCheck
                 }
 
                 assert(!argRange.LowerLimit.IsUndef && !argRange.UpperLimit.IsUndef);
-                MergeAssertion(block, arg, ref argRange);
+                MergeAssertion(block, arg, ref argRange, monotonicallyIncreasing);
                 JITDUMP($"Merging ranges {result} {argRange}:");
                 result = RangeOps.Merge(result, argRange, monotonicallyIncreasing);
                 JITDUMP($"{result}\n");
@@ -225,7 +225,7 @@ public sealed partial class RangeCheck
             var value = _searchPath.ContainsKey(operand)
                 ? new Range(new Limit(LimitType.Dependent))
                 : GetRangeWorker(block, operand, monotonicallyIncreasing, indent);
-            MergeAssertion(block, operand, ref value);
+            MergeAssertion(block, operand, ref value, monotonicallyIncreasing);
             assert(value.IsValid());
             return value;
         }

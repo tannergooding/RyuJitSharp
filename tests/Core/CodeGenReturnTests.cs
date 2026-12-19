@@ -53,7 +53,6 @@ internal static unsafe class CodeGenReturnTests
     }
 
     [TestCase(GT_RETURN, TYP_VOID)]
-    [TestCase(GT_RETFILT, TYP_VOID)]
     [TestCase(GT_RETFILT, TYP_INT)]
     public static void VoidAndFilterReturnsPreserveTheirNativeEffects(genTreeOps oper, var_types type)
     {
@@ -127,11 +126,10 @@ internal static unsafe class CodeGenReturnTests
         });
     }
 
-    [TestCase(GT_RETFILT, TYP_VOID)]
     [TestCase(GT_RETFILT, TYP_INT)]
     [TestCase(GT_RETURN, TYP_VOID)]
     [TestCase(GT_RETURN, TYP_INT)]
-    public static void VoidFilterAndScalarReturnsAreNotClassifiedAsStructs(genTreeOps oper, var_types type)
+    public static void FilterAndScalarReturnsAreNotClassifiedAsStructs(genTreeOps oper, var_types type)
     {
         WithReturn(TYP_INT, (compiler, codeGen) =>
         {
@@ -357,7 +355,7 @@ internal static unsafe class CodeGenReturnTests
             compiler.funCurrentFunc().funKind = funclet ? FuncKind.FUNC_HANDLER : FuncKind.FUNC_ROOT;
             var firstGroup = codeGen.Emitter.emitCurIG;
 
-            codeGen.genReturn(new GenTreeUnOp(GT_RETFILT, TYP_VOID, null));
+            codeGen.genReturn(new GenTreeUnOp(GT_RETURN, TYP_VOID, null));
 
             Assert.That(firstGroup?.igData is not null, Is.EqualTo(!funclet));
             Assert.That(Descriptors(codeGen), Is.Empty);

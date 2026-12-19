@@ -3,6 +3,7 @@
 using NUnit.Framework;
 using static RyuJitSharp.CorInfoHelpFunc;
 using static RyuJitSharp.CorJitResult;
+using static RyuJitSharp.GenTreeFlags;
 using static RyuJitSharp.Globals;
 using static RyuJitSharp.emitAttr;
 using static RyuJitSharp.instruction;
@@ -14,8 +15,9 @@ namespace RyuJitSharp.UnitTests;
 [NonParallelizable]
 internal static unsafe class Arm64Simd12IndirectStoreTests
 {
-    [Test]
-    public static void StoresEightBytesThenExtractsAndStoresTheUpperFourBytes()
+    [TestCase(false)]
+    [TestCase(true)]
+    public static void StoresEightBytesThenExtractsAndStoresTheUpperFourBytes(bool isVolatile)
     {
         Assume.That(Configuration.TARGET_ARM64 && Configuration.FEATURE_SIMD);
         Arm64CodeGenLocalVariableTests.WithCodeGen((compiler, codeGen) =>
@@ -27,30 +29,39 @@ internal static unsafe class Arm64Simd12IndirectStoreTests
                 RegNum = REG_ARM64_V1,
             };
             var store = new GenTreeStoreInd(TYP_SIMD12, address, data);
+            if (isVolatile)
+            {
+                store.Flags |= GTF_IND_VOLATILE;
+            }
             codeGen.InternalRegisters.Add(store, RBM_ARM64_R10);
 
             codeGen.genCodeForStoreInd(store);
 
             var descriptors = Arm64CodeGenLocalVariableTests.Descriptors(codeGen.Emitter);
-            Assert.That(descriptors, Has.Count.EqualTo(3));
+            Assert.That(descriptors, Has.Count.EqualTo(isVolatile ? 4 : 3));
+            var firstStoreIndex = isVolatile ? 1 : 0;
+            if (isVolatile)
+            {
+                Assert.That(descriptors[0].idIns(), Is.EqualTo(INS_dmb));
+            }
 
-            Assert.That(descriptors[0].idIns(), Is.EqualTo(INS_str));
-            Assert.That(descriptors[0].idOpSize(), Is.EqualTo(EA_8BYTE));
-            Assert.That(descriptors[0].idReg1(), Is.EqualTo(REG_ARM64_V1));
-            Assert.That(descriptors[0].idReg2(), Is.EqualTo(REG_ARM64_R2));
+            Assert.That(descriptors[firstStoreIndex].idIns(), Is.EqualTo(INS_str));
+            Assert.That(descriptors[firstStoreIndex].idOpSize(), Is.EqualTo(EA_8BYTE));
+            Assert.That(descriptors[firstStoreIndex].idReg1(), Is.EqualTo(REG_ARM64_V1));
+            Assert.That(descriptors[firstStoreIndex].idReg2(), Is.EqualTo(REG_ARM64_R2));
 
-            Assert.That(descriptors[1].idIns(), Is.EqualTo(INS_mov));
-            Assert.That(descriptors[1].idOpSize(), Is.EqualTo(EA_4BYTE));
-            Assert.That(descriptors[1].idReg1(), Is.EqualTo(REG_ARM64_R10));
-            Assert.That(descriptors[1].idReg2(), Is.EqualTo(REG_ARM64_V1));
-            Assert.That(descriptors[1].idSmallCns(), Is.EqualTo(2));
+            Assert.That(descriptors[firstStoreIndex + 1].idIns(), Is.EqualTo(INS_mov));
+            Assert.That(descriptors[firstStoreIndex + 1].idOpSize(), Is.EqualTo(EA_4BYTE));
+            Assert.That(descriptors[firstStoreIndex + 1].idReg1(), Is.EqualTo(REG_ARM64_R10));
+            Assert.That(descriptors[firstStoreIndex + 1].idReg2(), Is.EqualTo(REG_ARM64_V1));
+            Assert.That(descriptors[firstStoreIndex + 1].idSmallCns(), Is.EqualTo(2));
 
-            Assert.That(descriptors[2].idIns(), Is.EqualTo(INS_str));
-            Assert.That(descriptors[2].idOpSize(), Is.EqualTo(EA_4BYTE));
-            Assert.That(descriptors[2].idReg1(), Is.EqualTo(REG_ARM64_R10));
-            Assert.That(descriptors[2].idReg2(), Is.EqualTo(REG_ARM64_R2));
+            Assert.That(descriptors[firstStoreIndex + 2].idIns(), Is.EqualTo(INS_str));
+            Assert.That(descriptors[firstStoreIndex + 2].idOpSize(), Is.EqualTo(EA_4BYTE));
+            Assert.That(descriptors[firstStoreIndex + 2].idReg1(), Is.EqualTo(REG_ARM64_R10));
+            Assert.That(descriptors[firstStoreIndex + 2].idReg2(), Is.EqualTo(REG_ARM64_R2));
             // A 4-byte store encodes an 8-byte offset as two words.
-            Assert.That(descriptors[2].idSmallCns(), Is.EqualTo(2));
+            Assert.That(descriptors[firstStoreIndex + 2].idSmallCns(), Is.EqualTo(2));
             Assert.That(store.Addr, Is.SameAs(address));
         });
     }

@@ -30,7 +30,7 @@ public sealed partial class CodeGen
         assert(!addr.IsContained);
 
         var targetReg = treeNode.RegNum;
-        var addrReg = genConsumeReg(addr);
+        var addrReg = addr.RegNum;
         var tmpReg = InternalRegisters.GetSingle(treeNode);
 
         Emitter.emitIns_R_R(INS_ldr, EA_8BYTE, targetReg, addrReg);
@@ -38,7 +38,5 @@ public sealed partial class CodeGen
 
         // Keep the load within 12 bytes; the final word is inserted into SIMD lane 2.
         Emitter.emitIns_R_R_IArm64(INS_mov, EA_4BYTE, targetReg, tmpReg, 2);
-
-        genProduceReg(treeNode);
     }
 }

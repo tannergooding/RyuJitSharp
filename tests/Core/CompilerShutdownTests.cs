@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using NUnit.Framework;
 using static RyuJitSharp.Compiler.MeasurementData.MethodCounts;
@@ -482,6 +483,51 @@ internal static unsafe class CompilerShutdownTests
         });
     }
 
+    [Test]
+    public static void JitStartupInitializesManagedCompilerState()
+    {
+        WithState(() => {
+            var initialized = typeof(CILJit).GetField("s_isJitInitialized", BindingFlags.Static | BindingFlags.NonPublic)
+                ?? throw new InvalidOperationException("Missing JIT initialization state.");
+            Assert.That(initialized.GetValue(null), Is.False);
+
+            var previousHost = CILJit.s_jitHost;
+            var previousStdout = s_jitstdout;
+            using var output = new MemoryStream();
+            using var writer = new StreamWriter(output, new UTF8Encoding(false), leaveOpen: true);
+            s_jitstdout = writer;
+
+            ICorJitHost.Vtbl vtable = new()
+            {
+                getIntConfigValue = &GetIntConfigValue,
+                getStringConfigValue = &GetStringConfigValue,
+                freeStringConfigValue = &FreeStringConfigValue,
+            };
+            ICorJitHost host = new() { lpVtbl = &vtable };
+
+            var startupMethod = typeof(CILJit).GetMethod("jitStartup", BindingFlags.Static | BindingFlags.NonPublic)
+                ?? throw new InvalidOperationException("Missing JIT startup entry point.");
+            var startup = (delegate* unmanaged[Cdecl]<ICorJitHost*, void>)startupMethod.MethodHandle.GetFunctionPointer();
+
+            try
+            {
+                startup(&host);
+                Assert.That(initialized.GetValue(null), Is.True);
+            }
+            finally
+            {
+                if ((bool)initialized.GetValue(null)!)
+                {
+                    new CILJit().ProcessShutdownWork(null);
+                }
+
+                JitConfig.destroy(&host);
+                CILJit.s_jitHost = previousHost;
+                s_jitstdout = previousStdout;
+            }
+        });
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public static void XmlFooterPrecedesZeroMethodGuardAndFallsBackToStdout(bool canOpenXml)
@@ -623,6 +669,17 @@ internal static unsafe class CompilerShutdownTests
                 XmlHeader = xmlHeader;
             }
         }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
+    private static int GetIntConfigValue(ICorJitHost* host, byte* name, int defaultValue) => defaultValue;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
+    private static byte* GetStringConfigValue(ICorJitHost* host, byte* name) => null;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
+    private static void FreeStringConfigValue(ICorJitHost* host, byte* value)
+    {
     }
 
     [UnsafeAccessor(UnsafeAccessorKind.StaticField, Name = "s_csvFile")]

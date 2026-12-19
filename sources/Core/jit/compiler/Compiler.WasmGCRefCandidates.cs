@@ -28,8 +28,19 @@ public partial class Compiler
 
         var liveAcrossGC = VarSetOps.MakeEmpty(this);
         var liveInto = VarSetOps.MakeEmpty(this);
+        var gcRefDefs = VarSetOps.MakeEmpty(this);
+        var gcRefMultiDefs = VarSetOps.MakeEmpty(this);
         var lifeUpdater = new TreeLifeUpdater(this, forCodeGen: false);
         VarSetOps.AssignNoCopy(this, ref compCurLife, VarSetOps.MakeEmpty(this));
+
+        for (var varIndex = 0; varIndex < lvaTrackedCount; varIndex++)
+        {
+            ref var varDsc = ref lvaGetDesc(lvaTrackedIndexToLclNum(varIndex));
+            if (varTypeIsGC(varDsc.Type) && (varDsc.lvIsParam || varDsc.lvIsParamRegTarget))
+            {
+                VarSetOps.AddElemD(this, gcRefDefs, varIndex);
+            }
+        }
 
         foreach (var block in Blocks)
         {
@@ -44,6 +55,22 @@ public partial class Compiler
             VarSetOps.Assign(this, ref compCurLife, block.bbLiveIn);
             foreach (var tree in block)
             {
+                if (tree.Oper.IsLocalStore)
+                {
+                    ref var varDsc = ref lvaGetDesc(tree.AsLclVarCommon().LclNum);
+                    if (varDsc.lvTracked && varTypeIsGC(varDsc.Type))
+                    {
+                        if (VarSetOps.IsMember(this, gcRefDefs, varDsc._varIndex))
+                        {
+                            VarSetOps.AddElemD(this, gcRefMultiDefs, varDsc._varIndex);
+                        }
+                        else
+                        {
+                            VarSetOps.AddElemD(this, gcRefDefs, varDsc._varIndex);
+                        }
+                    }
+                }
+
                 VarSetOps.Assign(this, ref liveInto, compCurLife);
 
                 if (TreeIsNonExceptionalGCSafePoint(tree))
@@ -105,6 +132,8 @@ public partial class Compiler
         {
             dumpConvertedVarSet(this, candidates);
         }
+
+        m_wasmGCRefMultiDefs = gcRefMultiDefs;
 
         return PhaseStatus.MODIFIED_NOTHING;
     }

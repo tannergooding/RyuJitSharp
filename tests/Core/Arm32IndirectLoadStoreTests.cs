@@ -135,7 +135,7 @@ internal static unsafe class Arm32IndirectLoadStoreTests
             var tree = compiler.gtNewLclvNode(TYP_INT, 0);
             tree.RegNum = REG_R0;
 
-            codeGen.genCodeForLclVar(tree);
+            codeGen.genCodeForLclVarArm(tree);
 
             var descriptor = LastInstruction(codeGen.Emitter);
             Assert.That(descriptor.idIns(), Is.EqualTo(INS_ldr));
