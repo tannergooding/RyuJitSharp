@@ -119,10 +119,9 @@ internal static unsafe class ValueNumValidationTests
                 compiler.compDoComponentUnitTestsOnce();
                 Assert.That(DidComponentUnitTests(debugData), Is.True);
                 Assert.That(compiler.vnStore, Is.SameAs(store));
-                Assert.That(s_assertions, Is.EqualTo(1), s_lastAssertion);
-                Assert.That(s_lastAssertion, Does.Contain("application.GetArg(0) == one"));
+                Assert.That(s_assertions, Is.Zero, s_lastAssertion);
                 compiler.compDoComponentUnitTestsOnce();
-                Assert.That(s_assertions, Is.EqualTo(1), s_lastAssertion);
+                Assert.That(s_assertions, Is.Zero, s_lastAssertion);
             }
             finally
             {

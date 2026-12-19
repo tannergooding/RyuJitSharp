@@ -21,17 +21,17 @@ internal static unsafe class AsyncMutationTests
         WithCompiler(compiler => {
             compiler.lvaTable[0].Type = TYP_I_IMPL;
             compiler.lvaTable[0].lvTracked = tracked;
-        if (TestConfiguration.IsDebug)
-        {
-            compiler.SetLocalDebugFlag(0, LocalDebugFlags.DefinedViaAddress, true);
-        }
+            if (TestConfiguration.IsDebug)
+            {
+                compiler.SetLocalDebugFlag(0, LocalDebugFlags.DefinedViaAddress, true);
+            }
             var address = compiler.gtNewLclVarAddrNode(TYP_BYREF, 0);
             address.Flags |= GTF_VAR_DEF;
             var call = compiler.gtNewCallNode(TYP_VOID, gtCallTypes.CT_USER_FUNC, null);
-            call.SetIsAsync(default);
-            call.GetAsyncInfo().DefinesResumedIndicator = true;
+            call.SetIsAsync(new AsyncCallInfo { DefinesResumedIndicator = true });
             _ = call.Args.PushBack(NewCallArg.CreateForPrimitive(address)
                 .WithWellKnownArg(WellKnownArg.AsyncResumedDef));
+            call.Flags |= GTF_ASG;
             var mutated = VarSetOps.MakeEmpty(compiler);
 
             InvokeMutation(compiler, call, mutated, countDefaultStores: false);

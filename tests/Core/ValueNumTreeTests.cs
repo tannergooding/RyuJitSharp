@@ -129,7 +129,7 @@ internal static unsafe class ValueNumTreeTests
 
     [TestCase(false)]
     [TestCase(true)]
-    public static void SideEffectExtractionReplacesBlocksUsingNativeBashingPolicy(bool knownNonNull)
+    public static void SideEffectExtractionReplacesUnusedFaultingBlocksWithNullChecks(bool knownNonNull)
     {
         WithStore((compiler, store) =>
         {
@@ -140,7 +140,7 @@ internal static unsafe class ValueNumTreeTests
             }
 
             var block = new GenTreeBlk(TYP_STRUCT, address, compiler.typGetBlkLayout(16));
-            block.Flags |= GTF_IND_VOLATILE | GTF_ORDER_SIDEEFF | GTF_EXCEPT | GTF_MAKE_CSE;
+            block.Flags |= GTF_EXCEPT | GTF_MAKE_CSE;
             block._vnPair.SetBoth(store.VNForExpr(null, TYP_STRUCT));
             var expression = compiler.gtNewCommaNode(TYP_VOID, block, compiler.gtNewNothingNode());
             GenTree? list = null;

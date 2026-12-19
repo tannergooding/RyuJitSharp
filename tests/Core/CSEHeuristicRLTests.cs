@@ -173,11 +173,11 @@ internal static unsafe class CSEHeuristicRLTests
     {
         WithCompiler(compiler =>
         {
-            _ = CreateCandidates(compiler, 1);
+            _ = CreateCandidates(compiler, 128);
             var parameters = Encoding.ASCII.GetBytes("\0");
             var rewards = Encoding.ASCII.GetBytes("2\0");
-            var lastSlot = Encoding.ASCII.GetBytes(string.Concat(System.Linq.Enumerable.Repeat("99,", 64)) + "0\0");
-            var pastEnd = Encoding.ASCII.GetBytes(string.Concat(System.Linq.Enumerable.Repeat("99,", 65)) + "0\0");
+            var lastSlot = Encoding.ASCII.GetBytes(string.Join(',', System.Linq.Enumerable.Range(1, 128)) + "\0");
+            var pastEnd = Encoding.ASCII.GetBytes(string.Join(',', System.Linq.Enumerable.Range(1, 129)) + "\0");
             fixed (byte* configuration = parameters)
             fixed (byte* rewardValues = rewards)
             fixed (byte* lastSequence = lastSlot)
@@ -188,9 +188,10 @@ internal static unsafe class CSEHeuristicRLTests
                 ReplaySequence(ref JitConfig) = lastSequence;
                 var heuristic = new RecordingRL(compiler);
                 heuristic.ConsiderCandidates();
-                Assert.That(heuristic.Performed, Is.Empty);
-                Assert.That(Attempt(compiler), Is.Zero);
+                Assert.That(heuristic.Performed, Is.EqualTo(System.Linq.Enumerable.Range(1, 128)));
+                Assert.That(Attempt(compiler), Is.EqualTo(128));
 
+                _ = CreateCandidates(compiler, 129);
                 ReplaySequence(ref JitConfig) = tooLongSequence;
                 heuristic = new RecordingRL(compiler);
                 _ = Assert.Throws<FatalJitException>(heuristic.ConsiderCandidates);

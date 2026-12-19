@@ -152,7 +152,7 @@ internal static unsafe class LinearScanSharedReferenceBuilderTests
             Assert.That(use.registerAssignment, Is.EqualTo(AvailableIntRegs(allocator)));
             Assert.That(use.delayRegFree, Is.False);
             Assert.That(TargetPreferredUse(allocator),
-                sourceType is TYP_LONG && !contained ? Is.SameAs(use) : Is.Null);
+                !contained && (sourceType is TYP_LONG or TYP_INT) ? Is.SameAs(use) : Is.Null);
             Assert.That(allocator.refPositions.Exists(reference =>
                 ReferenceEquals(reference.treeNode, cast)), Is.False);
         });

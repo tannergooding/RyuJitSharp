@@ -93,7 +93,11 @@ internal static unsafe class RegisterTrackingTests
             tree.SetRegNumByIdx(REG_X64_XMM1, 1);
             Assert.That(codeGen.genGetRegMask(tree), Is.EqualTo(RBM_RAX));
 
-            codeGen.genUpdateVarReg(ref compiler.lvaTable[2], tree, 1);
+            var source = compiler.gtNewLclvNode(TYP_STRUCT, 0);
+            var store = new GenTreeLclVar(TYP_STRUCT, 0, source);
+            store.Flags |= GTF_VAR_MULTIREG;
+            store.SetRegNumByIdx(REG_X64_XMM1, 1);
+            codeGen.genUpdateVarReg(ref compiler.lvaTable[2], store, 1);
 
             Assert.That(compiler.lvaTable[2].RegNum, Is.EqualTo(REG_X64_XMM1));
             Assert.That(codeGen.genGetRegMask(tree), Is.EqualTo(RBM_RAX | RBM_X64_XMM1));

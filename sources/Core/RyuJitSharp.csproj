@@ -377,6 +377,7 @@
 
   <ItemGroup>
     <RyuJitSubstitutionEnabled Include="TARGET_ARM" Condition="'$(RyuJitTargetIsArm)' == 'true'" />
+    <RyuJitSubstitutionEnabled Include="TARGET_MASKS_SHIFTS" Condition="'$(RyuJitTargetIsArm)' != 'true'" />
     <RyuJitSubstitutionEnabled Include="TARGET_ARMARCH" Condition="'$(RyuJitTargetIsArmarch)' == 'true'" />
     <RyuJitSubstitutionEnabled Include="TARGET_XARCH" Condition="'$(RyuJitTargetIsXarch)' == 'true'" />
 
@@ -812,6 +813,7 @@
     <RyuJitSubstitution Include="HOST_WASI" HasConfigurationGetter="false" />
     <RyuJitSubstitution Include="HOST_WINDOWS" />
     <RyuJitSubstitution Include="TARGET_ARM" />
+    <RyuJitSubstitution Include="TARGET_MASKS_SHIFTS" />
     <RyuJitSubstitution Include="TARGET_ARMARCH" />
     <RyuJitSubstitution Include="TARGET_XARCH" />
     <RyuJitSubstitution Include="TARGET_ARMV6" />
@@ -909,6 +911,7 @@
     <RyuJitSubstitution Include="FEATURE_JIT_METHOD_PERF" />
     <RyuJitSubstitution Include="FEATURE_ON_STACK_REPLACEMENT" />
     <RyuJitSubstitution Include="FEATURE_READYTORUN" />
+    <RyuJitSubstitution Include="FEATURE_R2R_PGO" />
     <RyuJitSubstitution Include="FEATURE_STRUCTPROMOTE" HasConfigurationGetter="false" />
     <RyuJitSubstitution Include="FEATURE_USE_ASM_GC_WRITE_BARRIERS" HasConfigurationGetter="false" />
     <RyuJitSubstitution Include="FEATURE_VN_TRACE_APPLY_SELECTORS" HasConfigurationGetter="false" />
@@ -949,6 +952,7 @@
     <!-- Target-dependent sizes and limits -->
     <RyuJitSubstitution Include="TARGET_POINTER_SIZE" ReturnType="System.Int32" FixedValue="$(RyuJitConfigTargetPointerSize)" />
     <RyuJitSubstitution Include="REGSIZE_BYTES" ReturnType="System.Int32" FixedValue="$(RyuJitConfigRegSizeBytes)" />
+    <RyuJitSubstitution Include="MAX_GPR_SIZE_BYTES" ReturnType="System.Int32" FixedValue="$(RyuJitConfigRegSizeBytes)" />
     <RyuJitSubstitution Include="MAX_PASS_SINGLEREG_BYTES" ReturnType="System.Int32" FixedValue="$(RyuJitConfigMaxPassSingleRegBytes)" />
     <RyuJitSubstitution Include="MAX_PASS_MULTIREG_BYTES" ReturnType="System.Int32" FixedValue="$(RyuJitConfigMaxPassMultiRegBytes)" />
     <RyuJitSubstitution Include="MAX_RET_MULTIREG_BYTES" ReturnType="System.Int32" FixedValue="$(RyuJitConfigMaxRetMultiRegBytes)" />

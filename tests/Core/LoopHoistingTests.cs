@@ -220,6 +220,7 @@ internal static unsafe class LoopHoistingTests
     {
         WithLoop((compiler, preheader, header, unusedLatch) => {
             var store = new ValueNumStore(compiler);
+            store.SetLoops(compiler._loops!);
             compiler.vnStore = store;
             var call = compiler.gtNewCallNode(TYP_REF, gtCallTypes.CT_HELPER,
                 Compiler.eeFindHelper(CorInfoHelpFunc.CORINFO_HELP_NEWSFAST));
@@ -276,6 +277,7 @@ internal static unsafe class LoopHoistingTests
             }];
             compiler.lvaCount = 1;
             var store = new ValueNumStore(compiler);
+            store.SetLoops(compiler._loops!);
             compiler.vnStore = store;
 
             var value = compiler.gtNewIconNode(TYP_INT, 1);
@@ -371,6 +373,7 @@ internal static unsafe class LoopHoistingTests
     private static GenTreeOp AddInvariantCandidate(Compiler compiler, BasicBlock header)
     {
         compiler.vnStore = new ValueNumStore(compiler);
+        compiler.vnStore.SetLoops(compiler._loops!);
         var left = compiler.gtNewIconNode(TYP_INT, 3);
         var right = compiler.gtNewIconNode(TYP_INT, 4);
         var tree = compiler.gtNewBinaryNode(GT_MUL, TYP_INT, left, right);

@@ -86,6 +86,6 @@ internal static class JitConfigValuesDebugDataTests
         Assume.That(!Configuration.DEBUG);
         Assume.That(Configuration.TARGET_64BIT);
 
-        Assert.That(Unsafe.SizeOf<JitConfigValues>(), Is.EqualTo(488));
+        Assert.That(Unsafe.SizeOf<JitConfigValues>(), Is.EqualTo(496));
     }
 }

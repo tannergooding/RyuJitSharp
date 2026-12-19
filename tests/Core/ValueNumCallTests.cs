@@ -304,6 +304,7 @@ internal static unsafe class ValueNumCallTests
                 conservativeOne ? store.VNForIntCon(1) : store.VNForExpr(null, TYP_INT));
             _ = call.Args.PushBack(NewCallArg.CreateForPrimitive(use)
                 .WithWellKnownArg(WellKnownArg.AsyncResumedUse));
+            call.Flags |= GTF_ASG;
 
             compiler.fgValueNumberCall(call);
 

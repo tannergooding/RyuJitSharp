@@ -86,10 +86,11 @@ internal static class CodeGenLocalLoadTests
         });
     }
 
-    [TestCase(true, GTF_EMPTY)]
-    [TestCase(false, GTF_SPILLED)]
-    [TestCase(false, GTF_VAR_MULTIREG)]
-    public static void RegisterCandidatesAndDeferredReloadsAreNotLoadedAgain(bool candidate, GenTreeFlags flags)
+    [TestCase(true, GTF_EMPTY, false)]
+    [TestCase(false, GTF_SPILLED, false)]
+    [TestCase(false, GTF_VAR_MULTIREG, true)]
+    public static void RegisterCandidatesAndDeferredReloadsAreNotLoadedAgain(bool candidate, GenTreeFlags flags,
+        bool emitsLoad)
     {
         CodeGenBinaryTests.WithCodeGen((compiler, codeGen) =>
         {
@@ -100,11 +101,12 @@ internal static class CodeGenLocalLoadTests
 
             codeGen.genCodeForLclVarXarch(tree);
 
-            Assert.That(Descriptors(codeGen), Is.Empty);
+            Assert.That(Descriptors(codeGen), Has.Count.EqualTo(emitsLoad ? 1 : 0));
             if (TestConfiguration.IsDebug)
             {
                 Assert.That(tree._debugFlags & GenTreeDebugFlags.GTF_DEBUG_NODE_CG_PRODUCED,
-                    Is.EqualTo(GenTreeDebugFlags.GTF_DEBUG_NONE));
+                    Is.EqualTo(emitsLoad ? GenTreeDebugFlags.GTF_DEBUG_NODE_CG_PRODUCED :
+                        GenTreeDebugFlags.GTF_DEBUG_NONE));
             }
         });
     }
