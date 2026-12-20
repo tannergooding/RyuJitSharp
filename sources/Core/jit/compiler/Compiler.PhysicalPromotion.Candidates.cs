@@ -85,12 +85,8 @@ public partial class Compiler
                 continue;
             }
 
-            if (!genIsValidIntReg(segment.Register) && varTypeUsesFloatReg(accessType))
-            {
-                continue;
-            }
-
-            if (genIsValidFloatReg(segment.Register) && (offset != segment.Offset))
+            if (!Compiler.gtCanExtractRegisterField(segment.GetRegisterType(), accessType,
+                checked((uint)(offset - segment.Offset))))
             {
                 continue;
             }

@@ -49,7 +49,7 @@ internal sealed unsafe class LinearScanAllocationStatisticsTests
             var resolutionStats = blockStats[blocks[1].bbNum]
                 ?? throw new FatalJitException("Sequenced blocks must have LSRA stats.");
             entryStats[(int)LsraStat.STAT_SPILL] = 2;
-            entryStats[(int)LsraStat.STAT_FREE] = 1;
+            entryStats[(int)LsraStat.STAT_FREE_OR_CHEAPER_SPILL] = 1;
             firstBlockStats[(int)LsraStat.STAT_COPY_REG] = 3;
             firstBlockStats[(int)LsraStat.STAT_OWN_PREFERENCE] = 4;
             resolutionStats[(int)LsraStat.STAT_SPLIT_EDGE] = 7;
@@ -76,7 +76,7 @@ internal sealed unsafe class LinearScanAllocationStatisticsTests
                 $"Total number of RefPositions: 1{newline}" +
                 $"Total Number of spill temps created: 7{newline}" +
                 $"..........{newline}" +
-                $"{FMT_BB(0)} [    1.25]: SpillCount = 2, FREE = 1{newline}" +
+                $"{FMT_BB(0)} [    1.25]: SpillCount = 2, FREE_OR_CHEAPER_SPILL = 1{newline}" +
                 $"{FMT_BB(blocks[0].bbNum)} [    2.50]: CopyReg = 3, OWN_PREFERENCE = 4{newline}" +
                 $"..........{newline}" +
                 $"Total SpillCount : 2   Weighted: 2.500000{newline}" +
@@ -84,7 +84,7 @@ internal sealed unsafe class LinearScanAllocationStatisticsTests
                 $"Total ResolutionMovs : 0   Weighted: 0.000000{newline}" +
                 $"Total SplitEdges : 0   Weighted: 0.000000{newline}" +
                 $"..........{newline}" +
-                $"Total FREE [# 1] : 1   Weighted: 1.250000{newline}" +
+                $"Total FREE_OR_CHEAPER_SPILL [# 1] : 1   Weighted: 1.250000{newline}" +
                 $"Total OWN_PREFERENCE [# 5] : 4   Weighted: 10.000000{newline}" +
                 newline));
         });
@@ -327,7 +327,7 @@ internal sealed unsafe class LinearScanAllocationStatisticsTests
         foreach (var score in new[] { 0, -1, 0x10001 })
         {
             Assert.That(method.Invoke(null, [Enum.ToObject(scoreType, score)]),
-                Is.EqualTo(LsraStat.STAT_FREE));
+                Is.EqualTo(LsraStat.STAT_FREE_OR_CHEAPER_SPILL));
         }
     }
 

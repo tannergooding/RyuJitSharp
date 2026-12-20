@@ -128,8 +128,8 @@ internal static unsafe class CallTargetLoweringTests
             Assert.That(Invoke(lowering, "LowerVirtualStubCall", call), Is.Null);
             Assert.That(control.IsUnusedValue, Is.True);
             Assert.That(call._controlExpr, Is.Null);
-            Assert.That(call._callType, Is.EqualTo(CT_USER_FUNC));
-            Assert.That((nint)call._callMethHnd, Is.EqualTo((nint)0));
+            Assert.That(call._callType, Is.EqualTo(CT_HELPER));
+            Assert.That((nint)call._callMethHnd, Is.Not.EqualTo((nint)0));
             Assert.That((nint)call._directCallAddress, Is.EqualTo((nint)0x5678));
             Assert.That(call.Args.FindWellKnownArg(WellKnownArg.VirtualStubCell)?.Node, Is.SameAs(putCell));
             Assert.That(putCell.Op1, Is.SameAs(cell));

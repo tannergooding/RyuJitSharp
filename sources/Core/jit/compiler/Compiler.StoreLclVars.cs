@@ -14,25 +14,59 @@ public partial class Compiler
         GenTreeStoreLclVars.Destination[] destinations)
         => new(source, destinations);
 
-    internal static bool gtCanExtractRegisterField(bool fromFloatReg, var_types fieldType, uint offset)
-        => !fromFloatReg || (varTypeUsesFloatReg(fieldType) && (offset == 0));
+    internal static bool gtCanExtractRegisterField(var_types registerType, var_types fieldType, uint offset)
+    {
+        if (!varTypeUsesFloatReg(registerType))
+        {
+            return true;
+        }
+
+        if (!varTypeIsArithmetic(fieldType) && !varTypeIsSimd(fieldType))
+        {
+            return false;
+        }
+
+        if (Configuration.LOWER_DECOMPOSE_LONGS)
+        {
+            return varTypeUsesFloatReg(fieldType) && (offset == 0);
+        }
+
+        if (Configuration.FEATURE_SIMD && varTypeIsSimd(registerType))
+        {
+            return varTypeIsSimd(fieldType) ? (offset == 0) : ((offset % genTypeSize(fieldType)) == 0);
+        }
+
+        return true;
+    }
 
     internal GenTree gtNewRegisterFieldExtraction(int registerLocal, var_types fieldType, uint offset)
     {
         GenTree value = gtNewLclVarNode(TYP_UNDEF, registerLocal);
 
-        if (Configuration.TARGET_WASM && varTypeIsSimd(value.Type) && !varTypeIsSimd(fieldType))
+        if (Configuration.FEATURE_SIMD)
         {
-            var scalarSize = genTypeSize(fieldType);
-            assert((offset % scalarSize) == 0);
-            var laneIndex = offset / scalarSize;
-            return gtNewSimdGetElementNode(fieldType, value,
-                gtNewIconNode(TYP_INT, checked((int)laneIndex)), fieldType, checked((byte)value.Type.Size));
+            var useSimdGetElement = varTypeIsSimd(value.Type) && !varTypeIsSimd(fieldType);
+            if (!Configuration.TARGET_WASM && !useSimdGetElement && varTypeIsFloating(value.Type) &&
+                varTypeIsFloating(fieldType) && (offset != 0) && ((offset % genTypeSize(fieldType)) == 0))
+            {
+                assert(value.Type is TYP_DOUBLE);
+                assert(fieldType is TYP_FLOAT);
+                value.Type = TYP_SIMD8;
+                useSimdGetElement = true;
+            }
+
+            if (useSimdGetElement)
+            {
+                var scalarSize = genTypeSize(fieldType);
+                assert((offset % scalarSize) == 0);
+                var laneIndex = offset / scalarSize;
+                return gtNewSimdGetElementNode(fieldType, value,
+                    gtNewIconNode(TYP_INT, checked((int)laneIndex)), fieldType, checked((byte)value.Type.Size));
+            }
         }
 
-        if (varTypeUsesFloatReg(value.Type))
+        if (varTypeUsesFloatReg(value.Type) && varTypeUsesFloatReg(fieldType) && (offset == 0))
         {
-            assert(offset == 0);
             value.Type = fieldType;
             if (Configuration.FEATURE_SIMD && (value.Type is TYP_SIMD12))
             {
@@ -40,6 +74,11 @@ public partial class Compiler
             }
 
             return value;
+        }
+
+        if (varTypeUsesFloatReg(value.Type))
+        {
+            value = gtNewBitCastNode(value.Type.Size == 8 ? TYP_LONG : TYP_INT, value);
         }
 
         var registerType = value.Type;

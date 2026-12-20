@@ -157,18 +157,18 @@ public sealed partial class LinearScan
         streamWriter.Write("..........\n");
         for (var index = 0; index < (int)LsraStat.COUNT; index++)
         {
-            if (index == (int)LsraStat.STAT_FREE)
+            if (index == (int)LsraStat.STAT_FREE_OR_CHEAPER_SPILL)
             {
                 streamWriter.Write("..........\n");
             }
-            if ((index < (int)LsraStat.STAT_FREE) || (sumStats[index] != 0))
+            if ((index < (int)LsraStat.STAT_FREE_OR_CHEAPER_SPILL) || (sumStats[index] != 0))
             {
                 streamWriter.Write("Total ");
                 streamWriter.Write(getStatName((uint)index));
-                if (index >= (int)LsraStat.STAT_FREE)
+                if (index >= (int)LsraStat.STAT_FREE_OR_CHEAPER_SPILL)
                 {
                     streamWriter.Write(" [#");
-                    streamWriter.Write((index - (int)LsraStat.STAT_FREE + 1).ToString(CultureInfo.InvariantCulture).PadLeft(2));
+                    streamWriter.Write((index - (int)LsraStat.STAT_FREE_OR_CHEAPER_SPILL + 1).ToString(CultureInfo.InvariantCulture).PadLeft(2));
                     streamWriter.Write(']');
                 }
                 streamWriter.Write(" : ");

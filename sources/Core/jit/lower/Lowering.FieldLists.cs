@@ -136,6 +136,13 @@ public sealed partial class Lowering
                 return false;
             }
 
+            if (Configuration.TARGET_XARCH && Configuration.FEATURE_HW_INTRINSICS &&
+                IsFloatPairFieldListRegister(use, regStart, regEnd, regType))
+            {
+                use = use.Next!.Next;
+                continue;
+            }
+
             do
             {
                 var fieldStart = use.Offset;
@@ -207,6 +214,22 @@ public sealed partial class Lowering
             assert(use is not null);
             var fieldListPrevious = fieldList.Prev;
             assert(fieldListPrevious is not null);
+
+            if (Configuration.TARGET_XARCH && Configuration.FEATURE_HW_INTRINSICS &&
+                IsFloatPairFieldListRegister(use, regStart, regEnd, regType))
+            {
+                var secondUse = use.Next!;
+                var firstVector = InsertNewSimdCreateScalarUnsafeNode(TYP_SIMD16, use.Node, TYP_FLOAT, 16);
+                var secondVector = InsertNewSimdCreateScalarUnsafeNode(TYP_SIMD16, secondUse.Node, TYP_FLOAT, 16);
+                var value = compiler.gtNewSimdHWIntrinsicNode(
+                    TYP_SIMD16, NI_X86Base_UnpackLow, TYP_FLOAT, 16, firstVector, secondVector);
+                BlockRange().InsertBefore(fieldList, value);
+                regEntry.Node = value;
+                regEntry.Next = secondUse.Next;
+                use = regEntry.Next;
+                _ = LowerNode(value);
+                continue;
+            }
 
             do
             {
@@ -305,5 +328,23 @@ public sealed partial class Lowering
             }
         }
         assert(use is null);
+    }
+
+    private static bool IsFloatPairFieldListRegister(GenTreeFieldList.Use use, int regStart, int regEnd, var_types regType)
+    {
+        if ((regType is not TYP_DOUBLE) || (use.Type is not TYP_FLOAT) || (use.Offset != regStart))
+        {
+            return false;
+        }
+
+        var secondUse = use.Next;
+        if ((secondUse is null) || (secondUse.Type is not TYP_FLOAT) ||
+            (secondUse.Offset != regStart + genTypeSize(TYP_FLOAT)))
+        {
+            return false;
+        }
+
+        var nextUse = secondUse.Next;
+        return (nextUse is null) || (nextUse.Offset >= regEnd);
     }
 }

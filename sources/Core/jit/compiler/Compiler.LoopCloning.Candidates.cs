@@ -283,6 +283,13 @@ public partial class Compiler
                     JITDUMP($"Induction V{iterInfo.IterVar:D2} is not used as index on dim {dim}\n");
                     continue;
                 }
+
+                if (dim > 0)
+                {
+                    JITDUMP($"Not cloning jagged array dimension {dim}\n");
+                    continue;
+                }
+
                 for (var previous = 0; previous < dim; previous++)
                 {
                     if (!optIsStackLocalInvariant(loop, arrIndex.IndLcls[previous]))

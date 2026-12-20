@@ -311,7 +311,7 @@ internal static unsafe class CodeGenEmissionPhaseTests
             var resolutionStats = blockStats[resolution.bbNum]
                 ?? throw new AssertionException("Missing resolution statistics.");
             entryStats[(int)LsraStat.STAT_SPILL] = 2;
-            entryStats[(int)LsraStat.STAT_FREE] = 5;
+            entryStats[(int)LsraStat.STAT_FREE_OR_CHEAPER_SPILL] = 5;
             firstStats[(int)LsraStat.STAT_SPILL] = 3;
             firstStats[(int)LsraStat.STAT_COPY_REG] = 4;
             resolutionStats[(int)LsraStat.STAT_SPILL] = 99;

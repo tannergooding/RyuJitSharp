@@ -9,6 +9,9 @@ namespace RyuJitSharp;
 
 public partial class Emitter
 {
+    internal static bool isValidExtendShift(nint shift) => (shift >= 0) && (shift <= 4);
+    internal static bool isValidExtendShift(uint shift) => shift <= 4;
+
     private static bool strictArmAsm = true;
 
     private static readonly string[] s_arm64ConditionNames =
@@ -485,7 +488,7 @@ public partial class Emitter
 
     private void emitDispExtendReg(regNumber reg, insOpts opt, nint imm)
     {
-        assert((imm >= 0) && (imm <= 4));
+        assert(isValidExtendShift(imm));
         assert(insOptsNone(opt) || insOptsAnyExtend(opt) || (opt == INS_OPTS_LSL));
 
         // The extend option, not the instruction size, determines the register width.

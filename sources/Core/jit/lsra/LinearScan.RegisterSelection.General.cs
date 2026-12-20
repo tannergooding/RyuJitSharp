@@ -351,7 +351,7 @@ public sealed partial class LinearScan
             {
                 if (_freeCandidates != SRBM_NONE)
                 {
-                    try_FREE();
+                    try_FREE_OR_CHEAPER_SPILL();
                     if (!_found)
                     {
                         try_CONST_AVAILABLE();
@@ -432,6 +432,7 @@ public sealed partial class LinearScan
     }
 
     private static LsraStat getLsraStatFromScore(RegisterScore score) => score switch {
+        RegisterScore.FREE_OR_CHEAPER_SPILL => LsraStat.STAT_FREE_OR_CHEAPER_SPILL,
         RegisterScore.CONST_AVAILABLE => LsraStat.STAT_CONST_AVAILABLE,
         RegisterScore.THIS_ASSIGNED => LsraStat.STAT_THIS_ASSIGNED,
         RegisterScore.COVERS => LsraStat.STAT_COVERS,
@@ -448,6 +449,6 @@ public sealed partial class LinearScan
         RegisterScore.FAR_NEXT_REF => LsraStat.STAT_FAR_NEXT_REF,
         RegisterScore.PREV_REG_OPT => LsraStat.STAT_PREV_REG_OPT,
         RegisterScore.REG_NUM => LsraStat.STAT_REG_NUM,
-        _ => LsraStat.STAT_FREE,
+        _ => LsraStat.STAT_FREE_OR_CHEAPER_SPILL,
     };
 }

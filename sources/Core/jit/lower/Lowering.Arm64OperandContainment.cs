@@ -217,7 +217,7 @@ public sealed partial class Lowering
                 assert(bitfield.Op1.IsContained);
                 assert(bitfield.Op2.Oper.IsCnsIntOrI);
                 var shiftAmount = bitfield.Op2.AsIntCon().IconValue;
-                if ((shiftAmount < 0) || (shiftAmount > 4))
+                if (!Emitter.isValidExtendShift(shiftAmount))
                 {
                     return false;
                 }

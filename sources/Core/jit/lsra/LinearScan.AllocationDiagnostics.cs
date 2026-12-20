@@ -16,7 +16,7 @@ internal enum LsraStat
     STAT_COPY_REG,
     STAT_RESOLUTION_MOV,
     STAT_SPLIT_EDGE,
-    STAT_FREE,
+    STAT_FREE_OR_CHEAPER_SPILL,
     STAT_CONST_AVAILABLE,
     STAT_THIS_ASSIGNED,
     STAT_COVERS,
@@ -848,9 +848,9 @@ public sealed partial class LinearScan
                 return "SplitEdges";
             }
 
-            case LsraStat.STAT_FREE:
+            case LsraStat.STAT_FREE_OR_CHEAPER_SPILL:
             {
-                return "FREE";
+                return "FREE_OR_CHEAPER_SPILL";
             }
 
             case LsraStat.STAT_CONST_AVAILABLE:

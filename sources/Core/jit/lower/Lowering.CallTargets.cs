@@ -219,8 +219,8 @@ public sealed partial class Lowering
 
             var helperLookup = compiler.compGetHelperFtn(CORINFO_HELP_INTERFACEDISPATCH_FOR_SLOT);
             assert(helperLookup.accessType is IAT_VALUE);
-            call._callType = CT_USER_FUNC;
-            call._callMethHnd = null;
+            call._callType = CT_HELPER;
+            call._callMethHnd = Compiler.eeFindHelper(CORINFO_HELP_INTERFACEDISPATCH_FOR_SLOT);
             call._directCallAddress = helperLookup.addr;
             call.Flags &= ~GTF_CALL_VIRT_STUB;
             call._callMoreFlags &= ~GTF_CALL_M_VIRTSTUB_REL_INDIRECT;

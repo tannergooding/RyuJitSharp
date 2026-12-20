@@ -292,7 +292,7 @@ public unsafe partial class Emitter
                 reg1 = encodingSPtoZR(reg1);
                 if (insOptsAnyExtend(opt))
                 {
-                    assert((imm >= 0) && (imm <= 4));
+                    assert(isValidExtendShift(imm));
                     fmt = IF_ARM64_DR_2C;
                 }
                 else if (imm == 0)

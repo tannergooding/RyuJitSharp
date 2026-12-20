@@ -84,7 +84,7 @@ public sealed partial class Lowering
                     break;
                 }
 
-                if (!Compiler.gtCanExtractRegisterField(varTypeUsesFloatReg(registerType), type,
+                if (!Compiler.gtCanExtractRegisterField(registerType, type,
                     destination.Offset - registerOffset))
                 {
                     break;

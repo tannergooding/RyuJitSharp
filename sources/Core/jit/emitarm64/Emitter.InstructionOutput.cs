@@ -625,7 +625,7 @@ public partial class Emitter
                 {
                     code = emitInsCodeArm64(ins, fmt);
                     imm = emitGetInsSC(id);
-                    assert((imm >= 0) && (imm <= 4));
+                    assert(isValidExtendShift(imm));
                     code |= insEncodeDatasize(size);
                     code |= insEncodeExtend(id.idInsOpt());
                     code |= insEncodeExtendScale(imm);
@@ -744,7 +744,7 @@ public partial class Emitter
                 {
                     code = emitInsCodeArm64(ins, fmt);
                     imm = emitGetInsSC(id);
-                    assert((imm >= 0) && (imm <= 4));
+                    assert(isValidExtendShift(imm));
                     code |= insEncodeDatasize(size);
                     code |= insEncodeExtend(id.idInsOpt());
                     code |= insEncodeExtendScale(imm);
@@ -2153,7 +2153,7 @@ public partial class Emitter
 
     private static uint insEncodeExtendScale(nint imm)
     {
-        assert((imm >= 0) && (imm <= 4));
+        assert(isValidExtendShift(imm));
 
         return unchecked((uint)imm << 10);
     }

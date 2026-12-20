@@ -1215,7 +1215,7 @@ public partial class Emitter
 
             if (insOptsAnyExtend(opt))
             {
-                assert((imm >= 0) && (imm <= 4));
+                assert(isValidExtendShift(imm));
                 fmt = IF_ARM64_DR_3C;
             }
             else if (insOptsAluShift(opt))

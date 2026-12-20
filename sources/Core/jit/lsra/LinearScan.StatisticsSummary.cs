@@ -12,8 +12,8 @@ public sealed partial class LinearScan
 {
     public void dumpLsraStatsSummary(StreamWriter streamWriter)
     {
-        var sumStats = new uint[(int)LsraStat.STAT_FREE];
-        var weightedStats = new double[(int)LsraStat.STAT_FREE];
+        var sumStats = new uint[(int)LsraStat.STAT_FREE_OR_CHEAPER_SPILL];
+        var weightedStats = new double[(int)LsraStat.STAT_FREE_OR_CHEAPER_SPILL];
         var blockInfo = _blockInfo;
         if (blockInfo is null)
         {

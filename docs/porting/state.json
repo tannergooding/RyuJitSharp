@@ -3,14 +3,14 @@
   "upstream": {
     "repository": "https://github.com/dotnet/runtime",
     "sourceCommit": "65b74673d27d0f35325d9b2e078d9d863fbd1f91",
-    "targetCommit": "7cb993bb4abd2ca26fcc02e0234a4716e7a49ece",
-    "targetObservedAt": "2026-12-18T21:24:46-08:00",
-    "reconciledCommit": "7cb993bb4abd2ca26fcc02e0234a4716e7a49ece"
+    "targetCommit": "e5b08ac13dd7eb3331d60c3d603547980f4ab67d",
+    "targetObservedAt": "2026-12-20T17:28:10Z",
+    "reconciledCommit": "e5b08ac13dd7eb3331d60c3d603547980f4ab67d"
   },
   "checkpoint": {
     "csharpBaselineCommit": "a305a61e3d6e9b1eabc4abcd4273b1b655979285",
     "stage": "full-runtime-parity-verification",
-    "nextAction": "Continue full-runtime-parity verification from checkpoint.dynamicTlsInputBoundary; first obtain a matched native capture with a stable TLS index and reproducible EE allocation sequence. The three tracked upstream sync commits through the existing reconciled pin 7cb993bb4abd2ca26fcc02e0234a4716e7a49ece are reconciled: single-local GT_STORE_LCL_VARS lowering (7e1cd714bbc3d1abd3aaabe78d55cb0e417b852a), 32-bit GT_MUL_LONG HIR support (f77469c49d3a061322992e11f40db336b7d10e87), and Wasm GT_INDEX_ADDR null-check ordering (d60be7daed69dc94bf30709b7af59e41b0084a8a). The newer captured runtime HEAD dcc98d89c9436450a5ae4d21207a9aa985d682fd has no changes under src/coreclr/jit or src/coreclr/inc, so keep oracle pins unchanged. Focused target validation passed for the 12 ARM32 long-multiply tests, 2 Wasm null-check/throw-helper tests, and 7 Wasm store-lowering/promotion tests. Preserve D015/B322 and unresolved dynamic TLS input ownership; defer genAsyncResumeInfo until the B209 target-width table/emitter closure is ported and tested.",
+    "nextAction": "Resume full-runtime-parity verification at checkpoint.dynamicTlsInputBoundary. Oracle refresh from 7cb993bb4abd2ca26fcc02e0234a4716e7a49ece to e5b08ac13dd7eb3331d60c3d603547980f4ab67d reconciled the six relevant JIT commits across 14 native paths; the other 11 interval commits do not change src/coreclr/jit or src/coreclr/inc. Managed build and unit tests pass (17,512 passed, 223 skipped); focused ARM64 target checks pass (163 passed). The broad target suite did not pass (223 failed, 73 skipped of 5,046); filtered PInvoke callee-save cases reproduced on the unmodified LSRA baseline, and the RISC-V descriptor case is outside ARM64 scope. Preserve D015/B322 and unresolved dynamic TLS ownership; defer genAsyncResumeInfo until B209 table/emitter closure is ported and tested.",
     "activeBatch": null,
     "unresolvedConditionalCleanup": [],
     "unresolvedQueryCacheBoundaries": [
@@ -1538,6 +1538,24 @@
       ],
       "disposition": "Wasm codegen already emits the explicit null check before loading array length. This audit added the missing SCK_NULL_CHECK throw-helper registration for bounds-checked GT_INDEX_ADDR while retaining the range-check helper; focused tests verify both helper registration and emitted ordering.",
       "sourceCommit": "d60be7daed69dc94bf30709b7af59e41b0084a8a"
+    },
+    {
+      "area": "callee-save-eviction-register-selection",
+      "native": [
+        "src\\coreclr\\jit\\lsra.cpp",
+        "src\\coreclr\\jit\\lsra.h",
+        "src\\coreclr\\jit\\lsra_score.h"
+      ],
+      "csharp": [
+        "sources\\Core\\jit\\lsra\\LinearScan.RegisterSelection.cs",
+        "sources\\Core\\jit\\lsra\\LinearScan.RegisterSelection.General.cs",
+        "sources\\Core\\jit\\lsra\\LinearScan.AllocationDiagnostics.cs",
+        "sources\\Core\\jit\\lsra\\LinearScan.AllocationStatistics.cs",
+        "sources\\Core\\jit\\lsra\\LinearScan.StatisticsSummary.cs",
+        "tests\\Core\\LinearScanAllocationStatisticsTests.cs"
+      ],
+      "disposition": "The native FREE_OR_CHEAPER_SPILL heuristic maps to the managed register selector. Spill eligibility and effective cost are shared by eviction and normal spill selection; selection coverage and statistic names follow the new score.",
+      "sourceCommit": "e5b08ac13dd7eb3331d60c3d603547980f4ab67d"
     }
   ],
   "generatorInputMapping": {
@@ -1549,7 +1567,7 @@
       "opcode.def": "src\\coreclr\\inc\\opcode.def"
     },
     "targetInputCommit": "c2e4466c30252873ebb828f1d95803d79ac8f03d",
-    "reconciledCommit": "7cb993bb4abd2ca26fcc02e0234a4716e7a49ece",
+    "reconciledCommit": "e5b08ac13dd7eb3331d60c3d603547980f4ab67d",
     "managedInputExceptions": {
       "gtlist.h": "The five interlocked nodes use GenTreeIndir as their managed base; the current generator produces the checked-in generated definitions.",
       "compphases.h": "PHASE_CLR_API is unconditional in the managed generator input so the always-compiled phase metadata supports runtime JitEECallTimingInfo gating; native MEASURE_CLRAPI_CALLS remains a build-time condition.",

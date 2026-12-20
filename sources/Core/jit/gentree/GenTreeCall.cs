@@ -734,6 +734,11 @@ public sealed class GenTreeCall : GenTree
             case CT_HELPER:
             {
                 var helper = HelperNum;
+                if (helper is CORINFO_HELP_INTERFACEDISPATCH_FOR_SLOT)
+                {
+                    return false;
+                }
+
                 needsVzeroupper = helper is CORINFO_HELP_BULK_WRITEBARRIER or CORINFO_HELP_BULK_WRITEBARRIER_SMALL;
                 // These checked conversions are managed and do not need an AVX/SSE transition.
                 checkSignature = !needsVzeroupper &&

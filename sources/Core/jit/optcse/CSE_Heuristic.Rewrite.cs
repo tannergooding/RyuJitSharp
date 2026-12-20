@@ -209,6 +209,21 @@ public abstract partial class CSE_HeuristicCommon
             defUses.Add(new UseDefLocation(block, statement, cseLocal));
         }
 
+        if (varTypeIsIntegral(cseLclVarTyp) && (defUses.Count != 0))
+        {
+            var allDefsNeverNegative = true;
+            foreach (var defUse in defUses)
+            {
+                if (!vnStore.IsVNNeverNegative(defUse.Tree!._vnPair.Conservative))
+                {
+                    allDefsNeverNegative = false;
+                    break;
+                }
+            }
+
+            local.IsNeverNegative = allDefsNeverNegative;
+        }
+
         var insertIntoSsa = ssaBuilder.FinalizeDefs();
         if (insertIntoSsa)
         {

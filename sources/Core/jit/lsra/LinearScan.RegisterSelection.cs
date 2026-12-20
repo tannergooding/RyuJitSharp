@@ -14,7 +14,7 @@ public sealed partial class LinearScan
     internal enum RegisterScore : int
     {
         NONE = 0,
-        FREE = 0x10000,
+        FREE_OR_CHEAPER_SPILL = 0x10000,
         CONST_AVAILABLE = 0x08000,
         THIS_ASSIGNED = 0x04000,
         COVERS = 0x02000,
@@ -99,7 +99,7 @@ public sealed partial class LinearScan
             return Compiler.DebugData.Get(
                 this,
                 static selector => new(HeuristicCount, new(HeuristicCount) {
-                    [RegisterScore.FREE] = selector.try_FREE,
+                    [RegisterScore.FREE_OR_CHEAPER_SPILL] = selector.try_FREE_OR_CHEAPER_SPILL,
                     [RegisterScore.CONST_AVAILABLE] = selector.try_CONST_AVAILABLE,
                     [RegisterScore.THIS_ASSIGNED] = selector.try_THIS_ASSIGNED,
                     [RegisterScore.COVERS] = selector.try_COVERS,
@@ -166,7 +166,7 @@ public sealed partial class LinearScan
                 {
                     assert(regSelectionOrder[orderId] is RegisterScore.NONE);
                     regSelectionOrder[orderId] = ordering[orderId] switch {
-                        'A' => RegisterScore.FREE,
+                        'A' => RegisterScore.FREE_OR_CHEAPER_SPILL,
                         'B' => RegisterScore.CONST_AVAILABLE,
                         'C' => RegisterScore.THIS_ASSIGNED,
                         'D' => RegisterScore.COVERS,
@@ -541,24 +541,7 @@ public sealed partial class LinearScan
 
                 if (!_found)
                 {
-                    var nextIntervalLocation = _linearScan.getNextIntervalRef(regNum, _regType);
-                    var nextPhysRefLocation = _linearScan.getNextFixedRef(regNum, _regType);
-                    var coversCandidateLocation = Math.Min(nextPhysRefLocation, nextIntervalLocation);
-
-                    var rangeEndRefPosition = _rangeEndRefPosition;
-                    if (rangeEndRefPosition is null)
-                    {
-                        FatalJitException.ThrowFatalJitException(
-        CORJIT_INTERNALERROR,
-        FatalJitErrorCode.RegisterSelectionIsMissingItsRangeEndReference
-    );
-                        return;
-                    }
-                    if ((coversCandidateLocation == _rangeEndLocation) &&
-                        rangeEndRefPosition.isFixedRefOfReg(regNum))
-                    {
-                        coversCandidateLocation = unchecked(coversCandidateLocation + 1);
-                    }
+                    var coversCandidateLocation = getRegisterCoverageEnd(regNum);
 
                     if (coversCandidateLocation > _rangeEndLocation)
                     {
@@ -592,14 +575,164 @@ public sealed partial class LinearScan
             _coversSetsCalculated = true;
         }
 
-        private void try_FREE()
+        private LsraLocation getRegisterCoverageEnd(regNumber regNum)
+        {
+            var location = Math.Min(
+                _linearScan.getNextFixedRef(regNum, _regType),
+                _linearScan.getNextIntervalRef(regNum, _regType));
+            if (location == _rangeEndLocation)
+            {
+                var rangeEndRefPosition = _rangeEndRefPosition;
+                if (rangeEndRefPosition is null)
+                {
+                    FatalJitException.ThrowFatalJitException(
+                        CORJIT_INTERNALERROR, FatalJitErrorCode.RegisterSelectionIsMissingItsRangeEndReference);
+                    return location;
+                }
+
+                if (rangeEndRefPosition.isFixedRefOfReg(regNum))
+                {
+                    location = unchecked(location + 1);
+                }
+            }
+
+            return location;
+        }
+
+        private void try_FREE_OR_CHEAPER_SPILL()
         {
             assert(!_found);
-            if (Configuration.DEBUG && (_freeCandidates == SRBM_NONE))
+            _freeCandidates &= _candidates;
+            if (_freeCandidates == SRBM_NONE)
             {
                 return;
             }
-            _found = applySelection(RegisterScore.FREE, _freeCandidates);
+
+            if (_preferCalleeSave && CurrentRefPosition.IsActualRef() &&
+                (!Configuration.TARGET_ARM64 || !CurrentRefPosition.needsConsecutive))
+            {
+                var calleeSaves = calleeSaveRegs(CurrentInterval.registerType) & _candidates;
+                if (((_freeCandidates & calleeSaves) == SRBM_NONE) && (calleeSaves != SRBM_NONE))
+                {
+                    var anyFreeCovers = false;
+                    for (var freeRegs = _freeCandidates; freeRegs != SRBM_NONE;)
+                    {
+                        var freeReg = firstRegNumFromMask(freeRegs, _regType);
+                        freeRegs ^= genSingleTypeRegMask(freeReg);
+                        if (getRegisterCoverageEnd(freeReg) > _lastLocation)
+                        {
+                            anyFreeCovers = true;
+                            break;
+                        }
+                    }
+
+                    if (!anyFreeCovers)
+                    {
+                        var thisWeight = _linearScan.getWeight(CurrentRefPosition);
+                        for (var busyCallees = calleeSaves; busyCallees != SRBM_NONE;)
+                        {
+                            var busyReg = firstRegNumFromMask(busyCallees, _regType);
+                            busyCallees ^= genSingleTypeRegMask(busyReg);
+                            if (spillCandidateCost(busyReg, out var evictionCost) && (evictionCost < thisWeight))
+                            {
+                                _candidates = calleeSaves;
+                                _freeCandidates = SRBM_NONE;
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+
+            _found = applySelection(RegisterScore.FREE_OR_CHEAPER_SPILL, _freeCandidates);
+        }
+
+        private bool spillCandidateCost(regNumber regNum, out double spillWeight)
+        {
+            var regRecord = _linearScan.getRegisterRecord(regNum);
+            var assignedInterval = regRecord.assignedInterval;
+            var recentRefPosition = assignedInterval?.recentRefPosition;
+            var thisLocation = CurrentRefPosition.nodeLocation;
+            spillWeight = 0;
+
+            if (Configuration.TARGET_ARM64 && recentRefPosition is not null &&
+                _linearScan.isRefPositionActive(recentRefPosition, thisLocation) && recentRefPosition.needsConsecutive)
+            {
+                return false;
+            }
+
+            if (assignedInterval is null)
+            {
+                if (!Configuration.TARGET_ARM64)
+                {
+                    FatalJitException.ThrowFatalJitException(
+                        CORJIT_INTERNALERROR,
+                        FatalJitErrorCode.SpillCostSelectionRequiresEachBusyCandidateToHaveAnAssignedInterval);
+                    return false;
+                }
+            }
+            else
+            {
+                bool HasRequiredRef(regNumber candidateRegNum)
+                {
+                    var candidateInterval = _linearScan.getRegisterRecord(candidateRegNum).assignedInterval;
+                    if ((candidateInterval is null) ||
+                        (_linearScan.getNextIntervalRef(candidateRegNum, _regType) != thisLocation))
+                    {
+                        return false;
+                    }
+
+                    var nextRef = candidateInterval.getNextRefPosition();
+                    if (nextRef is null)
+                    {
+                        FatalJitException.ThrowFatalJitException(
+                            CORJIT_INTERNALERROR, FatalJitErrorCode.CurrentNextIntervalLocationMustHaveAReference);
+                        return true;
+                    }
+
+                    return !nextRef.RegOptional();
+                }
+
+                if (HasRequiredRef(regNum) ||
+                    (Configuration.TARGET_ARM && (CurrentInterval.registerType is TYP_DOUBLE) &&
+                     HasRequiredRef(_linearScan.findAnotherHalfRegNum(regNum))))
+                {
+                    return false;
+                }
+
+                if (!_linearScan.isSpillCandidate(CurrentInterval, CurrentRefPosition, regRecord))
+                {
+                    return false;
+                }
+
+                if (recentRefPosition is not null)
+                {
+                    var reloadRefPosition = assignedInterval.getNextRefPosition();
+                    if (reloadRefPosition is not null)
+                    {
+                        if (recentRefPosition.RegOptional() &&
+                            !(assignedInterval.isLocalVar && recentRefPosition.IsActualRef()))
+                        {
+                            spillWeight = _linearScan.getWeight(reloadRefPosition);
+                        }
+                        else if (Configuration.TARGET_ARM64 && reloadRefPosition.needsConsecutive)
+                        {
+                            spillWeight = _linearScan.getWeight(reloadRefPosition) * 10;
+                        }
+                    }
+                }
+            }
+
+            if (spillWeight == 0)
+            {
+                spillWeight = _linearScan._spillCost[(int)regNum];
+                if (Configuration.TARGET_ARM && CurrentInterval.registerType is TYP_DOUBLE)
+                {
+                    spillWeight = Math.Max(spillWeight, _linearScan._spillCost[(int)(regNum + 1)]);
+                }
+            }
+
+            return true;
         }
 
         private void try_CONST_AVAILABLE()
@@ -829,7 +962,6 @@ public sealed partial class LinearScan
             var lowestCostSpillSet = SRBM_NONE;
             var thisSpillWeight = _linearScan.getWeight(CurrentRefPosition);
             var bestSpillWeight = double.PositiveInfinity;
-            var thisLocation = CurrentRefPosition.nodeLocation;
 
             for (var spillCandidates = _candidates; spillCandidates != SRBM_NONE;)
             {
@@ -837,79 +969,9 @@ public sealed partial class LinearScan
                 var candidateBit = genSingleTypeRegMask(regNum);
                 spillCandidates ^= candidateBit;
 
-                var regRecord = _linearScan.getRegisterRecord(regNum);
-                var assignedInterval = regRecord.assignedInterval;
-                var recentRefPosition = assignedInterval?.recentRefPosition;
-                if (!Configuration.TARGET_ARM64 && assignedInterval is null)
-                {
-                    FatalJitException.ThrowFatalJitException(
-        CORJIT_INTERNALERROR,
-        FatalJitErrorCode.SpillCostSelectionRequiresEachBusyCandidateToHaveAnAssignedInterval
-    );
-                    return;
-                }
-                var currentSpillWeight = 0.0;
-
-                if (Configuration.TARGET_ARM64 &&
-                    recentRefPosition is not null &&
-                    _linearScan.isRefPositionActive(recentRefPosition, thisLocation) &&
-                    recentRefPosition.needsConsecutive)
+                if (!spillCandidateCost(regNum, out var currentSpillWeight))
                 {
                     continue;
-                }
-
-                if (assignedInterval is not null)
-                {
-                    if (_linearScan.getNextIntervalRef(regNum, _regType) == thisLocation)
-                    {
-                        var nextIntervalRef = assignedInterval.getNextRefPosition();
-                        if (nextIntervalRef is null)
-                        {
-                            FatalJitException.ThrowFatalJitException(
-        CORJIT_INTERNALERROR,
-        FatalJitErrorCode.CurrentNextIntervalLocationMustHaveAReference
-    );
-                            return;
-                        }
-
-                        if (!nextIntervalRef.RegOptional())
-                        {
-                            continue;
-                        }
-                    }
-
-                    if (!_linearScan.isSpillCandidate(CurrentInterval, CurrentRefPosition, regRecord))
-                    {
-                        continue;
-                    }
-
-                    if (recentRefPosition is not null)
-                    {
-                        var reloadRefPosition = assignedInterval.getNextRefPosition();
-                        if (reloadRefPosition is not null)
-                        {
-                            if (recentRefPosition.RegOptional() &&
-                                !(assignedInterval.isLocalVar && recentRefPosition.IsActualRef()))
-                            {
-                                currentSpillWeight = _linearScan.getWeight(reloadRefPosition);
-                            }
-                            else if (Configuration.TARGET_ARM64 && reloadRefPosition.needsConsecutive)
-                            {
-                                currentSpillWeight = _linearScan.getWeight(reloadRefPosition) * 10;
-                            }
-                        }
-                    }
-                }
-
-                if (currentSpillWeight == 0)
-                {
-                    currentSpillWeight = _linearScan._spillCost[(int)regNum];
-                    if (Configuration.TARGET_ARM && CurrentInterval.registerType is TYP_DOUBLE)
-                    {
-                        var secondHalfCost = _linearScan._spillCost[(int)(regNum + 1)];
-                        currentSpillWeight = currentSpillWeight < secondHalfCost
-                            ? secondHalfCost : currentSpillWeight;
-                    }
                 }
 
                 if (currentSpillWeight < bestSpillWeight)
@@ -1065,7 +1127,7 @@ public sealed partial class LinearScan
         _regSelector.selectMinimal(currentInterval, refPosition, out selectionScore);
 
     private static string getScoreName(RegisterScore score) => score switch {
-        RegisterScore.FREE => "FREE ",
+        RegisterScore.FREE_OR_CHEAPER_SPILL => "FR/SP",
         RegisterScore.CONST_AVAILABLE => "CONST",
         RegisterScore.THIS_ASSIGNED => "THISA",
         RegisterScore.COVERS => "COVRS",

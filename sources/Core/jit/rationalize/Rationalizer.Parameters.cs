@@ -219,7 +219,7 @@ public sealed partial class Rationalizer
             {
                 continue;
             }
-            if (!Compiler.gtCanExtractRegisterField(genIsValidFloatReg(segment.Register), field.Type,
+            if (!Compiler.gtCanExtractRegisterField(segment.GetRegisterType(), field.Type,
                 checked((uint)(field.LclOffs - segment.Offset))))
             {
                 continue;

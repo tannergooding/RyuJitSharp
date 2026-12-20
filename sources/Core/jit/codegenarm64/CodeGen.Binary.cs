@@ -166,7 +166,7 @@ public sealed partial class CodeGen
                 var bitfield = op2.AsOp();
                 cast = bitfield.Op1.AsCast();
                 shift = unchecked((uint)bitfield.Op2.AsIntConCommon().IntegralValue);
-                assert(cast.IsContained && (shift <= 4));
+                assert(cast.IsContained && Emitter.isValidExtendShift(shift));
             }
             else
             {

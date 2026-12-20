@@ -216,7 +216,7 @@ internal static unsafe class LinearScanAllocationDiagnosticsTests
 
                 var csv = Encoding.UTF8.GetString(stream.ToArray());
                 var expectedHeader =
-                    "\"Method Name\",\"SpillCount\",\"CopyReg\",\"ResolutionMovs\",\"SplitEdges\",\"FREE\"," +
+                    "\"Method Name\",\"SpillCount\",\"CopyReg\",\"ResolutionMovs\",\"SplitEdges\",\"FREE_OR_CHEAPER_SPILL\"," +
                     "\"CONST_AVAILABLE\",\"THIS_ASSIGNED\",\"COVERS\",\"OWN_PREFERENCE\",\"COVERS_RELATED\"," +
                     "\"RELATED_PREFERENCE\",\"CALLER_CALLEE\",\"UNASSIGNED\",\"COVERS_FULL\",\"BEST_FIT\"," +
                     "\"IS_PREV_REG\",\"REG_ORDER\",\"SPILL_COST\",\"FAR_NEXT_REF\",\"PREV_REG_OPT\",\"REG_NUM\"," +
