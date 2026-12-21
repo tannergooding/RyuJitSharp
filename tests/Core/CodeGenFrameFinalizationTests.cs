@@ -50,6 +50,8 @@ internal static unsafe class CodeGenFrameFinalizationTests
     [TestCase(true)]
     public static void FinalizationSeparatesIntegerPushesFromFloatingSaveSlots(bool framePointer)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 ABI behavior.");
+
         WithFrame((compiler, codeGen) =>
         {
             codeGen.IsFramePointerUsed = framePointer;
@@ -98,6 +100,8 @@ internal static unsafe class CodeGenFrameFinalizationTests
     [TestCase(true)]
     public static void SpecialFramesMarkRequiredCalleeSavedRegistersBeforeLayout(bool pinvoke)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 ABI behavior.");
+
         WithFrame((compiler, codeGen) =>
         {
             codeGen.IsFramePointerUsed = true;
@@ -117,6 +121,8 @@ internal static unsafe class CodeGenFrameFinalizationTests
     [TestCase(true)]
     public static void ExhaustedHomingBanksAcquireAnUnreservedCalleeSaveBeforeLayout(bool floating)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 ABI behavior.");
+
         WithFrame((compiler, codeGen) =>
         {
             codeGen.IsFramePointerUsed = false;

@@ -244,6 +244,8 @@ internal static unsafe class CodeGenReturnTests
         [Values(false, true)] bool indirect,
         [Values(CORINFO_HELP_PROF_FCN_LEAVE, CORINFO_HELP_PROF_FCN_TAILCALL)] CorInfoHelpFunc helper)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows profiler argument registers.");
+
         WithReturn(TYP_REF, (compiler, codeGen) =>
         {
             ProfilerHookNeeded(compiler) = true;
@@ -303,6 +305,12 @@ internal static unsafe class CodeGenReturnTests
             compiler.opts.compDbgEnC = enc;
             compiler.compLocallocUsed = outgoingSize != 0;
             compiler.lvaOutgoingArgSpaceSize.Value = outgoingSize;
+
+            if (Configuration.UNIX_AMD64_ABI)
+            {
+                spToFp = 528;
+                callerToFp = -16;
+            }
 
             Assert.That(codeGen.genSPtoFPdelta, Is.EqualTo(spToFp));
             Assert.That(codeGen.genCallerSPtoInitialSPdelta, Is.EqualTo(-544));

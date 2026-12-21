@@ -21,6 +21,7 @@ internal static unsafe class CodeGenJmpArgumentTests
     [TestCase(true)]
     public static void ArgumentCyclesSpillBeforeReloadAndKeepAllocatedHomes(bool profile)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture requires the Windows AMD64 ABI.");
         WithJmp((compiler, codeGen) =>
         {
             Configure(compiler, codeGen,
@@ -76,6 +77,7 @@ internal static unsafe class CodeGenJmpArgumentTests
     [TestCase(REG_X64_R8, 2)]
     public static void AlreadyCorrectAndSpilledHomesStillFollowNativeReloadProtocol(regNumber home, int count)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture requires the Windows AMD64 ABI.");
         WithJmp((compiler, codeGen) =>
         {
             Configure(compiler, codeGen, [TYP_BYTE], [home], [REG_X64_RCX]);
@@ -99,6 +101,7 @@ internal static unsafe class CodeGenJmpArgumentTests
     public static void FixedFloatingVarargsPreserveNativeMoveWidthWithoutOpeningANoGcRegion(
         var_types type, emitAttr width)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture requires the Windows AMD64 ABI.");
         WithJmp((compiler, codeGen) =>
         {
             Configure(compiler, codeGen, [type, type, type, type, TYP_INT],
@@ -136,6 +139,7 @@ internal static unsafe class CodeGenJmpArgumentTests
     public static void UnknownVarargsRestoreBothRegisterClassesFromCallerHomesInsideNoGc(
         bool framePointer, bool fixedArgs)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture requires the Windows AMD64 ABI.");
         WithJmp((compiler, codeGen) =>
         {
             Configure(compiler, codeGen,
@@ -194,6 +198,7 @@ internal static unsafe class CodeGenJmpArgumentTests
     [Test]
     public static void JumpPlacementInvokesVarargsAfterReloadingFixedArguments()
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture requires the Windows AMD64 ABI.");
         WithJmp((compiler, codeGen) =>
         {
             Configure(compiler, codeGen, [TYP_DOUBLE], [REG_X64_XMM2], [REG_X64_XMM0]);
@@ -250,6 +255,7 @@ internal static unsafe class CodeGenJmpArgumentTests
     [TestCase(true)]
     public static void DspCodeRecordsJmpArgumentsAndUpdatesGcState(bool varargsEntry)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture requires the Windows AMD64 ABI.");
         Assume.That(TestConfiguration.IsDebug);
 
         WithJmp((compiler, codeGen) =>

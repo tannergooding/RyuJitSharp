@@ -281,7 +281,7 @@ internal static unsafe class LinearScanSharedReferenceBuilderTests
 
     private static regMask GetXmmMask(int index)
     {
-        var register = Enum.Parse<regNumber>($"REG_XMM{index}");
+        var register = Enum.Parse<regNumber>($"REG_X64_XMM{index}");
         return (regMask)regMaskTP.CreateFromRegNum(register, register.SingleTypeMask);
     }
 

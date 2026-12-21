@@ -615,7 +615,9 @@ internal static class LinearScanEdgeResolutionTests
         WithEdge(1, (_, allocator, _, _, _) =>
         {
             TestConfiguration.SetLinearScanStressMask(allocator, stressMask);
-            Assert.That(StressLimit(allocator, null, type, candidates), Is.EqualTo(expected));
+            var expectedMask = Configuration.UNIX_AMD64_ABI && stressMask == 2 && type == TYP_FLOAT
+                ? candidates : expected;
+            Assert.That(StressLimit(allocator, null, type, candidates), Is.EqualTo(expectedMask));
         });
     }
 

@@ -18,6 +18,7 @@ internal static class LocalVariableTempTests
     public static void BatchAllocationInitializesEveryTemporaryAndPreservesExistingLocals(int count, int capacity)
     {
         LinearScanMinimalCandidatesTests.WithCompiler(compiler => {
+            compiler.lvaRefCountState = RefCountState.RCS_EARLY;
             compiler.lvaCount = 2;
             compiler.lvaTable = new LclVarDsc[capacity];
             compiler.lvaTable[0].Type = TYP_REF;

@@ -229,7 +229,7 @@ internal static unsafe class NowayStatisticsTests
 
             Assert.That(stdout, Is.Empty);
             Assert.That(File.ReadAllText(path), Is.EqualTo(
-                "existing\n1, a, 7, \"condition\"\r\n1, a, 7, \"condition\"\r\n"));
+                $"existing\n1, a, 7, \"condition\"{Environment.NewLine}1, a, 7, \"condition\"{Environment.NewLine}"));
         }
         finally
         {

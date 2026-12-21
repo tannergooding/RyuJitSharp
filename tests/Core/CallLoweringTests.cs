@@ -149,6 +149,8 @@ internal static unsafe class CallLoweringTests
     [TestCase(64, 32, true)]
     public static void OutgoingAreaRequiresFramePointerAtFourExtraSlots(int firstSize, int secondSize, bool required)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 ABI behavior.");
+
         WithCompiler(compiler => {
             var codeGen = new CodeGen(compiler) { IsFramePointerRequired = false };
             compiler.codeGen = codeGen;

@@ -197,9 +197,10 @@ internal static unsafe class LinearScanLocalStoreAndReturnTests
         });
     }
 
-    [TestCaseSource(nameof(PartialSimdCalleeSaveCases))]
+    [Test]
     public static void WriteThroughVectorStoreDefinesAnOptionalRegisterAndClearsPartialSpill()
     {
+        Assume.That(Configuration.FEATURE_PARTIAL_SIMD_CALLEE_SAVE);
         WithAllocator((compiler, allocator) => {
             SetLocals(compiler, allocator,
                 new LclVarDsc { Type = TYP_SIMD32, _varIndex = 0, lvTracked = true, lvLRACandidate = true });
@@ -626,14 +627,6 @@ internal static unsafe class LinearScanLocalStoreAndReturnTests
         {
             yield return new TestCaseData(false);
             yield return new TestCaseData(true);
-        }
-    }
-
-    private static IEnumerable<TestCaseData> PartialSimdCalleeSaveCases()
-    {
-        if (Configuration.FEATURE_PARTIAL_SIMD_CALLEE_SAVE)
-        {
-            yield return new TestCaseData();
         }
     }
 

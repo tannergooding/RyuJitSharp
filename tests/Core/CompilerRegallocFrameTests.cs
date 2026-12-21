@@ -58,7 +58,7 @@ internal static unsafe class CompilerRegallocFrameTests
             Assert.That(requiresFrame, Is.True);
             if (TestConfiguration.IsDebug)
             {
-                Assert.That(reason, Is.EqualTo("Uses PInvoke"));
+                Assert.That(reason, Is.EqualTo(Configuration.ETW_EBP_FRAMED ? "Debug Code" : "Uses PInvoke"));
             }
             else
             {

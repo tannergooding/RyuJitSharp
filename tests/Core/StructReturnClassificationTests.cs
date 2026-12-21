@@ -29,6 +29,8 @@ internal static unsafe class StructReturnClassificationTests
     public static void ManagedReturnsUseExactSizeAndPointerGcClassification(
         int size, CorInfoGCType gcType, var_types expectedType)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "These return classifications use the Windows AMD64 ABI.");
+
         WithCompiler(size, gcType, false, "Example", "Value", (compiler, handle, metadata) => {
             var type = compiler.GetReturnTypeForStruct(handle, CorInfoCallConvExtension.Managed, out var kind);
 
@@ -44,6 +46,8 @@ internal static unsafe class StructReturnClassificationTests
     [TestCase(true)]
     public static void SuppliedSizeAvoidsTheSizeQueryWithoutChangingTheClassification(bool suppliedSize)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This query sequence uses the Windows AMD64 ABI.");
+
         WithCompiler(8, TYPE_GC_BYREF, false, "Example", "Value", (compiler, handle, metadata) => {
             var type = compiler.GetReturnTypeForStruct(handle, CorInfoCallConvExtension.C,
                 out var kind, suppliedSize ? 8 : 0);
@@ -65,6 +69,8 @@ internal static unsafe class StructReturnClassificationTests
     [TestCase(CorInfoCallConvExtension.FastcallMemberFunction)]
     public static void OrdinaryNativeMemberReturnsUseARetBufferBeforeQueryingGcLayout(CorInfoCallConvExtension callConv)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This query sequence uses the Windows AMD64 ABI.");
+
         WithCompiler(8, TYPE_GC_REF, false, "Example", "Value", (compiler, handle, metadata) => {
             var type = compiler.GetReturnTypeForStruct(handle, callConv, out var kind);
 
@@ -84,6 +90,8 @@ internal static unsafe class StructReturnClassificationTests
     public static void NativePrimitiveMemberReturnsRequireIntrinsicStatusAndExactMetadataIdentity(
         string namespaceName, string name, bool intrinsic, bool primitive)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This classification uses the Windows AMD64 ABI.");
+
         WithCompiler(8, TYPE_GC_NONE, intrinsic, namespaceName, name, (compiler, handle, metadata) => {
             var type = compiler.GetReturnTypeForStruct(handle, CorInfoCallConvExtension.CMemberFunction, out var kind);
 
@@ -106,6 +114,8 @@ internal static unsafe class StructReturnClassificationTests
     public static void ReturnDescriptorsReuseClassificationAndDoNotQueryTheSizeTwice(
         int size, CorInfoGCType gcType, var_types expectedType, int registerCount)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "These return descriptors use the Windows AMD64 ABI.");
+
         WithCompiler(size, gcType, false, "Example", "Value", (compiler, handle, metadata) => {
             var descriptor = registerCount == 0 ? default : new ReturnTypeDesc();
 

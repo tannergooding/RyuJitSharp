@@ -17,6 +17,8 @@ internal static unsafe class CodeGenEpilogTests
     [Test]
     public static void StandardPopsRestoreRegistersInNativeAscendingOrder()
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 ABI behavior.");
+
         WithEpilog((_, codeGen) =>
         {
             codeGen.IsFramePointerUsed = false;
@@ -101,6 +103,8 @@ internal static unsafe class CodeGenEpilogTests
     [Test]
     public static void OsrEpilogRestoresAdditionalSavesBeforeTier0SavesAndFramePointer()
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 ABI behavior.");
+
         WithEpilog((compiler, codeGen) =>
         {
             var storage = stackalloc byte[PatchpointInfo.ComputeSize(1)];
@@ -129,6 +133,8 @@ internal static unsafe class CodeGenEpilogTests
     [TestCase(true, 64)]
     public static void LocallocAndEnCUseReportedFramePointerLeaBeforeCalleePops(bool enc, int leaDisplacement)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 ABI behavior.");
+
         WithEpilog((compiler, codeGen) =>
         {
             compiler.compLocallocUsed = !enc;

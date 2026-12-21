@@ -18,6 +18,7 @@ internal static unsafe class CodeGenPrologFrameSetupTests
     [Test]
     public static void VarargsHomesAllIncomingIntegerRegistersAboveTheReturnAddress()
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture requires the Windows AMD64 ABI.");
         WithProlog((_, codeGen) =>
         {
             codeGen.Emitter.spillIntArgRegsToShadowSlots();
@@ -123,6 +124,8 @@ internal static unsafe class CodeGenPrologFrameSetupTests
     [TestCase(true)]
     public static void IntegerPushesDescendAndExcludeTheSeparatelySavedFramePointer(bool framePointer)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 ABI behavior.");
+
         WithProlog((compiler, codeGen) =>
         {
             codeGen.IsFramePointerUsed = framePointer;
@@ -174,6 +177,7 @@ internal static unsafe class CodeGenPrologFrameSetupTests
     public static void FloatingSavesUseDescendingAlignedOffsetsWithoutWideningToYmm(
         bool framePointer, int integerSaves, int frameSize, int expectedOffset)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture requires the Windows AMD64 ABI.");
         WithProlog((compiler, codeGen) =>
         {
             codeGen.IsFramePointerUsed = framePointer;
@@ -195,6 +199,7 @@ internal static unsafe class CodeGenPrologFrameSetupTests
     [TestCase(true)]
     public static void FloatingRestoreUsesFramePointerOnlyForLocalloc(bool localloc)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture requires the Windows AMD64 ABI.");
         WithProlog((compiler, codeGen) =>
         {
             compiler.compLocallocUsed = localloc;

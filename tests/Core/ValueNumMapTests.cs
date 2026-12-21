@@ -428,7 +428,7 @@ internal static unsafe class ValueNumMapTests
                     (0x7f800000, "inf"), (unchecked((int)0xff800000), "-inf"),
                     (0x00000000, "0.000000"), (unchecked((int)0x80000000), "-0.000000"),
                     (0x7fc00001, "nan"), (unchecked((int)0xffc00001), "-nan"),
-                    (unchecked((int)0xffc00000), "-nan(ind)"),
+                    (unchecked((int)0xffc00000), Configuration.HOST_WINDOWS ? "-nan(ind)" : "-nan"),
                     (0x7f800001, "nan"), (unchecked((int)0xff800001), "-nan"),
                 ];
                 foreach (var (bits, text) in floats)
@@ -445,9 +445,9 @@ internal static unsafe class ValueNumMapTests
                     (0x7ff0000000000000, "inf"), (unchecked((long)0xfff0000000000000), "-inf"),
                     (0x0000000000000000, "0.000000"), (unchecked((long)0x8000000000000000), "-0.000000"),
                     (0x7ff8000000000001, "nan"), (unchecked((long)0xfff8000000000001), "-nan"),
-                    (unchecked((long)0xfff8000000000000), "-nan(ind)"),
-                    (0x7ff0000000000001, "nan(snan)"),
-                    (unchecked((long)0xfff0000000000001), "-nan(snan)"),
+                    (unchecked((long)0xfff8000000000000), Configuration.HOST_WINDOWS ? "-nan(ind)" : "-nan"),
+                    (0x7ff0000000000001, Configuration.HOST_WINDOWS ? "nan(snan)" : "nan"),
+                    (unchecked((long)0xfff0000000000001), Configuration.HOST_WINDOWS ? "-nan(snan)" : "-nan"),
                 ];
                 foreach (var (bits, text) in doubles)
                 {

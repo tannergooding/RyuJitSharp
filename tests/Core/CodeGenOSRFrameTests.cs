@@ -31,6 +31,8 @@ internal static unsafe class CodeGenOSRFrameTests
     public static void AdditionalSavesUseReservedTier0SlotsInDescendingRegisterOrder(
         bool framePointer, int firstOffset)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 ABI behavior.");
+
         WithOSRFrame(SRBM_EBP | SRBM_EBX, (compiler, codeGen) =>
         {
             codeGen.resetFramePointerUsedWritePhase();

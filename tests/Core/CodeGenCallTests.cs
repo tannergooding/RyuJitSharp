@@ -66,6 +66,11 @@ internal static unsafe class CodeGenCallTests
 
             codeGen.genCheckTailCallEpilogRegisters(call);
 
+            if (Configuration.UNIX_AMD64_ABI && reg is REG_X64_XMM6 or REG_X64_XMM8)
+            {
+                expectedAssertions = 0;
+            }
+
             Assert.That(context.Assertions, Is.EqualTo(expectedAssertions));
         });
     }
@@ -155,6 +160,7 @@ internal static unsafe class CodeGenCallTests
     [TestCase(true)]
     public static void NullChecksFollowArgumentPlacementAndPrecedeTransfers(bool tail)
     {
+        var argReg = Configuration.UNIX_AMD64_ABI ? REG_X64_RDI : REG_X64_RCX;
         EmitterCallInstructionTests.WithEmitter((compiler, codeGen) =>
         {
             var call = Call(TYP_VOID);
@@ -169,7 +175,7 @@ internal static unsafe class CodeGenCallTests
             };
             var arg = call.Args.PushBack(NewCallArg.CreateForPrimitive(argument));
             arg.AbiInfo = AbiPassingInformation.FromSegment(compiler, false,
-                AbiPassingSegment.InRegister(REG_X64_RCX, 0, 8));
+                AbiPassingSegment.InRegister(argReg, 0, 8));
             arg.EarlyNode = null;
             arg.LateNode = argument;
             call.Args.PushLateBack(arg);
@@ -180,10 +186,10 @@ internal static unsafe class CodeGenCallTests
             var descriptors = Descriptors(codeGen);
             instruction[] expected = tail ? [INS_mov, INS_cmp] : [INS_mov, INS_cmp, INS_call];
             Assert.That(descriptors.Select(id => id.idIns()), Is.EqualTo(expected));
-            Assert.That(descriptors[0].idReg1(), Is.EqualTo(REG_X64_RCX));
-            Assert.That(descriptors[1].idAddr().iiaAddrMode.amBaseReg, Is.EqualTo(REG_X64_RCX));
+            Assert.That(descriptors[0].idReg1(), Is.EqualTo(argReg));
+            Assert.That(descriptors[1].idAddr().iiaAddrMode.amBaseReg, Is.EqualTo(argReg));
             Assert.That(descriptors[1].idOpSize(), Is.EqualTo(emitAttr.EA_4BYTE));
-            Assert.That(codeGen.GCInfo.gcRegGCrefSetCur, Is.EqualTo(tail ? Mask(REG_X64_RCX) : default));
+            Assert.That(codeGen.GCInfo.gcRegGCrefSetCur, Is.EqualTo(tail ? Mask(argReg) : default));
         });
     }
 

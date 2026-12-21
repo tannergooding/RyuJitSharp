@@ -215,7 +215,8 @@ internal static unsafe class CodeGenNodeDispatchTests
             codeGen.genCodeForTreeNode(new GenTree(GT_START_PREEMPTGC, TYP_VOID));
 
             Assert.That(codeGen.GCInfo.gcRegGCrefSetCur, Is.EqualTo(RBM_RAX));
-            Assert.That(codeGen.GCInfo.gcRegByrefSetCur, Is.EqualTo(TestConfiguration.XarchRcxMask));
+            var expectedByrefs = Configuration.UNIX_AMD64_ABI ? TestConfiguration.XarchRcxMask | rsiMask : TestConfiguration.XarchRcxMask;
+            Assert.That(codeGen.GCInfo.gcRegByrefSetCur, Is.EqualTo(expectedByrefs));
             Assert.That(codeGen.Emitter.emitCurIG, Is.Not.SameAs(before));
             Assert.That(Descriptors(codeGen), Is.Empty);
         });

@@ -244,6 +244,8 @@ internal static class CodeGenRegisterArgumentTests
     [TestCase(TYP_DOUBLE, true)]
     public static void VarargsDuplicateAllFloatAbiRegistersAfterPlacement(var_types type, bool varargs)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 ABI behavior.");
+
         EmitterCallInstructionTests.WithEmitter((compiler, codeGen) =>
         {
             var call = new GenTreeCall(TYP_VOID);

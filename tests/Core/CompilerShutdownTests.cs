@@ -560,7 +560,8 @@ internal static unsafe class CompilerShutdownTests
                 if (canOpenXml)
                 {
                     Assert.That(text, Is.Empty);
-                    Assert.That(File.ReadAllText(path), Is.EqualTo("</Methods>\r\n</InlineForest>\r\n"));
+                    Assert.That(File.ReadAllText(path),
+                        Is.EqualTo($"</Methods>{Environment.NewLine}</InlineForest>{Environment.NewLine}"));
                 }
                 else
                 {

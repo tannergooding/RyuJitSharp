@@ -67,6 +67,7 @@ internal static unsafe class LinearScanRegisterWritebackTests
     [TestCase(false, true)]
     public static void WindowsAmd64CallsHaveNoIndexedReturnEvenWithAsyncOrSwift(bool async, bool swift)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture requires the Windows AMD64 ABI.");
         WithAllocator((compiler, _) => {
             var call = new GenTreeCall(TYP_STRUCT);
             if (async)

@@ -354,6 +354,10 @@ internal static class CodeGenStackArgumentTests
                     lvFramePointerBased = true, StackOffset = -256, RegNum = REG_X64_STK },
             ];
             compiler.lvaCount = 3;
+            compiler.info.compArgsCount = 1;
+            compiler.lvaParameterPassingInfo = [
+                AbiPassingInformation.FromSegment(compiler, false, AbiPassingSegment.OnStack(0, 0, 8)),
+            ];
             compiler.lvaOutgoingArgSpaceVar = 1;
             compiler.lvaParameterStackSize = 256;
             AllFloat(compiler) = SRBM_ALLFLOAT_INIT;

@@ -330,15 +330,23 @@ target hardware.
 | Windows | win-arm | 2505 | 280 | 0 |
 | Windows | win-arm64 | 6672 | 223 | 0 |
 | Ubuntu | linux-arm64 | 6691 | 222 | 0 |
-| Ubuntu | linux-loongarch64 | 1946 | 266 | 42 |
+| Ubuntu | linux-loongarch64 | 1988 | 266 | 0 |
 
-The remaining LoongArch64 failures are in `LoongArchRiscVLocalCodeGenTests`.
-Review stale exception expectations and the synthetic exception-target setup
-against the pinned native implementation. The Linux core suite also contains
-Windows-specific fixture assumptions. Release metadata snapshot checks passed
-for Windows x86 and ARM64.
+LoongArch64 call masks and target recording expectations were corrected against
+the pinned native implementation. The core audit also corrected synthetic
+return descriptors and platform-specific fixture assumptions. Release metadata
+snapshot checks passed for Windows x86 and ARM64.
+
+The Debug core suite reported 17512 passed, 223 skipped and zero failed on
+Windows x64, and 17184 passed, 161 skipped and zero failed on Ubuntu x64.
+Platform-inapplicable NUnit assumptions can be inconclusive and are excluded
+from the runner totals. These results do not establish runtime parity.
 
 To reproduce, run `dotnet test tests/Targets/RyuJitSharp.Target.UnitTests.csproj
 -c Debug -r win-x64 -p:TargetRuntimeIdentifier=win-arm64 -p:NuGetAudit=false`
 and substitute the target RID. On Ubuntu x64 use `-r linux-x64` and the
 Linux target RID. Preserve full test logs outside maintained documentation.
+For the core audit, run `dotnet test tests/Core/RyuJitSharp.UnitTests.csproj
+-c Debug -r linux-x64 -p:TargetRuntimeIdentifier=linux-x64 -p:NuGetAudit=false
+-p:RestoreIgnoreFailedSources=true` on Ubuntu. Substitute `win-x64` for both
+RIDs on Windows.

@@ -17,7 +17,7 @@ using BitVecOps = RyuJitSharp.BitSetOps<RyuJitSharp.BitVecTraits, RyuJitSharp.Bi
 namespace RyuJitSharp.UnitTests;
 
 [NonParallelizable]
-internal static class PhysicalPromotionTests
+internal static unsafe class PhysicalPromotionTests
 {
     [Test]
     public static void LowerBoundReturnsTheFirstEntryNotLessThanOffset()
@@ -565,6 +565,8 @@ internal static class PhysicalPromotionTests
             compiler.fgSequenceLocals(readStatement);
             compiler._dfsTree = compiler.fgComputeDfs();
 
+            compiler.compRetTypeDesc = new ReturnTypeDesc();
+            compiler.compRetTypeDesc.InitializeReturnType(compiler, TYP_VOID, default, default);
             var run = typeof(Compiler).GetMethod("PhysicalPromotionRunImplementation",
                 BindingFlags.Instance | BindingFlags.NonPublic)!;
             var result = (PhaseStatus)run.Invoke(compiler, null)!;
@@ -623,6 +625,8 @@ internal static class PhysicalPromotionTests
 
                 compiler._dfsTree = compiler.fgComputeDfs();
                 var initialLocalCount = compiler.lvaCount;
+                compiler.compRetTypeDesc = new ReturnTypeDesc();
+                compiler.compRetTypeDesc.InitializeReturnType(compiler, TYP_VOID, default, default);
                 var run = typeof(Compiler).GetMethod("PhysicalPromotion",
                     BindingFlags.Instance | BindingFlags.NonPublic)!;
                 Assert.That((PhaseStatus)run.Invoke(compiler, null)!, Is.EqualTo(expectedStatus));

@@ -881,8 +881,8 @@ internal static class ExtendedDefaultPolicyTests
         var asyncness = asyncCaller ? (asyncCall ? " ASYNC" : " SYNC") : "";
         var reason = InlineObservation.CALLEE_IS_NOINLINE.String;
         var expected = verbose
-            ? $"  [{Globals.FMT_INL_CTX(0)} IL=0009 TR=000012 06000042] [FAILED: callee: {reason}{asyncness}] <unknown>\r\n"
-            : $"  [FAILED: {reason}{asyncness}] <unknown>\r\n";
+            ? $"  [{Globals.FMT_INL_CTX(0)} IL=0009 TR=000012 06000042] [FAILED: callee: {reason}{asyncness}] <unknown>{Environment.NewLine}"
+            : $"  [FAILED: {reason}{asyncness}] <unknown>{Environment.NewLine}";
         Assert.That(output, Is.EqualTo(expected));
     }
 

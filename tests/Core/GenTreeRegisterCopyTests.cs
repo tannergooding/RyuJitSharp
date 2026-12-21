@@ -44,6 +44,7 @@ internal static unsafe class GenTreeRegisterCopyTests
     [Test]
     public static void WindowsAmd64CallCopiesItsOnlyReturnRegister()
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture requires the Windows AMD64 ABI.");
         WithCompiler(() => {
             Assert.That(MAX_RET_REG_COUNT, Is.EqualTo(1));
             var source = new GenTreeCall(TYP_INT) { RegNum = REG_RAX };
@@ -66,6 +67,7 @@ internal static unsafe class GenTreeRegisterCopyTests
     [TestCase(GT_RELOAD)]
     public static void WindowsAmd64CopyOrReloadRetainsItsIndexedRegister(genTreeOps oper)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture requires the Windows AMD64 ABI.");
         WithCompiler(() => {
             Assert.That(MAX_MULTIREG_COUNT, Is.EqualTo(2));
             var source = new GenTreeCopyOrReload(oper, TYP_INT, new GenTreeIntCon(TYP_INT, 1)) {

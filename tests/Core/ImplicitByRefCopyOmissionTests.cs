@@ -20,6 +20,8 @@ internal static unsafe class ImplicitByRefCopyOmissionTests
     [TestCase(true, true)]
     public static void MarksTheEffectiveLastUseAndReusesAbiClassification(bool comma, bool classified)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 ABI behavior.");
+
         WithCall(16, (compiler, call, local, arg) => {
             if (comma)
             {
@@ -74,6 +76,8 @@ internal static unsafe class ImplicitByRefCopyOmissionTests
     [Test]
     public static void RegisterPassedStructIsNotACopyOmissionCandidate()
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 ABI behavior.");
+
         WithCall(8, (compiler, call, _, arg) => {
             Append(compiler, call);
             Assert.That(MarkCandidates(compiler), Is.EqualTo(PhaseStatus.MODIFIED_NOTHING));
@@ -86,6 +90,8 @@ internal static unsafe class ImplicitByRefCopyOmissionTests
     [Test]
     public static void FindsNestedCallsUnderPrimitiveArguments()
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 ABI behavior.");
+
         WithCall(16, (compiler, inner, _, _) => {
             inner.Type = TYP_INT;
             var outer = compiler.gtNewCallNode(TYP_VOID, CT_USER_FUNC, null);
@@ -102,6 +108,8 @@ internal static unsafe class ImplicitByRefCopyOmissionTests
     [Test]
     public static void FieldReadsUseTheirOwningLocalDescriptor()
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 ABI behavior.");
+
         WithCall(16, (compiler, call, _, arg) => {
             var field = compiler.gtNewLclFldNode(TYP_STRUCT, 0, 0, compiler.lvaTable[0].Layout);
             field.Flags |= GTF_VAR_DEATH;

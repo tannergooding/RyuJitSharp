@@ -146,6 +146,7 @@ internal static unsafe class CodeGenPrologTests
     [Test]
     public static void VarargsShadowHomingPrecedesFramePointerPush()
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture requires the Windows AMD64 ABI.");
         WithRoot((compiler, codeGen) =>
         {
             compiler.info.compIsVarArgs = true;

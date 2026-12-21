@@ -32,7 +32,7 @@ internal static unsafe class StructCallLoweringTests
             Assert.That(call._returnType, Is.EqualTo(TYP_STRUCT));
             Assert.That((nint)call.RetClsHnd, Is.EqualTo((nint)handle));
             Assert.That(block.LastNode, Is.SameAs(call));
-            Assert.That(((ClassInfo*)handle)->DescriptorQueries, Is.EqualTo(2));
+            Assert.That(((ClassInfo*)handle)->DescriptorQueries, Is.EqualTo(1));
         });
     }
 
@@ -48,6 +48,7 @@ internal static unsafe class StructCallLoweringTests
         WithCompiler(size, gcType, (compiler, block, lowering, handle) => {
             var argumentNode = compiler.gtNewIconNode(TYP_INT, 42);
             var call = CreateCall(handle);
+            call._returnTypeDesc.InitializeReturnType(compiler, expectedType, default, default);
             var argument = call.Args.PushBack(NewCallArg.CreateForPrimitive(argumentNode));
             call._directCallAddress = (void*)0x5678;
             call.IsUnusedValue = true;
@@ -92,6 +93,7 @@ internal static unsafe class StructCallLoweringTests
     {
         WithCompiler(size, TYPE_GC_NONE, (compiler, block, lowering, handle) => {
             var call = CreateCall(handle);
+            call._returnTypeDesc.InitializeReturnType(compiler, size <= 4 ? TYP_INT : TYP_LONG, default, default);
             var layout = compiler.lvaTable[1].Layout;
             assert(layout is not null);
             GenTree? address = null;
@@ -163,6 +165,7 @@ internal static unsafe class StructCallLoweringTests
         WithCompiler(8, TYPE_GC_NONE, (compiler, block, lowering, handle) => {
             var address = compiler.gtNewLclvNode(TYP_BYREF, 0);
             var call = CreateCall(handle, TYP_SIMD8);
+            call._returnTypeDesc.InitializeReturnType(compiler, TYP_LONG, default, default);
             var store = new GenTreeStoreInd(TYP_SIMD8, address, call) {
                 Flags = GTF_ASG | GTF_IND_VOLATILE | GTF_IND_UNALIGNED,
             };
@@ -191,6 +194,7 @@ internal static unsafe class StructCallLoweringTests
         WithCompiler(8, gcType, (compiler, block, lowering, handle) => {
             var address = compiler.gtNewLclvNode(TYP_BYREF, 0);
             var call = CreateCall(handle);
+            call._returnTypeDesc.InitializeReturnType(compiler, storeType, default, default);
             call._callType = CT_HELPER;
             call._callMethHnd = Compiler.eeFindHelper(CorInfoHelpFunc.CORINFO_HELP_BOX);
             var store = new GenTreeStoreInd(storeType, address, call);
@@ -215,6 +219,7 @@ internal static unsafe class StructCallLoweringTests
     {
         WithCompiler(8, TYPE_GC_NONE, (compiler, block, lowering, handle) => {
             var call = CreateCall(handle, TYP_SIMD8);
+            call._returnTypeDesc.InitializeReturnType(compiler, TYP_LONG, default, default);
             GenTree owner;
             if (fieldList)
             {
@@ -250,6 +255,7 @@ internal static unsafe class StructCallLoweringTests
     {
         WithCompiler(8, TYPE_GC_NONE, (compiler, block, lowering, handle) => {
             var call = CreateCall(handle, TYP_SIMD8);
+            call._returnTypeDesc.InitializeReturnType(compiler, TYP_LONG, default, default);
             var independentNode = compiler.gtNewIconNode(TYP_INT, 7);
             independentNode.IsUnusedValue = true;
             var intrinsic = new GenTreeHWIntrinsic(TYP_FLOAT, NamedIntrinsic.NI_Vector_ToScalar, TYP_FLOAT, 8, call) {

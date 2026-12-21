@@ -215,6 +215,7 @@ internal static unsafe class EmitterCallInstructionTests
     {
         WithEmitter((compiler, codeGen) =>
         {
+            large |= Configuration.MULTIREG_HAS_SECOND_GC_RET;
             var parameters = Parameters(compiler, type);
             parameters.argSize = args * sizeof(nint);
             parameters.hasAsyncRet = asyncReturn;
@@ -234,7 +235,8 @@ internal static unsafe class EmitterCallInstructionTests
                 Assert.That(CallView.AsyncReturn(id), Is.EqualTo(asyncReturn));
                 Assert.That(CallView.Displacement(id), Is.EqualTo((nint)0));
             }
-            Assert.That(ThisRefs(codeGen.Emitter), Is.EqualTo(regMask.SRBM_NONE));
+            var expectedRefs = Configuration.MULTIREG_HAS_SECOND_GC_RET ? SRBM_X64_RDX : SRBM_NONE;
+            Assert.That(ThisRefs(codeGen.Emitter), Is.EqualTo(expectedRefs));
         });
     }
 
@@ -248,6 +250,8 @@ internal static unsafe class EmitterCallInstructionTests
     [TestCase(REG_X64_R15, 0u, 8u)]
     public static void SmallCallsEncodeAllWindowsCalleeSavedGcRegisters(regNumber reg, uint reg1, uint reg2)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows callee-saved registers.");
+
         WithEmitter((compiler, codeGen) =>
         {
             var parameters = Parameters(compiler, EC_FUNC_TOKEN);
@@ -367,6 +371,11 @@ internal static unsafe class EmitterCallInstructionTests
     public static void SpecialHelperKillMasksPreserveOnlyTheNativeGcRegisters(
         CorInfoHelpFunc helper, regNumber reg, bool preserved, bool noGc)
     {
+        if (Configuration.UNIX_AMD64_ABI && helper == CORINFO_HELP_PROF_FCN_ENTER && reg == REG_X64_RCX)
+        {
+            preserved = true;
+        }
+
         WithEmitter((compiler, codeGen) =>
         {
             var parameters = Parameters(compiler, EC_FUNC_TOKEN);

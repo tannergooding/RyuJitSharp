@@ -264,12 +264,13 @@ internal static unsafe class RegisterTrackingTests
             registers.rsSetRegsModified(modified);
             registers.rsSetRegsModified(new regMaskTP(SRBM_X64_RBX), suppressDump: true);
 
+            var savedFloat = Configuration.UNIX_AMD64_ABI ? RBM_NONE : new regMaskTP(SRBM_XMM6);
             Assert.That(registers.rsGetModifiedRegsMask(), Is.EqualTo(modified));
             Assert.That(registers.rsGetModifiedCalleeSavedRegsMask(),
-                Is.EqualTo(new regMaskTP(SRBM_X64_RBX | SRBM_XMM6)));
+                Is.EqualTo(new regMaskTP(SRBM_X64_RBX) | savedFloat));
             Assert.That(registers.rsGetModifiedIntCalleeSavedRegsMask(), Is.EqualTo(new regMaskTP(SRBM_X64_RBX)));
             Assert.That(registers.rsGetModifiedOsrIntCalleeSavedRegsMask(), Is.EqualTo(new regMaskTP(SRBM_X64_RBX)));
-            Assert.That(registers.rsGetModifiedFltCalleeSavedRegsMask(), Is.EqualTo(new regMaskTP(SRBM_XMM6)));
+            Assert.That(registers.rsGetModifiedFltCalleeSavedRegsMask(), Is.EqualTo(savedFloat));
             Assert.That(registers.rsRegsModified(new regMaskTP(SRBM_X64_RBX)), Is.True);
             Assert.That(registers.rsRegsModified(new regMaskTP(SRBM_X64_RCX)), Is.False);
 

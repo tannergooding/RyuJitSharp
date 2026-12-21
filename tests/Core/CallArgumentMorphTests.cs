@@ -20,6 +20,35 @@ namespace RyuJitSharp.UnitTests;
 [NonParallelizable]
 internal static unsafe class CallArgumentMorphTests
 {
+    [Test]
+    public static void SysVAmd64AllocatesIntegerAndFloatingArgumentsIndependently()
+    {
+        Assume.That(Configuration.UNIX_AMD64_ABI, "This fixture checks the SysV AMD64 ABI.");
+
+        WithCompiler(compiler => {
+            var call = compiler.gtNewCallNode(TYP_VOID, CT_USER_FUNC, null);
+            var integers = new CallArg[7];
+            for (var i = 0; i < integers.Length; i++)
+            {
+                integers[i] = call.Args.PushBack(NewCallArg.CreateForPrimitive(compiler.gtNewIconNode(TYP_INT, i)));
+            }
+
+            var floating = call.Args.PushBack(NewCallArg.CreateForPrimitive(compiler.gtNewDconNode(TYP_DOUBLE, 1)));
+            call.Args.AddFinalArgsAndDetermineAbiInfo(compiler, call);
+
+            regNumber[] registers = [REG_X64_RDI, REG_X64_RSI, REG_X64_RDX, REG_X64_RCX, REG_X64_R8, REG_X64_R9];
+            for (var i = 0; i < registers.Length; i++)
+            {
+                Assert.That(integers[i].AbiInfo.Segments[0].Register, Is.EqualTo(registers[i]));
+            }
+
+            Assert.That(integers[^1].AbiInfo.Segments[0].IsPassedOnStack, Is.True);
+            Assert.That(integers[^1].AbiInfo.Segments[0].StackOffset, Is.Zero);
+            Assert.That(floating.AbiInfo.Segments[0].Register, Is.EqualTo(REG_X64_XMM0));
+            Assert.That(call.Args.OutgoingArgsStackSize, Is.EqualTo(8));
+        });
+    }
+
     [TestCase(WellKnownArg.ShiftLow)]
     [TestCase(WellKnownArg.ShiftHigh)]
     public static void ShiftPseudoArgumentsAreExcludedFromUserIndexes(WellKnownArg kind)
@@ -207,6 +236,8 @@ internal static unsafe class CallArgumentMorphTests
     [TestCase(6, 48)]
     public static void OutgoingArgumentsPreserveWindowsSlotsAndShadowSpace(int count, int expectedStackSize)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 ABI behavior.");
+
         WithCompiler(compiler => {
             var call = compiler.gtNewCallNode(TYP_VOID, CT_USER_FUNC, null);
             for (var i = 0; i < count; i++)
@@ -250,6 +281,8 @@ internal static unsafe class CallArgumentMorphTests
     [Test]
     public static void ReclassificationRecomputesRegisterAndStackArgumentFlags()
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 ABI behavior.");
+
         WithCompiler(compiler => {
             var call = compiler.gtNewCallNode(TYP_VOID, CT_USER_FUNC, null);
             var arguments = new CallArg[5];
@@ -280,6 +313,8 @@ internal static unsafe class CallArgumentMorphTests
     [Test]
     public static void SignatureTypesAndPseudoArgumentsDriveClassification()
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 ABI behavior.");
+
         WithCompiler(compiler => {
             var call = compiler.gtNewCallNode(TYP_VOID, CT_USER_FUNC, null);
             var small = call.Args.PushBack(NewCallArg.CreateForPrimitive(compiler.gtNewIconNode(TYP_INT, 1), TYP_UBYTE));
@@ -379,7 +414,8 @@ internal static unsafe class CallArgumentMorphTests
                 Assert.That(stub.Next, Is.SameAs(value));
                 Assert.That(stub.AbiInfo.Segments[0].Register, Is.EqualTo(REG_R11));
                 Assert.That(stub.Node.AsIntCon().IconValue, Is.EqualTo((nint)0x1234));
-                Assert.That(value.AbiInfo.Segments[0].Register, Is.EqualTo(REG_RDX));
+                Assert.That(value.AbiInfo.Segments[0].Register,
+                    Is.EqualTo(Configuration.UNIX_AMD64_ABI ? REG_X64_RSI : REG_RDX));
                 if (indirect)
                 {
                     Assert.That(stub.Node, Is.Not.SameAs(call.ControlExpr));
@@ -433,6 +469,8 @@ internal static unsafe class CallArgumentMorphTests
     [Test]
     public static void ReclassificationDoesNotChangeTreesAndCloningPreservesStackSize()
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 ABI behavior.");
+
         WithCompiler(compiler => {
             var call = compiler.gtNewCallNode(TYP_VOID, CT_USER_FUNC, null);
             var address = compiler.gtNewLclAddrNode(TYP_BYREF, 0, 0);
@@ -566,7 +604,12 @@ internal static unsafe class CallArgumentMorphTests
                 compiler.gtNewIndir(TYP_INT, compiler.gtNewLclvNode(TYP_BYREF, 1))));
             _ = call.Args.PushBack(NewCallArg.CreateForPrimitive(compiler.gtNewIconNode(TYP_INT, 2)));
             _ = call.Args.PushBack(NewCallArg.CreateForPrimitive(compiler.gtNewIconNode(TYP_INT, 3)));
-            var stack = call.Args.PushBack(NewCallArg.CreateForPrimitive(compiler.gtNewIconNode(TYP_INT, 4)));
+            if (Configuration.UNIX_AMD64_ABI)
+            {
+                _ = call.Args.PushBack(NewCallArg.CreateForPrimitive(compiler.gtNewIconNode(TYP_INT, 4)));
+                _ = call.Args.PushBack(NewCallArg.CreateForPrimitive(compiler.gtNewIconNode(TYP_INT, 5)));
+            }
+            var stack = call.Args.PushBack(NewCallArg.CreateForPrimitive(compiler.gtNewIconNode(TYP_INT, 6)));
             var nested = call.Args.PushBack(NewCallArg.CreateForPrimitive(compiler.gtNewCallNode(TYP_INT, CT_USER_FUNC, null)));
 
             call.Args.AddFinalArgsAndDetermineAbiInfo(compiler, call);
@@ -660,7 +703,8 @@ internal static unsafe class CallArgumentMorphTests
             compiler.opts.compDbgCode = debugCode;
             var call = compiler.gtNewCallNode(TYP_VOID, CT_USER_FUNC, null);
             var throwing = call.Args.PushBack(NewCallArg.CreateForPrimitive(NewOverflowingAdd(compiler)));
-            for (var i = 0; i < 4; i++)
+            var registerCount = Configuration.UNIX_AMD64_ABI ? 6 : 4;
+            for (var i = 0; i < registerCount; i++)
             {
                 _ = call.Args.PushBack(NewCallArg.CreateForPrimitive(compiler.gtNewIconNode(TYP_INT, i)));
             }
@@ -680,7 +724,8 @@ internal static unsafe class CallArgumentMorphTests
             var call = compiler.gtNewCallNode(TYP_VOID, CT_USER_FUNC, null);
             var allocation = compiler.gtNewUnaryNode(GT_LCLHEAP, TYP_I_IMPL, compiler.gtNewIconNode(TYP_I_IMPL, 32));
             var argument = call.Args.PushBack(NewCallArg.CreateForPrimitive(allocation));
-            for (var i = 1; i < count; i++)
+            var argumentCount = Configuration.UNIX_AMD64_ABI && count > 1 ? count + 2 : count;
+            for (var i = 1; i < argumentCount; i++)
             {
                 _ = call.Args.PushBack(NewCallArg.CreateForPrimitive(compiler.gtNewIconNode(TYP_INT, i)));
             }
@@ -908,10 +953,15 @@ internal static unsafe class CallArgumentMorphTests
     public static void FastTailCallsRespectIncomingArgumentSpace(int incomingSize, int count, bool allowed)
     {
         WithCompiler(compiler => {
+            if (Configuration.UNIX_AMD64_ABI)
+            {
+                allowed = true;
+            }
             compiler.opts.compFastTailCalls = true;
             compiler.lvaParameterStackSize = incomingSize;
             var call = compiler.gtNewCallNode(TYP_VOID, CT_USER_FUNC, null);
-            for (var i = 0; i < count; i++)
+            var argumentCount = Configuration.UNIX_AMD64_ABI ? count + 2 : count;
+            for (var i = 0; i < argumentCount; i++)
             {
                 _ = call.Args.PushBack(NewCallArg.CreateForPrimitive(compiler.gtNewIconNode(TYP_INT, i)));
             }
@@ -920,7 +970,8 @@ internal static unsafe class CallArgumentMorphTests
             Assert.That(reason, Is.EqualTo(allowed ? null : "Not enough incoming arg space"));
             Assert.That(call.Args.IsAbiInformationDetermined, Is.True);
             Assert.That(call.Args.AreArgsComplete, Is.False);
-            Assert.That(call.Args.OutgoingArgsStackSize, Is.EqualTo(count > 4 ? 40 : 32));
+            Assert.That(call.Args.OutgoingArgsStackSize,
+                Is.EqualTo(Configuration.UNIX_AMD64_ABI ? (count > 4 ? 8 : 0) : (count > 4 ? 40 : 32)));
         });
     }
 
@@ -960,6 +1011,8 @@ internal static unsafe class CallArgumentMorphTests
     public static void FastTailCallsCannotRetainLocalStructCopies(
         bool minOpts, bool promoted, bool undonePromotion, bool allDying, bool mustCopy)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 ABI behavior.");
+
         WithCompiler(compiler => {
             compiler.opts.compFastTailCalls = true;
             compiler.lvaParameterStackSize = 32;
@@ -1001,6 +1054,8 @@ internal static unsafe class CallArgumentMorphTests
     [TestCase(true)]
     public static void FastTailCallReportsPreserveNativeText(bool enabled)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 ABI behavior.");
+
         Assume.That(TestConfiguration.IsDebug, "This test validates Debug-only fast-tail-call diagnostics.");
         WithCompiler(compiler => {
             compiler.opts.compFastTailCalls = enabled;

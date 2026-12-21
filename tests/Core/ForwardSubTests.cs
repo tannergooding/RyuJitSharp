@@ -343,6 +343,8 @@ internal static unsafe class ForwardSubTests
         compiler.info.compMethodInfo = &methodInfo;
         compiler.info.compIsStatic = true;
         compiler.info.compRetBuffArg = BAD_VAR_NUM;
+        compiler.compRetTypeDesc = new ReturnTypeDesc();
+        compiler.compRetTypeDesc.InitializeReturnType(compiler, TYP_VOID, default, default);
         TestConfiguration.SetCompilerFullName(compiler, nameof(ForwardSubTests));
         TestConfiguration.EnableSafeBasicBlockCreation(compiler);
         compiler.compHndBBtab = [];

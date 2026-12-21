@@ -35,6 +35,8 @@ internal static unsafe class ThreadLocalExpansionTests
     [TestCase(CORINFO_HELP_GETDYNAMIC_GCTHREADSTATIC_BASE_OPTIMIZED)]
     public static void CoreClrChecksIndexAndCachedBlockBeforeOriginalHelper(CorInfoHelpFunc helper)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 TLS expansion.");
+
         WithCompiler(false, (compiler, entry, body) =>
         {
             var call = NewCall(compiler, helper);
@@ -98,6 +100,8 @@ internal static unsafe class ThreadLocalExpansionTests
     [TestCase(-1, 0x10000002FL)]
     public static void CoreClrOptimized2ComputesBaseWithoutFallback(int typeIndex, long expectedOffset)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 TLS expansion.");
+
         WithCompiler(false, (compiler, _, body) =>
         {
             var call = NewCall(compiler, CORINFO_HELP_GETDYNAMIC_NONGCTHREADSTATIC_BASE_NOCTOR_OPTIMIZED2,
@@ -125,6 +129,8 @@ internal static unsafe class ThreadLocalExpansionTests
     [Test]
     public static void CoreClrZeroTlsIndexDoesNotInsertModuleSlot()
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 TLS expansion.");
+
         WithCompiler(false, (compiler, entry, body) =>
         {
             s_tlsIndex = 0;
@@ -142,6 +148,8 @@ internal static unsafe class ThreadLocalExpansionTests
     [Test]
     public static void MetadataOffsetsUseNativeUnsignedWidth()
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 TLS expansion.");
+
         WithCompiler(false, (compiler, entry, body) =>
         {
             s_baseOffset = unchecked((int)0x80000030);
@@ -171,6 +179,8 @@ internal static unsafe class ThreadLocalExpansionTests
     [Test]
     public static void NativeAotReadsRelocatableRootAndCallsSlowPathOnCacheMiss()
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 TLS expansion.");
+
         WithCompiler(true, (compiler, entry, body) =>
         {
             var call = NewCall(compiler, CORINFO_HELP_READYTORUN_THREADSTATIC_BASE_NOCTOR);
@@ -316,6 +326,8 @@ internal static unsafe class ThreadLocalExpansionTests
     [TestCase(true)]
     public static void NestedCallSpillsEarlierEffectsBeforeTlsGuard(bool nativeAot)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture checks Windows AMD64 TLS expansion.");
+
         WithCompiler(nativeAot, (compiler, entry, body) =>
         {
             var helper = nativeAot ? CORINFO_HELP_READYTORUN_THREADSTATIC_BASE_NOCTOR

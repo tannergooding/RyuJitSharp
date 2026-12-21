@@ -19,6 +19,13 @@ namespace RyuJitSharp.UnitTests;
 [NonParallelizable]
 internal static unsafe class GcInfoTableEncodingTests
 {
+    [SetUp]
+    public static void RequireModernGcEncoding()
+    {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI || Configuration.TARGET_WASM,
+            "Modern GC encoding requires Windows AMD64 or WebAssembly.");
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public static void HeaderRecordsInterruptibilityWithUnsignedWrap(bool interruptible)
@@ -97,6 +104,7 @@ internal static unsafe class GcInfoTableEncodingTests
     [TestCase(3u, GC_SLOT_INTERIOR | GC_SLOT_PINNED)]
     public static void TrackedLifetimesRetainSignedOffsetsFlagsAndEndpoints(uint offsetFlags, GcSlotFlags expected)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture requires the Windows AMD64 ABI.");
         CodeGenSpillVariableTests.WithCompiler(TYP_INT, REG_RAX, (_, codeGen, _) =>
         {
             codeGen.GCInfo.gcVarPtrList = new GCInfo.varPtrDsc
@@ -129,6 +137,7 @@ internal static unsafe class GcInfoTableEncodingTests
     [Test]
     public static void PinnedUntrackedByrefLocalHasNoLifetimeTransitions()
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture requires the Windows AMD64 ABI.");
         CodeGenSpillVariableTests.WithCompiler(TYP_BYREF, REG_RAX, (compiler, codeGen, _) =>
         {
             compiler.lvaTable[0].lvTracked = false;
@@ -154,6 +163,7 @@ internal static unsafe class GcInfoTableEncodingTests
     [Test]
     public static void FilterPinsOnlyItsOverlappingTrackedLifetime()
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture requires the Windows AMD64 ABI.");
         CodeGenSpillVariableTests.WithCompiler(TYP_INT, REG_RAX, (compiler, codeGen, _) =>
         {
             var filterGroup = new insGroup { igOffs = 4 };
@@ -209,6 +219,7 @@ internal static unsafe class GcInfoTableEncodingTests
     [Test]
     public static void FramePointerCallSitesPublishInstructionStartsSizesAndRegisterLifetimes()
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture requires the Windows AMD64 ABI.");
         CodeGenSpillVariableTests.WithCompiler(TYP_INT, REG_RAX, (_, codeGen, _) =>
         {
             codeGen.GCInfo.gcCallDescAppend(13, 5, SRBM_RBX, SRBM_NONE, 0, 0, 0);
@@ -239,6 +250,7 @@ internal static unsafe class GcInfoTableEncodingTests
     [Test]
     public static void FullyInterruptibleOutgoingByrefDiesAtKillAndSkipsProlog()
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture requires the Windows AMD64 ABI.");
         CodeGenSpillVariableTests.WithCompiler(TYP_INT, REG_RAX, (_, codeGen, _) =>
         {
             codeGen.Interruptible = true;

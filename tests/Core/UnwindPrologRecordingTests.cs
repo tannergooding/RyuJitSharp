@@ -127,6 +127,8 @@ internal static class UnwindPrologRecordingTests
     [TestCase(REG_X64_XMM6, 0x80000u)]
     public static void SavedRegistersUseNearAndFarWidths(regNumber reg, uint offset)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "These widths describe Windows unwind codes.");
+
         WithProlog((compiler, codeGen) =>
         {
             CurrentSize(codeGen.Emitter) = 19;

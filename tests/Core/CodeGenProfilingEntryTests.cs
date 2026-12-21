@@ -37,6 +37,7 @@ internal static unsafe class CodeGenProfilingEntryTests
     [TestCase(true)]
     public static void EntryHomesRegisterArgumentsCallsProfilerAndReloadsInNativeOrder(bool indirect)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture requires the Windows AMD64 ABI.");
         WithEntry((compiler, codeGen) =>
         {
             ConfigureArguments(compiler, [
@@ -93,6 +94,7 @@ internal static unsafe class CodeGenProfilingEntryTests
     public static void VarargsReuseHomedArgumentsAndRestoreFloatingIntegerShadow(
         var_types type, emitAttr width)
     {
+        Assume.That(Configuration.WINDOWS_AMD64_ABI, "This fixture requires the Windows AMD64 ABI.");
         WithEntry((compiler, codeGen) =>
         {
             ConfigureArguments(compiler, [(type, REG_X64_XMM0), (TYP_LONG, REG_X64_RDX)]);
@@ -138,7 +140,10 @@ internal static unsafe class CodeGenProfilingEntryTests
 
             codeGen.genProfilingEnterCallback(scratch, ref zeroed);
 
-            Assert.That(zeroed, Is.EqualTo(remainsZero));
+            var expected = Configuration.UNIX_AMD64_ABI
+                ? scratch is not (REG_X64_RAX or REG_X64_R11)
+                : remainsZero;
+            Assert.That(zeroed, Is.EqualTo(expected));
             Assert.That(Descriptors(codeGen).Last().idIns(), Is.EqualTo(INS_call));
         });
     }

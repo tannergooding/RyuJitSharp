@@ -285,7 +285,10 @@ internal static unsafe class LinearScanReferenceAssociationTests
                 compiler.dumpRegMask(new regMaskTP(SRBM_X64_RAX, SRBM_X64_K7));
             });
 
-            Assert.That(text, Is.EqualTo("[allInt][allIntButFP][allFloat][allMask][k7][rax k7]"));
+            var expected = Configuration.UNIX_AMD64_ABI
+                ? "[allInt][allInt][allFloat][allMask][k7][rax k7]"
+                : "[allInt][allIntButFP][allFloat][allMask][k7][rax k7]";
+            Assert.That(text, Is.EqualTo(expected));
         });
     }
 
