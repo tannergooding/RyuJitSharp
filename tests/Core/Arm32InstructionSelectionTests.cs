@@ -137,6 +137,6 @@ internal static class Arm32InstructionSelectionTests
     private static extern bool InstructionWithConstant(CodeGen codeGen, instruction ins, emitAttr attr,
         regNumber reg1, regNumber reg2, nint imm, regNumber tmpReg, insFlags flags);
 
-    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "genStackPointerAdjustment")]
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "genStackPointerAdjustmentArm")]
     private static extern bool StackPointerAdjustment(CodeGen codeGen, nint spDelta, regNumber tmpReg);
 }

@@ -15,7 +15,8 @@ internal static class Arm64SimdTypeSizeUtilityTests
         Assume.That(Configuration.FEATURE_SIMD && Configuration.TARGET_ARM64);
 
         var getterReturnType = typeof(GenTreeVecCon).GetProperty(nameof(GenTreeVecCon.SimdVal))?.GetMethod?.ReturnType;
-        Assert.That(getterReturnType, Is.EqualTo(typeof(simd32_t).MakeByRefType()));
+        Assert.That(getterReturnType, Is.EqualTo(typeof(simd64_t).MakeByRefType()));
+        Assert.That(Globals.SimdStorageSize, Is.EqualTo(32));
     }
 
     [TestCase(TYP_BYTE, TYP_UBYTE)]

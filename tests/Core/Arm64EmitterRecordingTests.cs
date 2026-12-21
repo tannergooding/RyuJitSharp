@@ -1105,7 +1105,7 @@ internal static unsafe class Arm64EmitterRecordingTests
         Assert.That(atomic.idReg2(), Is.EqualTo(REG_ARM64_ZR));
         Assert.That(atomic.idReg3(), Is.EqualTo(REG_ARM64_R20));
 
-        RecordRegistersWithFlags(emitter, INS_neg, EA_8BYTE, REG_ARM64_R19, REG_ARM64_R20, insFlags.INS_FLAGS_DONT_CARE);
+        RecordRegisters(emitter, INS_neg, EA_8BYTE, REG_ARM64_R19, REG_ARM64_R20, INS_OPTS_NONE, INS_SCALABLE_OPTS_NONE);
         var unary = LastInstruction(emitter) ?? throw new AssertionException("No flags-forwarded pair was recorded.");
         Assert.That(unary.idInsFmt(), Is.EqualTo(IF_ARM64_DR_2E));
         Assert.That(GroupSize(emitter), Is.EqualTo(8));
@@ -1161,10 +1161,6 @@ internal static unsafe class Arm64EmitterRecordingTests
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "emitIns_R_R_RArm64")]
     private static extern void RecordThree(Emitter emitter, instruction ins, emitAttr size,
         regNumber reg1, regNumber reg2, regNumber reg3, insOpts opt, insScalableOpts sopt);
-
-    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "emitIns_R_R")]
-    private static extern void RecordRegistersWithFlags(Emitter emitter, instruction ins, emitAttr size,
-        regNumber reg1, regNumber reg2, insFlags flags);
 
     [TestCase(INS_extr, EA_8BYTE, false, 63, INS_OPTS_NONE, IF_ARM64_DR_3E)]
     [TestCase(INS_and, EA_8BYTE, false, 0, INS_OPTS_NONE, IF_ARM64_DR_3A)]
@@ -2536,7 +2532,7 @@ internal static unsafe class Arm64EmitterRecordingTests
         var emitter = CreateConstantEmitter();
         var tree = new GenTreeVecCon(type);
         tree.SimdVal.AsSpan<uint>().Fill(0x12);
-        tree.SimdVal.u32[type == var_types.TYP_SIMD8 ? 1 : 3] = 0x13;
+        tree.SimdVal.u32[type == var_types.TYP_SIMD8 ? 1 : type == var_types.TYP_SIMD12 ? 2 : 3] = 0x13;
         var codeGen = EmitterCodeGen(emitter);
         codeGen.InternalRegisters.Add(tree, new regMaskTP(REG_ARM64_R3.SingleTypeMask));
         var targetType = type == var_types.TYP_SIMD8 ? type : var_types.TYP_SIMD16;

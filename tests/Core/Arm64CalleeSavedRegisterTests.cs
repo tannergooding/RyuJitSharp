@@ -89,7 +89,7 @@ internal static unsafe class Arm64CalleeSavedRegisterTests
             Assert.That(s_assertions, Has.Count.EqualTo(expectedAssertions));
             if (expectedAssertions != 0)
             {
-                Assert.That(s_assertions[0].Contains("SRBM_INT_CALLEE_SAVED", StringComparison.Ordinal),
+                Assert.That(s_assertions[0].Contains("intCalleeSavedMask", StringComparison.Ordinal),
                     Is.EqualTo(expectedCalleeSavedAssertion));
             }
 

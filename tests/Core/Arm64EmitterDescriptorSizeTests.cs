@@ -117,22 +117,17 @@ internal static class Arm64EmitterDescriptorSizeTests
     [TestCase(true, 80)]
     public static void CallsUseTheirNativePayloadSize(bool large, int expected)
     {
-        if (large && !Configuration.TARGET_WINDOWS)
-        {
-            Assert.Ignore("The large-call descriptor uses the Windows ARM64 layout.");
-        }
-
         var descriptor = Descriptor(INS_blr, IF_ARM64_BR_1B);
         if (large)
         {
             descriptor.idSetIsLargeCall();
         }
 
-        Assert.That(Size(CreateEmitter(), descriptor), Is.EqualTo(expected));
+        Assert.That(Size(CreateEmitter(), descriptor), Is.EqualTo(large && !Configuration.TARGET_WINDOWS ? 72 : expected));
     }
 
     [Test]
-    public static void FatCallLayoutRemainsAnExplicitDependency()
+    public static void FatCallLayoutUsesTheTargetAbi()
     {
         if (Configuration.TARGET_WINDOWS)
         {
@@ -142,7 +137,7 @@ internal static class Arm64EmitterDescriptorSizeTests
         var descriptor = Descriptor(INS_blr, IF_ARM64_BR_1B);
         descriptor.idSetIsLargeCall();
 
-        _ = Assert.Throws<PlatformNotSupportedException>(() => Size(CreateEmitter(), descriptor));
+        Assert.That(Size(CreateEmitter(), descriptor), Is.EqualTo(72));
     }
 
     [TestCase(IF_ARM64_LABEL)]

@@ -172,6 +172,18 @@ internal static unsafe class InstructionSetOrdinalMappingTests
     [Test]
     public static void NativeAliasesMatchActiveTargetOrdinals()
     {
+        if (Configuration.TARGET_ARM || Configuration.TARGET_LOONGARCH64)
+        {
+            foreach (var instructionSet in Enum.GetValues<ManagedInstructionSet>())
+            {
+                if (instructionSet is not (InstructionSet_ILLEGAL or InstructionSet_Vector or InstructionSet_NONE))
+                {
+                    Assert.That(Globals.TryGetNativeInstructionSetOrdinal(instructionSet, out _), Is.False);
+                }
+            }
+            return;
+        }
+
         var targetPrefix = Configuration.TARGET_XARCH ? "XARCH"
             : Configuration.TARGET_ARM64 ? "ARM64"
             : Configuration.TARGET_RISCV64 ? "RISCV64"

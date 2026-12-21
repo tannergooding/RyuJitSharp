@@ -40,7 +40,7 @@ internal static class Arm32InstructionFormatTests
                     continue;
                 }
 
-                var ins = (instruction)ordinal;
+                var ins = InstructionOrdinalMaps.GetInstructionFromNativeOrdinal(ordinal);
                 Assert.That(Format(codeGen.Emitter, ins), Is.EqualTo(expectedFormat), $"{ins}");
             }
         });
@@ -90,12 +90,12 @@ internal static class Arm32InstructionFormatTests
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "emitCurIGsize")]
     private static extern ref int InstructionGroupSize(Emitter emitter);
 
-    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "emitInsFormat")]
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "emitInsFormatArm32")]
     private static extern Emitter.insFormat Format(Emitter emitter, instruction ins);
 
     [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "emitInsSize")]
     private static extern Emitter.insSize InstructionSize(Emitter? emitter, Emitter.insFormat format);
 
-    [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "get_s_instructionFormats")]
+    [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "get_s_armInstructionFormats")]
     private static extern ReadOnlySpan<Emitter.insFormat> InstructionFormats(Emitter? emitter);
 }

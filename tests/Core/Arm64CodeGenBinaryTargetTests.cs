@@ -246,6 +246,7 @@ internal static unsafe class Arm64CodeGenBinaryTargetTests
     [Test]
     public static void WindowsNativeAotSectionRelocationRecordsTheTwoTlsAdds()
     {
+        Assume.That(Configuration.TARGET_WINDOWS, "Section-relative TLS relocations are Windows-specific.");
         WithCodeGen((compiler, codeGen) =>
         {
             compiler.opts.compReloc = true;

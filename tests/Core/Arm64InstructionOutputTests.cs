@@ -268,7 +268,7 @@ internal static unsafe class Arm64InstructionOutputTests
         uint result = 0;
         var (_, assertions) = TestConfiguration.CaptureDebugAssertions(
             () => result = Convert(null, IF_ARM64_DV_2I, INS_OPTS_H_TO_S));
-        Assert.That(assertions, Is.EqualTo<string[]>(["fmt == IF_DV_2J"]));
+        Assert.That(assertions, Is.EqualTo<string[]>(["fmt == IF_ARM64_DV_2J"]));
         Assert.That(result, Is.EqualTo(0x00C00000u));
     }
 

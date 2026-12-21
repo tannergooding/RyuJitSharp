@@ -119,7 +119,6 @@ internal static unsafe class Arm64CodeGenLocalVariableTests
 
     [TestCase(true, GTF_EMPTY)]
     [TestCase(false, GTF_SPILLED)]
-    [TestCase(false, GTF_VAR_MULTIREG)]
     public static void AllocatorManagedAndDeferredLocalsAreNotLoadedAgain(bool isRegCandidate, GenTreeFlags flags)
     {
         WithCodeGen((compiler, codeGen) =>
@@ -134,6 +133,24 @@ internal static unsafe class Arm64CodeGenLocalVariableTests
             codeGen.genCodeForLclVarArm64(tree);
 
             Assert.That(Descriptors(codeGen.Emitter), Is.Empty);
+        });
+    }
+
+    [Test]
+    public static void NonCandidateLocalWithOtherFlagsStillLoads()
+    {
+        WithCodeGen((compiler, codeGen) =>
+        {
+            compiler.lvaTable[0].lvLRACandidate = false;
+            var tree = new GenTreeLclVar(TYP_INT, 0)
+            {
+                RegNum = REG_ARM64_R3,
+                Flags = GTF_VAR_MULTIREG,
+            };
+
+            codeGen.genCodeForLclVarArm64(tree);
+
+            Assert.That(Descriptors(codeGen.Emitter), Has.Count.EqualTo(1));
         });
     }
 

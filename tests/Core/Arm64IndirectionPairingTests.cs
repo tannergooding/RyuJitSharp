@@ -351,7 +351,7 @@ internal static unsafe class Arm64IndirectionPairingTests
         try
         {
             compiler.codeGen = new CodeGen(compiler);
-            var entry = BasicBlock.New(compiler, BBJ_RETURN);
+            var entry = BasicBlock.New(compiler, BBJ_THROW);
             entry.bbRefs = 1;
             entry.MakeLir(null, null);
             compiler.fgFirstBB = entry;

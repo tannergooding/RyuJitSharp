@@ -26,16 +26,7 @@ public partial class Compiler
     [Conditional("DEBUG")]
     public void dumpRegMask(regMaskTP regs)
     {
-        if (!Configuration.TARGET_AMD64)
-        {
-            NYI("Compiler.dumpRegMask outside AMD64");
-            fatal(CORJIT_IMPLLIMITATION);
-            FatalJitException.ThrowFatalJitException(FatalJitErrorCode.CompilerDumpRegMaskOutsideAMD64);
-            return;
-        }
-
-        // AMD64 aliases RBM_ALLDOUBLE to the current RBM_ALLFLOAT set.
-        var allDoubleRegs = new regMaskTP(SRBM_ALLFLOAT);
+        var allDoubleRegs = new regMaskTP(Configuration.TARGET_ARM ? SRBM_ALLDOUBLE_ARM : SRBM_ALLFLOAT);
         if (regs == new regMaskTP(SRBM_ALLINT))
         {
             jitprintf("[allInt]");

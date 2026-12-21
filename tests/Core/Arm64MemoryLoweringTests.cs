@@ -99,7 +99,7 @@ internal static unsafe class Arm64MemoryLoweringTests
             var data = compiler.gtNewDconNode(type, value);
             var store = new GenTreeStoreInd(type, address, data);
             store.Flags |= isVolatile ? GTF_IND_VOLATILE : GTF_EMPTY;
-            var next = new GenTreeUnOp(GT_RETURN, TYP_VOID, null);
+            var next = new GenTreeIntCon(TYP_INT, 0) { IsUnusedValue = true };
             Append(block, address, data, store, next);
 
             Assert.That(LowerStoreIndirCommon(lowering, store), Is.SameAs(next));
@@ -203,7 +203,7 @@ internal static unsafe class Arm64MemoryLoweringTests
             var shift = new GenTreeOp(GT_LSH, TYP_LONG, index, amount);
             var address = new GenTreeOp(GT_ADD, TYP_LONG, local, shift);
             var load = new GenTreeIndir(GT_IND, type, address) { IsUnusedValue = true };
-            var next = new GenTreeUnOp(GT_RETURN, TYP_VOID, null);
+            var next = new GenTreeIntCon(TYP_INT, 0) { IsUnusedValue = true };
             Append(block, local, index, amount, shift, address, load, next);
 
             Assert.That(LowerIndir(lowering, load), Is.SameAs(next));
@@ -254,7 +254,7 @@ internal static unsafe class Arm64MemoryLoweringTests
             var address = new GenTreeOp(GT_ADD, TYP_LONG, local, offset);
             var value = compiler.gtNewLclvNode(TYP_REF, 2);
             var store = new GenTreeStoreInd(TYP_REF, address, value) { Flags = GTF_IND_TGT_HEAP };
-            var next = new GenTreeUnOp(GT_RETURN, TYP_VOID, null);
+            var next = new GenTreeIntCon(TYP_INT, 0) { IsUnusedValue = true };
             Append(block, local, offset, address, value, store, next);
 
             Assert.That(LowerStoreIndirCommon(lowering, store), Is.SameAs(next));
@@ -502,7 +502,7 @@ internal static unsafe class Arm64MemoryLoweringTests
             var zero = compiler.gtNewIconNode(TYP_INT, 0);
             var original = compiler.gtNewStoreLclVarNode(0, zero);
             original.Type = TYP_STRUCT;
-            var next = new GenTreeUnOp(GT_RETURN, TYP_VOID, null);
+            var next = new GenTreeIntCon(TYP_INT, 0) { IsUnusedValue = true };
             Append(block, zero, original, next);
             Assert.That(LowerStoreLocCommon(lowering, original), Is.SameAs(next));
 
@@ -634,7 +634,7 @@ internal static unsafe class Arm64MemoryLoweringTests
             var layout = new ClassLayout(size);
             var source = new GenTreeBlk(TYP_STRUCT, sourceAddress, layout);
             var store = new GenTreeBlk(TYP_STRUCT, destination, source, layout);
-            var next = new GenTreeUnOp(GT_RETURN, TYP_VOID, null);
+            var next = new GenTreeIntCon(TYP_INT, 0) { IsUnusedValue = true };
             Append(block, destination, sourceAddress, source, store, next);
             Assert.That(LowerStoreBlock(lowering, store), Is.SameAs(next));
 
@@ -716,7 +716,7 @@ internal static unsafe class Arm64MemoryLoweringTests
         try
         {
             compiler.codeGen = new CodeGen(compiler);
-            var block = BasicBlock.New(compiler, BBKinds.BBJ_RETURN);
+            var block = BasicBlock.New(compiler, BBKinds.BBJ_THROW);
             block.bbRefs = 1;
             block.MakeLir(null, null);
             compiler.fgFirstBB = block;

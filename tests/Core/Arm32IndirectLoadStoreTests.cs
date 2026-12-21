@@ -224,6 +224,7 @@ internal static unsafe class Arm32IndirectLoadStoreTests
     [Test]
     public static void IntegerDivisionUsesTheArmSignedDivideInstruction()
     {
+        Assume.That(!Configuration.USE_HELPERS_FOR_INT_DIV, "Integer division uses a helper on this target.");
         ArmCalleeSavedRegisterTests.WithCodeGen((compiler, codeGen) =>
         {
             var dividend = compiler.gtNewIconNode(TYP_INT, 7);

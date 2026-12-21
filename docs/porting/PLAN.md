@@ -315,3 +315,30 @@ Ask before changing the parity contract, accepting additional output exceptions,
 substantial redesign, intentional ABI/ownership divergence, or discarding prior
 work. A new upstream update is a separate pinned batch, not an automatic
 background action. Publishing remains separately gated.
+
+## Cross-target audit, 2026-12-21
+
+The Debug target test project was run on Windows x64 and Ubuntu x64 WSL,
+selecting each target with `TargetRuntimeIdentifier`. These are host-executed
+target tests and do not establish execution or generated-code parity on the
+target hardware.
+
+| Host | Target | Passed | Skipped | Failed |
+| --- | --- | ---: | ---: | ---: |
+| Windows | win-x86 | 2064 | 255 | 0 |
+| Windows | win-x64 | 2316 | 251 | 0 |
+| Windows | win-arm | 2505 | 280 | 0 |
+| Windows | win-arm64 | 6672 | 223 | 0 |
+| Ubuntu | linux-arm64 | 6691 | 222 | 0 |
+| Ubuntu | linux-loongarch64 | 1946 | 266 | 42 |
+
+The remaining LoongArch64 failures are in `LoongArchRiscVLocalCodeGenTests`.
+Review stale exception expectations and the synthetic exception-target setup
+against the pinned native implementation. The Linux core suite also contains
+Windows-specific fixture assumptions. Release metadata snapshot checks passed
+for Windows x86 and ARM64.
+
+To reproduce, run `dotnet test tests/Targets/RyuJitSharp.Target.UnitTests.csproj
+-c Debug -r win-x64 -p:TargetRuntimeIdentifier=win-arm64 -p:NuGetAudit=false`
+and substitute the target RID. On Ubuntu x64 use `-r linux-x64` and the
+Linux target RID. Preserve full test logs outside maintained documentation.

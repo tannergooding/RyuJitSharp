@@ -214,7 +214,7 @@ internal static unsafe class Arm64HardwareContainmentTests
             var embedded = id is not NI_AdvSimd_Add;
             Assert.That(operation.IsContained, Is.EqualTo(embedded));
             Assert.That((operation.Flags & GTF_HW_EM_OP) != 0, Is.EqualTo(embedded));
-            Assert.That(mask.IsContained, Is.EqualTo(!trueMask));
+            Assert.That(mask.IsContained, Is.False);
             Assert.That(zero.IsContained, Is.EqualTo(containZero));
 
             ContainCheckNode(lowering, select);

@@ -434,10 +434,9 @@ public partial class Emitter
             // units at offsets 68 and 72, rounding the complete descriptor to 80.
             return 80;
         }
-        FatalJitException.ThrowFatalJitException(
-        CORJIT_SKIPPED,
-        FatalJitErrorCode.ARM64CallDescriptorLayoutIsNotEstablishedForThisABI
-    );
-        return default!;
+        // The Itanium C++ ABI packs the two tail bitfields together. The
+        // 16-byte base, two pointers, two 16-byte masks, and argument count
+        // leave the tail at offset 68, rounded to an 8-byte boundary.
+        return 72;
     }
 }

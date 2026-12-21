@@ -84,7 +84,7 @@ public sealed partial class CodeGen
 
                     if (Configuration.TARGET_ARM64 && (putArgStk.StackByteSize == 12))
                     {
-                        emit.emitStoreSimd12ToLclOffset(unchecked((uint)varNumOut), argOffsetOut, srcReg, putArgStk);
+                        emit.emitStoreSimd12ToLclOffsetArm64(unchecked((uint)varNumOut), argOffsetOut, srcReg, putArgStk);
                         argOffsetOut = unchecked(argOffsetOut + 12);
                     }
                     else

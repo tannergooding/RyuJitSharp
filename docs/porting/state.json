@@ -10,7 +10,7 @@
   "checkpoint": {
     "csharpBaselineCommit": "a305a61e3d6e9b1eabc4abcd4273b1b655979285",
     "stage": "full-runtime-parity-verification",
-    "nextAction": "Continue full-runtime-parity verification by obtaining a matched native capture with a stable TLS index and reproducible EE allocation sequence. Preserve D015/B322 and the B209 deferral. Cross-platform audit corrected target-specific test fixtures and ABI expectations. Ubuntu x64 and RISC-V target suites and Windows-hosted x64, Wasm32 and Wasm64 target suites passed. Windows-hosted ARM64, x86 and ARM and Ubuntu-hosted LoongArch64 and ARM64 target suites retain failures. The Linux core suite also has Windows-specific fixture assumptions. These target tests do not establish runtime parity. No full runtime parity claim.",
+    "nextAction": "Continue full-runtime-parity verification by obtaining a matched native capture with a stable TLS index and reproducible EE allocation sequence. Preserve D015/B322 and the B209 deferral. Windows-hosted x86, x64, ARM32 and ARM64 and Ubuntu-hosted ARM64 target suites pass. Ubuntu-hosted LoongArch64 retains 42 failures in LoongArchRiscVLocalCodeGenTests; reconcile stale exception expectations and synthetic exception targets against the pinned native implementation. The Linux core suite also has Windows-specific fixture failures. Target tests do not establish runtime parity.",
     "activeBatch": null,
     "unresolvedConditionalCleanup": [],
     "unresolvedQueryCacheBoundaries": [

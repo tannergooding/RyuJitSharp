@@ -20,7 +20,7 @@ internal static unsafe class Arm64EmitterRegisterDescriptorTests
     public static void RegistersPreserveLocalAddressAndAdjacentBits(uint third, uint fourth)
     {
         var descriptor = DescriptorEmitter.Basic();
-        descriptor.idAddr().iiaLclVar.initLclVarAddr(12345, 456);
+        descriptor.idAddr().iiaInitLclVarAddr(12345, 456);
         var localBits = unchecked((uint)Raw(descriptor));
         const uint reservedBits = 0xBEE00000;
         Raw(descriptor) |= (ulong)reservedBits << 32;

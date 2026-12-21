@@ -67,7 +67,7 @@ internal static unsafe class Arm64Simd12IndirectStoreTests
     }
 
     [Test]
-    public static void ScalarStoresStopAtTheUnportedIndirectStoreEmitter()
+    public static void ScalarStoresRecordTheIndirectStore()
     {
         Assume.That(Configuration.TARGET_ARM64);
         Arm64CodeGenLocalVariableTests.WithCodeGen((compiler, codeGen) =>
@@ -78,11 +78,14 @@ internal static unsafe class Arm64Simd12IndirectStoreTests
             data.RegNum = REG_ARM64_R3;
             var store = new GenTreeStoreInd(TYP_INT, address, data);
 
-            var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForStoreInd(store)) ??
-                throw new AssertionException("The unported ARM64 indirect-store emitter did not fail.");
+            codeGen.genCodeForStoreInd(store);
 
-            Assert.That(failure.Result, Is.EqualTo(CORJIT_SKIPPED));
-            Assert.That(failure.Message, Does.Contain("ARM64 indirect-store emitter recording is not yet ported."));
+            var descriptors = Arm64CodeGenLocalVariableTests.Descriptors(codeGen.Emitter);
+            Assert.That(descriptors, Has.Count.EqualTo(1));
+            Assert.That(descriptors[0].idIns(), Is.EqualTo(INS_str));
+            Assert.That(descriptors[0].idOpSize(), Is.EqualTo(EA_4BYTE));
+            Assert.That(descriptors[0].idReg1(), Is.EqualTo(REG_ARM64_R3));
+            Assert.That(descriptors[0].idReg2(), Is.EqualTo(REG_ARM64_R2));
         });
     }
 }

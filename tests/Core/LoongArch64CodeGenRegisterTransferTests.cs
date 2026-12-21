@@ -6,6 +6,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using NUnit.Framework;
+using static RyuJitSharp.instruction;
 using static RyuJitSharp.genTreeOps;
 using static RyuJitSharp.regNumber;
 using static RyuJitSharp.var_types;
@@ -16,21 +17,23 @@ namespace RyuJitSharp.UnitTests;
 [NonParallelizable]
 internal static unsafe class LoongArch64CodeGenRegisterTransferTests
 {
-    [TestCase(REG_LOONGARCH64_T0, REG_LOONGARCH64_T1, TYP_LONG)]
-    [TestCase(REG_LOONGARCH64_F0, REG_LOONGARCH64_F1, TYP_FLOAT)]
-    [TestCase(REG_LOONGARCH64_T0, REG_LOONGARCH64_F0, TYP_FLOAT)]
-    [TestCase(REG_LOONGARCH64_F0, REG_LOONGARCH64_T0, TYP_FLOAT)]
+    [TestCase(REG_LOONGARCH64_T0, REG_LOONGARCH64_T1, TYP_LONG, INS_mov)]
+    [TestCase(REG_LOONGARCH64_F0, REG_LOONGARCH64_F1, TYP_FLOAT, INS_fmov_s)]
+    [TestCase(REG_LOONGARCH64_T0, REG_LOONGARCH64_F0, TYP_FLOAT, INS_movgr2fr_d)]
+    [TestCase(REG_LOONGARCH64_F0, REG_LOONGARCH64_T0, TYP_FLOAT, INS_movfr2gr_d)]
     public static void RegisterArgumentMoveReachesLoongArchInstructionRecording(
-        regNumber sourceReg, regNumber targetReg, var_types type)
+        regNumber sourceReg, regNumber targetReg, var_types type, instruction expected)
     {
         WithCodeGen(codeGen =>
         {
             var operand = new GenTreePhysReg(sourceReg, type) { RegNum = sourceReg };
             var tree = new GenTreeUnOp(GT_PUTARG_REG, type, operand) { RegNum = targetReg };
 
-            var failure = Assert.Throws<FatalJitException>(() => codeGen.genPutArgReg(tree));
-
-            Assert.That(failure?.Message, Is.EqualTo("Target two-register instruction recording is not implemented."));
+            codeGen.genPutArgReg(tree);
+            var descriptor = LastInstruction(codeGen.Emitter);
+            Assert.That(descriptor?.idIns(), Is.EqualTo(expected));
+            Assert.That(descriptor!.idReg1(), Is.EqualTo(targetReg));
+            Assert.That(descriptor.idReg2(), Is.EqualTo(sourceReg));
         });
     }
 
@@ -41,9 +44,11 @@ internal static unsafe class LoongArch64CodeGenRegisterTransferTests
         {
             var tree = new GenTreePhysReg(REG_LOONGARCH64_T0, TYP_BYREF) { RegNum = REG_LOONGARCH64_T1 };
 
-            var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForPhysReg(tree));
-
-            Assert.That(failure?.Message, Is.EqualTo("Target two-register instruction recording is not implemented."));
+            codeGen.genCodeForPhysReg(tree);
+            var descriptor = LastInstruction(codeGen.Emitter);
+            Assert.That(descriptor?.idIns(), Is.EqualTo(INS_mov));
+            Assert.That(descriptor!.idReg1(), Is.EqualTo(REG_LOONGARCH64_T1));
+            Assert.That(descriptor.idReg2(), Is.EqualTo(REG_LOONGARCH64_T0));
         });
     }
 
@@ -86,4 +91,7 @@ internal static unsafe class LoongArch64CodeGenRegisterTransferTests
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "treeLifeUpdater")]
     private static extern ref TreeLifeUpdater? LifeUpdater(CodeGen codeGen);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "emitLastIns")]
+    private static extern ref Emitter.instrDesc? LastInstruction(Emitter emitter);
 }

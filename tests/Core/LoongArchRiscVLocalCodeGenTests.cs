@@ -368,10 +368,11 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
                 RegNum = REG_F2,
             };
 
-            var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForTreeNode(tree));
-
-            Assert.That(failure?.Message,
-                Does.Contain("LoongArch64 three-register instruction recording is not ported."));
+            codeGen.genCodeForTreeNode(tree);
+            var expected = intrinsic == NamedIntrinsic.NI_System_Math_MaxNative
+                ? type == TYP_FLOAT ? INS_fmax_s : INS_fmax_d
+                : type == TYP_FLOAT ? INS_fmin_s : INS_fmin_d;
+            AssertLoongArchInstruction(codeGen, expected);
         });
     }
 
@@ -1805,9 +1806,11 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             }
             else
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForNegNot(tree.AsUnOp()));
-                Assert.That(failure?.Message, Does.Contain(
-                    "Register-register instruction recording requires xarch."));
+                codeGen.genCodeForNegNot(tree.AsUnOp());
+                var expected = oper == GT_NOT ? INS_not :
+                    type == TYP_FLOAT ? INS_fneg_s :
+                    type == TYP_DOUBLE ? INS_fneg_d : INS_neg;
+                AssertLoongArchInstruction(codeGen, expected);
             }
         });
     }
@@ -1827,10 +1830,8 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             source.RegNum = REG_F0;
             var cast = new GenTreeCast(targetType, source, false, targetType) { RegNum = REG_F1 };
 
-            var failure = Assert.Throws<FatalJitException>(() => codeGen.genFloatToFloatCast(cast));
-
-            Assert.That(failure?.Message,
-                Does.Contain("Register-register instruction recording requires xarch."));
+            codeGen.genFloatToFloatCast(cast);
+            AssertLoongArchInstruction(codeGen, sourceType == TYP_FLOAT ? INS_fcvt_d_s : INS_fcvt_s_d);
         });
     }
 
@@ -1871,9 +1872,10 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             }
             else
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForBswap(tree));
-
-                Assert.That(failure?.Message, Does.Contain("Register-register instruction recording requires xarch."));
+                codeGen.genCodeForBswap(tree);
+                var expected = oper == GT_BSWAP16 ? INS_revb_4h :
+                    type == TYP_LONG ? INS_revb_d : INS_revb_2w;
+                AssertLoongArchInstruction(codeGen, expected);
             }
         });
     }
@@ -1924,9 +1926,8 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             }
             else
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForDivMod(tree));
-                Assert.That(failure?.Message,
-                    Does.Contain("LoongArch64 three-register instruction recording is not ported."));
+                codeGen.genCodeForDivMod(tree);
+                AssertLoongArchInstruction(codeGen, oper == GT_DIV ? INS_fdiv_d : INS_div_du);
             }
         });
     }
@@ -1966,9 +1967,10 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             }
             else
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForCast(cast));
-                Assert.That(failure?.Message,
-                    Does.Contain("Register-register instruction recording requires xarch."));
+                codeGen.genCodeForCast(cast);
+                var expected = sourceType == TYP_FLOAT ? INS_ftintrz_w_s :
+                    destinationType is TYP_LONG or TYP_ULONG ? INS_ftintrz_l_d : INS_ftintrz_w_d;
+                AssertLoongArchInstruction(codeGen, expected);
             }
         });
     }
@@ -2012,11 +2014,10 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             }
             else
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForCast(cast));
-                var expectedMessage = isUnsigned
-                    ? "Two-register-immediate instruction recording requires xarch."
-                    : "Register-register instruction recording requires xarch.";
-                Assert.That(failure?.Message, Does.Contain(expectedMessage));
+                codeGen.genCodeForCast(cast);
+                var expected = destinationType == TYP_DOUBLE ? INS_ffint_d_l :
+                    isUnsigned ? INS_ffint_s_l : INS_ffint_s_w;
+                AssertLoongArchInstruction(codeGen, expected);
             }
         });
     }
@@ -2677,6 +2678,14 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
     [UnmanagedCallersOnly]
     private static void AsyncResumeStub()
     {
+    }
+
+    private static void AssertLoongArchInstruction(CodeGen codeGen, instruction expected)
+    {
+        var buffer = CurrentInstructionBuffer(codeGen.Emitter)
+            ?? throw new AssertionException("Missing current instruction buffer.");
+        Assert.That(buffer.Exists(descriptor => descriptor.idIns() == expected), Is.True,
+            $"Expected {expected} in the instruction buffer.");
     }
 
     private static void AssertRiscVRecorderOutcome(

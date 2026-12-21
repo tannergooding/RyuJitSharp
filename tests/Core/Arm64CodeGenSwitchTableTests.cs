@@ -50,23 +50,33 @@ internal static class Arm64CodeGenSwitchTableTests
     }
 
     [Test]
-    public static void JumpTableDispatchRetainsTheExplicitEmitterNyi()
+    public static void JumpTableDispatchRecordsRelativeTargets()
     {
         Assume.That(Configuration.TARGET_ARM64);
-        Arm64CodeGenLocalVariableTests.WithCodeGen((_, codeGen) =>
+        Arm64CodeGenLocalVariableTests.WithCodeGen((compiler, codeGen) =>
         {
+            var block = BasicBlock.New(compiler, BBKinds.BBJ_SWITCH);
+            var target = BasicBlock.New(compiler, BBKinds.BBJ_RETURN);
+            target.SetFlags(BasicBlockFlags.BBF_HAS_LABEL);
+            var edge = new FlowEdge(block, target, null);
+            var targets = new BBswtDesc([edge], [0], hasDefault: true);
+            targets.Cases[0] = edge;
+            block.SwitchTargets = targets;
+            compiler.compCurBB = block;
             var tree = new GenTree(GT_JMPTABLE, TYP_I_IMPL)
             {
                 RegNum = REG_ARM64_R3,
             };
 
-            var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForTreeNode(tree)) ??
-                throw new AssertionException("The unported jump-table emitter dependency did not fail.");
+            codeGen.genCodeForTreeNode(tree);
 
-            Assert.That(failure.Result, Is.EqualTo(CORJIT_SKIPPED));
-            Assert.That(failure.Message,
-                Is.EqualTo("Instruction recording outside AMD64 is not ported."));
-            Assert.That(Arm64CodeGenLocalVariableTests.Descriptors(codeGen.Emitter), Is.Empty);
+            var section = codeGen.Emitter.emitConsDsc.dsdList;
+            Assert.That(section, Is.Not.Null);
+            Assert.That(section!.Blocks[0], Is.SameAs(target));
+            var descriptors = Arm64CodeGenLocalVariableTests.Descriptors(codeGen.Emitter);
+            Assert.That(descriptors, Has.Count.EqualTo(1));
+            Assert.That(descriptors[0].idIns(), Is.EqualTo(INS_adr));
+            Assert.That(descriptors[0].idReg1(), Is.EqualTo(REG_ARM64_R3));
         });
     }
 }

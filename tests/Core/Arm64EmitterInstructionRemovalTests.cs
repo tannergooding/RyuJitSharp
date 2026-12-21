@@ -36,7 +36,7 @@ internal static unsafe class Arm64EmitterInstructionRemovalTests
 
         var emitter = CreateEmitter().Emitter;
         RecordPair(emitter, INS_ldr, EA_8BYTE, REG_ARM64_R0, REG_ARM64_SP, 8,
-            INS_OPTS_POST_INDEX, insScalableOpts.INS_SCALABLE_OPTS_NONE);
+            INS_OPTS_POST_INDEX, insScalableOpts.INS_SCALABLE_OPTS_NONE, true);
         var previousInstruction = LastInstruction(emitter);
 
         Assert.That(TryOptimizeLdrStr(emitter), Is.False);
@@ -112,7 +112,7 @@ internal static unsafe class Arm64EmitterInstructionRemovalTests
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "emitIns_R_R_IArm64")]
     private static extern void RecordPair(Emitter emitter, instruction ins, emitAttr attr, regNumber reg1,
-        regNumber reg2, nint imm, insOpts opt, insScalableOpts sopt);
+        regNumber reg2, nint imm, insOpts opt, insScalableOpts sopt, bool canPeephole);
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "OptimizeLdrStr")]
     private static extern bool OptimizeLdrStr(Emitter emitter, instruction ins, emitAttr reg1Attr, regNumber reg1,

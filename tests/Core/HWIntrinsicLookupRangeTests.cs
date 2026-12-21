@@ -152,23 +152,23 @@ internal static unsafe class HWIntrinsicLookupRangeTests
             expectedCount = 836;
             if (TestConfiguration.IsDebug)
             {
-                expectedHash = Configuration.TARGET_64BIT ? 0x0DF10172D7F7CCE3UL : 0x12753D926736CD8EUL;
+                expectedHash = Configuration.TARGET_64BIT ? 0x0DF10172D7F7CCE3UL : 0x4BFB72EB57362CAEUL;
             }
             else
             {
-                expectedHash = Configuration.TARGET_64BIT ? 0x8DBB7042D05347F3UL : 0xDCA5B3763809FDE6UL;
+                expectedHash = Configuration.TARGET_64BIT ? 0x8DBB7042D05347F3UL : 0xA9B2C286664E4526UL;
             }
         }
         else if (Configuration.TARGET_ARM64)
         {
-            expectedCount = 1215;
+            expectedCount = 1217;
             if (TestConfiguration.IsDebug)
             {
-                expectedHash = 0x457B7F410E12DD69UL;
+                expectedHash = 0x427853D7FBC6E69FUL;
             }
             else
             {
-                expectedHash = 0xF687533F02513E1DUL;
+                expectedHash = 0x047987EA12CDDED3UL;
             }
         }
         else if (Configuration.TARGET_WASM)

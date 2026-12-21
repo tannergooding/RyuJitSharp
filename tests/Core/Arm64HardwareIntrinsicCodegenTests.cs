@@ -368,7 +368,7 @@ internal static unsafe class Arm64HardwareIntrinsicCodegenTests
     [TestCase(REG_ARM64_V1)]
     [TestCase(REG_ARM64_V2)]
     [TestCase(REG_ARM64_V3)]
-    public static void EmbeddedFmaReachesGenuineFiveRegisterBoundaryForEachDestructiveChoice(regNumber target)
+    public static void EmbeddedFmaRecordsTheDestructiveInstructionForEachChoice(regNumber target)
     {
         WithCodeGen((compiler, codeGen) =>
         {
@@ -379,10 +379,11 @@ internal static unsafe class Arm64HardwareIntrinsicCodegenTests
                 Operand(REG_ARM64_P1, TYP_MASK), embedded, Operand(target, TYP_SIMD_ARM64)) { RegNum = target };
             EnableIsa(compiler, node);
 
-            var failure = Assert.Throws<FatalJitException>(() => codeGen.genHWIntrinsic(node)) ??
-                throw new AssertionException("Missing five-register dependency failure.");
-            Assert.That(failure.Message, Is.EqualTo("ARM64 emitInsSve_R_R_R_R_R recording is not ported."));
-            Assert.That(Descriptors(codeGen), Is.Empty);
+            codeGen.genHWIntrinsic(node);
+
+            var descriptors = Descriptors(codeGen);
+            var expected = target == REG_ARM64_V1 ? INS_sve_fmla : INS_sve_fmad;
+            Assert.That(descriptors[^1].idIns(), Is.EqualTo(expected));
         });
     }
 

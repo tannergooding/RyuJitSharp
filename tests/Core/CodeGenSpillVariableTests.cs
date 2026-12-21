@@ -17,6 +17,12 @@ namespace RyuJitSharp.UnitTests;
 
 internal static unsafe class CodeGenSpillVariableTests
 {
+    [SetUp]
+    public static void RequireXarchRegisterFixtures()
+    {
+        Assume.That(Configuration.TARGET_XARCH, "This fixture uses xarch spill instructions and registers.");
+    }
+
     [TestCase(TYP_BYTE, REG_X64_RAX, INS_mov, EA_4BYTE)]
     [TestCase(TYP_UBYTE, REG_X64_RAX, INS_mov, EA_4BYTE)]
     [TestCase(TYP_SHORT, REG_X64_RAX, INS_mov, EA_4BYTE)]

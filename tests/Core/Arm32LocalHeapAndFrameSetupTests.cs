@@ -113,7 +113,7 @@ internal static class Arm32LocalHeapAndFrameSetupTests
             SetUseBlockInit(codeGen, true);
             var initRegZeroed = false;
 
-            codeGen.genZeroInitFrameUsingBlockInit(low + size, low, REG_R0, ref initRegZeroed);
+            codeGen.genZeroInitFrameUsingBlockInitNonArm64(low + size, low, REG_R0, ref initRegZeroed);
 
             var descriptors = Descriptors(codeGen.Emitter);
             Assert.That(descriptors.Count(static descriptor => descriptor.idIns() == INS_stm),

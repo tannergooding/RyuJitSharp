@@ -15,6 +15,12 @@ namespace RyuJitSharp.UnitTests;
 
 internal static class CodeGenLifeTransitionTests
 {
+    [SetUp]
+    public static void RequireXarchRegisterFixtures()
+    {
+        Assume.That(Configuration.TARGET_XARCH, "This fixture uses xarch register and instruction names.");
+    }
+
     [TestCase(TYP_REF, TYP_BYREF)]
     [TestCase(TYP_BYREF, TYP_REF)]
     [TestCase(TYP_REF, TYP_INT)]

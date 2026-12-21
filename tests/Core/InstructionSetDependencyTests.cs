@@ -136,7 +136,8 @@ internal static unsafe class InstructionSetDependencyTests
             }
         }
 
-        throw new AssertionException("The target does not define an instruction set.");
+        Assume.That(false, "The target defines no native instruction sets.");
+        return InstructionSet_ILLEGAL;
     }
 
     private static ICorJitInfo.Vtbl<ICorJitInfo> CreateVtable()

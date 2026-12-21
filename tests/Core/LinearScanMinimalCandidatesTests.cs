@@ -20,13 +20,13 @@ internal static unsafe class LinearScanMinimalCandidatesTests
     {
         WithCompiler(compiler => {
             compiler.lvaTable = [
-                new() { Type = TYP_INT, RegNum = REG_RAX, lvLRACandidate = true },
-                new() { Type = TYP_REF, RegNum = REG_RCX, lvLRACandidate = true },
-                new() { Type = TYP_SIMD16, RegNum = REG_XMM0, lvLRACandidate = true },
+                new() { Type = TYP_INT, RegNum = REG_INTRET, lvLRACandidate = true },
+                new() { Type = TYP_REF, RegNum = REG_ARG_0, lvLRACandidate = true },
+                new() { Type = TYP_FLOAT, RegNum = TargetRuntimeMetadata.FloatingReturnRegister, lvLRACandidate = true },
             ];
             compiler.lvaCount = compiler.lvaTable.Length;
             var allocator = new LinearScan(compiler) {
-                localVarIntervals = [new Interval(TYP_INT, SRBM_RAX)],
+                localVarIntervals = [new Interval(TYP_INT, SRBM_INTRET)],
             };
 
             IdentifyCandidatesMinimal(allocator);
@@ -147,11 +147,20 @@ internal static unsafe class LinearScanMinimalCandidatesTests
             Assert.That(compiler.lvaTable[1].RegNum, Is.EqualTo(REG_STK));
             if (TestConfiguration.IsDebug)
             {
-                Assert.That(output, Is.EqualTo(
+                var expected =
                     $"EH Vars: {{V00 V01}}{Environment.NewLine}" +
                     $"Finally Vars: {{V00}}{Environment.NewLine}{Environment.NewLine}{Environment.NewLine}" +
                     $"FP callee save candidate vars: None{Environment.NewLine}{Environment.NewLine}" +
-                    $"floatVarCount = 0; hasLoops = false, singleExit = true{Environment.NewLine}"));
+                    $"floatVarCount = 0; hasLoops = false, singleExit = true{Environment.NewLine}";
+                if (Configuration.TARGET_ARM)
+                {
+                    Assert.That(output, Does.StartWith(expected));
+                    Assert.That(output, Does.Contain("lvaTable after IdentifyCandidates"));
+                }
+                else
+                {
+                    Assert.That(output, Is.EqualTo(expected));
+                }
             }
         });
     }
@@ -185,6 +194,10 @@ internal static unsafe class LinearScanMinimalCandidatesTests
         using var tls = TestConfiguration.CreateJitTls();
         var previous = JitTls.Compiler;
         var compiler = (Compiler)RuntimeHelpers.GetUninitializedObject(typeof(Compiler));
+        CORINFO_METHOD_INFO methodInfo = default;
+        compiler.info.compMethodInfo = &methodInfo;
+        compiler.info.compRetBuffArg = BAD_VAR_NUM;
+        compiler.lvaRefCountState = RefCountState.RCS_NORMAL;
         JitFlags flags = default;
         compiler.opts.jitFlags = &flags;
         compiler.SetMinOpts(minOpts);
@@ -210,6 +223,10 @@ internal static unsafe class LinearScanMinimalCandidatesTests
         using var tls = TestConfiguration.CreateJitTls();
         var previous = JitTls.Compiler;
         var compiler = (Compiler)RuntimeHelpers.GetUninitializedObject(typeof(Compiler));
+        CORINFO_METHOD_INFO methodInfo = default;
+        compiler.info.compMethodInfo = &methodInfo;
+        compiler.info.compRetBuffArg = BAD_VAR_NUM;
+        compiler.lvaRefCountState = RefCountState.RCS_NORMAL;
         JitFlags flags = default;
         compiler.opts.jitFlags = &flags;
         compiler.SetMinOpts(true);

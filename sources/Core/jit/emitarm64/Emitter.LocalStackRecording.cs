@@ -11,6 +11,29 @@ namespace RyuJitSharp;
 
 public partial class Emitter
 {
+    public void emitInsVectorLaneMoveArm64(emitAttr attr, regNumber destination, regNumber source,
+        int destinationIndex, int sourceIndex)
+    {
+        RequireArm64Target();
+
+        var size = EA_SIZE(attr);
+        assert(isVectorRegister(destination) && isVectorRegister(source));
+        assert(isValidVectorElemsizeArm64(size));
+        assert(isValidVectorIndex(EA_16BYTE, size, destinationIndex));
+        assert(isValidVectorIndex(EA_16BYTE, size, sourceIndex));
+
+        // The two lane indices share the instruction descriptor's immediate.
+        var id = emitNewInstrSC(attr, (destinationIndex << 4) + sourceIndex);
+        id.idIns(INS_mov);
+        id.idInsFmt(IF_ARM64_DV_2F);
+        id.idInsOpt(INS_OPTS_NONE);
+        id.idReg1(destination);
+        id.idReg2(source);
+
+        dispIns(id);
+        appendToCurIG(id);
+    }
+
     public void emitIns_R_SArm64(
         instruction ins, emitAttr attr, regNumber reg1, int varx, int offs, bool canPeephole = true)
     {

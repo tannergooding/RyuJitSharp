@@ -532,6 +532,7 @@ internal static class LinearScanEdgeResolutionTests
     [Test]
     public static void CriticalEdgeWithOnlyEhVariablesReloadsAtJoinWithoutSplitting()
     {
+        Assume.That(Configuration.TARGET_XARCH, "This fixture uses xarch register names.");
         LinearScanLocalCandidatesTests.WithCandidates(1, (compiler, allocator) =>
         {
             compiler.compRationalIRForm = true;
@@ -658,6 +659,7 @@ internal static class LinearScanEdgeResolutionTests
     private static void WithEdge(int localCount,
         Action<Compiler, LinearScan, BasicBlock, BasicBlock, BasicBlock> action)
     {
+        Assume.That(Configuration.TARGET_XARCH, "These edge fixtures use xarch registers.");
         LinearScanLocalCandidatesTests.WithCandidates(localCount, (compiler, allocator) =>
         {
             compiler.compRationalIRForm = true;

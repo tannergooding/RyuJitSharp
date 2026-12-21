@@ -87,7 +87,7 @@ internal static unsafe class Arm64EmitterCallAllocationTests
         if (large)
         {
             Assert.That(CallEmitter.ArgumentCount(descriptor), Is.EqualTo(unchecked((uint)count)));
-            Assert.That(descriptor.NativeLogicalSize, Is.EqualTo(80));
+            Assert.That(descriptor.NativeLogicalSize, Is.EqualTo(Configuration.TARGET_WINDOWS ? 80 : 72));
         }
         else
         {

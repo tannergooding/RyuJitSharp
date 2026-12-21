@@ -14,6 +14,7 @@ public sealed partial class CodeGen
     {
         if (Configuration.TARGET_ARM)
         {
+            assert(false, "!\"GT_NULLCHECK isn't supported for Arm32; use GT_IND.\"");
             FatalJitException.ThrowFatalJitException(CORJIT_SKIPPED, FatalJitErrorCode.GTNULLCHECKIsNotSupportedForARM32UseGTIND);
             return;
         }

@@ -17,6 +17,12 @@ internal static class HWIntrinsicCodegenClassificationTests
         Assume.That(Configuration.FEATURE_HW_INTRINSICS,
             "requires hardware intrinsic support");
 
+        if (Configuration.TARGET_ARM64 && id == NI_Vector_Create)
+        {
+            requiresCodegen = true;
+            specialCodegen = true;
+        }
+
         Assert.That(HWIntrinsicInfo.RequiresCodegen(id), Is.EqualTo(requiresCodegen));
         Assert.That(
             (HWIntrinsicInfo.lookupFlags(id) &

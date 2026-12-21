@@ -281,10 +281,12 @@ internal static unsafe class FlowGraphDfsTests
             Assert.That(block.EndsWithTailCallOrJmp(compiler), Is.True);
             Assert.That(block.EndsWithTailCall(compiler, false, false, out var tail), Is.EqualTo(kind != "jmp"));
             Assert.That(tail, Is.SameAs(kind == "jmp" ? null : call));
+            var hasPseudoSuccessor = kind == "jmp" ||
+                (kind == "fast" && (Configuration.FEATURE_FASTTAILCALL || Configuration.TARGET_WASM));
             var enumerator = new GCSafePointSuccessorEnumerator(compiler, block);
-            Assert.That(enumerator.NextSuccessor, Is.SameAs(kind == "helper" ? null : block));
+            Assert.That(enumerator.NextSuccessor, Is.SameAs(hasPseudoSuccessor ? block : null));
             Assert.That(enumerator.NextSuccessor, Is.Null);
-            Assert.That(compiler.fgHasCycleWithoutGCSafePoint(), Is.EqualTo(kind != "helper"));
+            Assert.That(compiler.fgHasCycleWithoutGCSafePoint(), Is.EqualTo(hasPseudoSuccessor));
         }
         finally
         {

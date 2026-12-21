@@ -343,7 +343,7 @@ internal static unsafe class Arm32CodeGenUnsupportedNodesTests
                 codeGen.Emitter.emitIns_R_R_I(
                     INS_ldr, EA_4BYTE, REG_R0, REG_R1, 0x1000, INS_FLAGS_NOT_SET));
 
-            Assert.That(failure?.Message, Is.EqualTo("ARM32 reserved-register selection is not ported."));
+            Assert.That(failure?.Result, Is.EqualTo(CorJitResult.CORJIT_SKIPPED));
         });
     }
 
@@ -416,7 +416,7 @@ internal static unsafe class Arm32CodeGenUnsupportedNodesTests
             var failure = Assert.Throws<FatalJitException>(() =>
                 codeGen.Emitter.emitIns_R_S(INS_ldr, EA_4BYTE, REG_R3, 0, 0));
 
-            Assert.That(failure?.Message, Is.EqualTo("ARM32 reserved-register selection is not ported."));
+            Assert.That(failure?.Result, Is.EqualTo(CorJitResult.CORJIT_SKIPPED));
         }, stackOffset: -0x1000);
     }
 

@@ -34,7 +34,7 @@ public sealed partial class CodeGen
         var op1Reg = genConsumeReg(op1);
         assert(op1Reg != REG_ARM64_NA);
 
-        Emitter.emitIns_R_R_I_I(INS_mov, EA_8BYTE, targetReg, op1Reg, 0, 1);
+        Emitter.emitInsVectorLaneMoveArm64(EA_8BYTE, targetReg, op1Reg, 0, 1);
 
         if ((node.Flags & GTF_SPILL) != 0)
         {
@@ -91,6 +91,6 @@ public sealed partial class CodeGen
             Emitter.emitIns_R_S(INS_ldr, attr, srcReg, varNum, offset);
         }
 
-        Emitter.emitIns_R_R_I_I(INS_mov, EA_8BYTE, lclVarReg, srcReg, 1, 0);
+        Emitter.emitInsVectorLaneMoveArm64(EA_8BYTE, lclVarReg, srcReg, 1, 0);
     }
 }

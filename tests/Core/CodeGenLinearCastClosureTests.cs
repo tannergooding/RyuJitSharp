@@ -39,9 +39,10 @@ internal static class CodeGenLinearCastClosureTests
         }
         else
         {
-            Assert.That((int)LOAD_ZERO_EXTEND_SMALL_INT, Is.EqualTo(3));
-            Assert.That((int)LOAD_SIGN_EXTEND_SMALL_INT, Is.EqualTo(4));
-            Assert.That((int)LOAD_SOURCE, Is.EqualTo(5));
+            // The managed enum reserves the wide-target entries on every target.
+            Assert.That((int)LOAD_ZERO_EXTEND_SMALL_INT - 2, Is.EqualTo(3));
+            Assert.That((int)LOAD_SIGN_EXTEND_SMALL_INT - 2, Is.EqualTo(4));
+            Assert.That((int)LOAD_SOURCE - 4, Is.EqualTo(5));
         }
     }
 

@@ -238,7 +238,7 @@ public sealed partial class CodeGen
         }
         else
         {
-            Emitter.emitStoreSimd12ToLclOffset(unchecked((uint)varNum), offset, dataReg, treeNode);
+            Emitter.emitStoreSimd12ToLclOffsetArm64(unchecked((uint)varNum), offset, dataReg, treeNode);
         }
 
         genUpdateLifeStore(treeNode, targetReg, ref varDsc);

@@ -66,11 +66,13 @@ internal static unsafe class UnwindConfigurationTests
         }
         else if (Configuration.TARGET_ARM64)
         {
-            for (var register = 0u; register < 32; register++)
+            for (var register = 0u; register < 31; register++)
             {
                 Assert.That(MapRegister(null, (regNumber)register), Is.EqualTo((short)register));
                 Assert.That(MapRegister(null, REG_ARM64_V0 + register), Is.EqualTo((short)(64 + register)));
             }
+            Assert.That(MapRegister(null, REG_ARM64_SP), Is.EqualTo((short)31));
+            Assert.That(MapRegister(null, REG_ARM64_V31), Is.EqualTo((short)95));
         }
         else if (Configuration.UNIX_AMD64_ABI)
         {

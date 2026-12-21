@@ -631,6 +631,9 @@ internal static unsafe class ArithmeticMorphTests
             var division = compiler.gtNewBinaryNode(operation, type, numerator, denominator);
             if ((Configuration.TARGET_ARM64 && operation is GT_MOD or GT_UMOD) ||
                 (Configuration.TARGET_WASM && (divisor is -3 or -5 or -1)) ||
+                (Configuration.TARGET_ARM && (divisor is -3 or -5 or -1) &&
+                    operation is GT_DIV or GT_MOD) ||
+                (Configuration.TARGET_ARM && operation is GT_UDIV or GT_UMOD && divisor == -1) ||
                 (Configuration.TARGET_32BIT && type is TYP_LONG))
             {
                 eligible = false;
@@ -682,7 +685,7 @@ internal static unsafe class ArithmeticMorphTests
         }
         yield return new TestCaseData(TYP_INT, -1, false);
         yield return new TestCaseData(TYP_INT, 1, false);
-        yield return new TestCaseData(TYP_INT, -3, true);
+        yield return new TestCaseData(TYP_INT, -3, !Configuration.TARGET_ARM && !Configuration.TARGET_WASM);
         if (Configuration.TARGET_64BIT)
         {
             yield return new TestCaseData(TYP_LONG, -3, true);
@@ -711,7 +714,8 @@ internal static unsafe class ArithmeticMorphTests
             var denominator = compiler.gtNewLclvNode(TYP_INT, 1);
             denominator._vnPair.SetBoth(store.VNForIntCon(-3));
             var division = compiler.gtNewBinaryNode(GT_DIV, TYP_INT, numerator, denominator);
-            Assert.That(division.UsesDivideByConstOptimized(compiler), Is.EqualTo(!Configuration.TARGET_WASM));
+            Assert.That(division.UsesDivideByConstOptimized(compiler),
+                Is.EqualTo(!Configuration.TARGET_WASM && !Configuration.TARGET_ARM));
             division.CheckDivideByConstOptimized(compiler);
             Assert.That(denominator.Flags & GTF_DONT_CSE, Is.EqualTo(GTF_EMPTY));
 
@@ -874,7 +878,7 @@ internal static unsafe class ArithmeticMorphTests
             Assert.That(compiler.lvaTable[1].GetPerSsaData(number).HasGlobalUse, Is.True);
             Assert.That(compiler.lvaTable[1].GetPerSsaData(number).HasPhiUse, Is.False);
             Assert.That(remainder.Op2.Flags & GTF_DONT_CSE,
-                Is.EqualTo(Configuration.TARGET_WASM ? GTF_EMPTY : GTF_DONT_CSE));
+                Is.EqualTo(Configuration.TARGET_WASM || Configuration.TARGET_ARM ? GTF_EMPTY : GTF_DONT_CSE));
             Assert.That(divisor.Flags & GTF_DONT_CSE, Is.EqualTo(GTF_EMPTY));
         });
     }

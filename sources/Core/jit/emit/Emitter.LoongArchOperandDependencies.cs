@@ -9,6 +9,18 @@ public partial class Emitter
 {
     public void emitIns_R_R_I_I(instruction ins, emitAttr attr, regNumber reg1, regNumber reg2, int imm1, int imm2)
     {
+        if (Configuration.TARGET_ARM)
+        {
+            emitIns_R_R_I_I(ins, attr, reg1, reg2, imm1, imm2, insFlags.INS_FLAGS_DONT_CARE);
+            return;
+        }
+
+        if (Configuration.TARGET_ARM64)
+        {
+            emitIns_R_R_I_I(ins, attr, reg1, reg2, (nint)imm1, (nint)imm2, INS_OPTS_NONE);
+            return;
+        }
+
         RequireLoongArch64Target();
 
         emitInsRRIIloongArch64(ins, attr, reg1, reg2, imm1, imm2, INS_OPTS_NONE);

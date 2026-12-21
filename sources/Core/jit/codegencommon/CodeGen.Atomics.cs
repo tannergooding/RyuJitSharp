@@ -662,7 +662,19 @@ public sealed partial class CodeGen
             return;
         }
 
-        if (Configuration.TARGET_LOONGARCH64 || !Configuration.TARGET_XARCH)
+        if (Configuration.TARGET_LOONGARCH64)
+        {
+            if (Configuration.DEBUG && (JitConfig.JitNoMemoryBarriers == 1))
+            {
+                return;
+            }
+
+            // The target currently emits a full barrier for every barrier kind.
+            Emitter.emitIns_I(INS_dbar, EA_4BYTE, unchecked((nint)(uint)INS_BARRIER_FULL));
+            return;
+        }
+
+        if (!Configuration.TARGET_XARCH)
         {
             FatalJitException.ThrowFatalJitException(
         CORJIT_SKIPPED,
