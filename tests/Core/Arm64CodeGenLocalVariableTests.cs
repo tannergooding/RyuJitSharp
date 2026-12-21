@@ -38,7 +38,7 @@ internal static unsafe class Arm64CodeGenLocalVariableTests
                 RegNum = REG_ARM64_R3,
             };
 
-            codeGen.genCodeForLclVar(tree);
+            codeGen.genCodeForLclVarArm64(tree);
 
             var descriptors = Descriptors(codeGen.Emitter);
             Assert.That(descriptors, Has.Count.EqualTo(1));
@@ -131,7 +131,7 @@ internal static unsafe class Arm64CodeGenLocalVariableTests
                 Flags = flags,
             };
 
-            codeGen.genCodeForLclVar(tree);
+            codeGen.genCodeForLclVarArm64(tree);
 
             Assert.That(Descriptors(codeGen.Emitter), Is.Empty);
         });

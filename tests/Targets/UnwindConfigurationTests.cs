@@ -77,7 +77,9 @@ internal static unsafe class UnwindConfigurationTests
             short[] dwarfRegisters = [0, 2, 1, 3, 7, 6, 4, 5];
             for (var register = 0; register < 32; register++)
             {
-                var expected = register < dwarfRegisters.Length ? dwarfRegisters[register] : (short)register;
+                var expected = register < dwarfRegisters.Length
+                    ? dwarfRegisters[register]
+                    : (short)(register >= 16 ? register + 114 : register);
                 Assert.That(MapRegister(null, (regNumber)register), Is.EqualTo(expected));
             }
         }

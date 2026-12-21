@@ -32,6 +32,9 @@ internal static unsafe class ArithmeticMorphTests
     [TestCase(TYP_LONG, 4)]
     public static void RepeatedAdditionReplacesTheLeftSubtreeWithoutReusingItsManagedKind(var_types type, int count)
     {
+        Assume.That(!Configuration.TARGET_32BIT || type is not TYP_LONG,
+            "Long arithmetic is lowered on 32-bit targets.");
+
         WithCompiler(compiler => {
             GenTree tree = compiler.gtNewLclvNode(type, 0);
             for (var i = 1; i < count; i++)
@@ -48,9 +51,9 @@ internal static unsafe class ArithmeticMorphTests
             Assert.That(result.Type, Is.EqualTo(type));
             Assert.That(result.AsOp().Op1, Is.SameAs(right));
             var constant = result.AsOp().Op2;
-            Assert.That(constant, Is.TypeOf<GenTreeIntCon>());
+            Assert.That(constant, Is.InstanceOf<GenTreeIntConCommon>());
             Assert.That(constant.Type, Is.EqualTo(type));
-            Assert.That(constant.AsIntCon().IconValue, Is.EqualTo((nint)count));
+            Assert.That(constant.AsIntConCommon().IntegralValue, Is.EqualTo((long)count));
             Assert.That(constant._vnPair.BothDefined, Is.False);
             Assert.That(tree.AsOp().Op1, Is.SameAs(left));
             Assert.That(left.Oper, Is.EqualTo(count == 2 ? GT_LCL_VAR : GT_ADD));
@@ -110,6 +113,9 @@ internal static unsafe class ArithmeticMorphTests
     [TestCase(7L, false, -1, GT_LCL_VAR)]
     public static void MultiplyStrengthReductionPreservesWidthsAndNativeCodePreference(long factor, bool smallCode, int shift, genTreeOps operand)
     {
+        Assume.That(!Configuration.TARGET_32BIT,
+            "Long multiplication is lowered on 32-bit targets.");
+
         WithCompiler(compiler => {
             compiler.opts.compCodeOpt = smallCode ? Compiler.SMALL_CODE : Compiler.BLENDED_CODE;
             Assert.That(compiler.compCodeOpt, Is.EqualTo(Compiler.BLENDED_CODE));
@@ -117,7 +123,7 @@ internal static unsafe class ArithmeticMorphTests
             var multiply = compiler.gtNewBinaryNode(GT_MUL, TYP_LONG, local, compiler.gtNewIconNode(TYP_LONG, (nint)factor));
             multiply._vnPair.SetBoth(42);
             var result = compiler.fgOptimizeMultiply(multiply);
-            if (Configuration.TARGET_WASM)
+            if (Configuration.TARGET_WASM || (!Configuration.TARGET_XARCH && factor == 12))
             {
                 Assert.That(result, Is.Null);
                 Assert.That(multiply.Oper, Is.EqualTo(GT_MUL));
@@ -320,6 +326,8 @@ internal static unsafe class ArithmeticMorphTests
     [TestCase(8, true)]
     public static void ReturnedStructFieldsReplaceOnlyWholeLocals(int size, bool replace)
     {
+        replace &= !Configuration.TARGET_32BIT || Configuration.TARGET_WASM || size <= Configuration.REGSIZE_BYTES;
+
         WithCompiler(compiler => {
             var field = new GenTreeLclFld(GT_LCL_FLD, TYP_STRUCT, 0, 0, new ClassLayout(size));
             field._vnPair.SetBoth(42);
@@ -352,13 +360,17 @@ internal static unsafe class ArithmeticMorphTests
             ICorJitInfo jitInfo = new() { lpVtbl = &vtable };
             compiler.info.compCompHnd = &jitInfo;
             compiler.lvaTable[1].Type = baseType;
-            var type = varTypeIsGC(baseType) ? TYP_BYREF : TYP_LONG;
+            if (Configuration.TARGET_32BIT && baseType is TYP_LONG)
+            {
+                baseType = TYP_INT;
+            }
+            var type = varTypeIsGC(baseType) ? TYP_BYREF : TYP_I_IMPL;
             var field = (CORINFO_FIELD_STRUCT_*)0x1000;
             var local = compiler.gtNewLclvNode(baseType, 1);
-            var constant = compiler.gtNewIconNode(TYP_LONG, 8);
+            var constant = compiler.gtNewIconNode(TYP_I_IMPL, 8);
             constant.FieldSeq = compiler.FieldSeqStore.Create(field, 8, FieldSeq.FieldKind.Instance);
             var inner = compiler.gtNewBinaryNode(GT_ADD, type, local, constant);
-            var outer = compiler.gtNewBinaryNode(GT_ADD, type, inner, compiler.gtNewIconNode(TYP_LONG, -8));
+            var outer = compiler.gtNewBinaryNode(GT_ADD, type, inner, compiler.gtNewIconNode(TYP_I_IMPL, -8));
 
             var result = compiler.fgMorphTree(outer);
 
@@ -524,8 +536,8 @@ internal static unsafe class ArithmeticMorphTests
     {
         WithCompiler(compiler => {
             var flags = isVolatile ? GTF_IND_VOLATILE : GTF_EMPTY;
-            var first = compiler.gtNewIndir(TYP_INT, compiler.gtNewIconNode(TYP_LONG, 0x1234), flags);
-            var second = compiler.gtNewIndir(TYP_INT, compiler.gtNewIconNode(TYP_LONG, 0x1234), flags);
+            var first = compiler.gtNewIndir(TYP_INT, compiler.gtNewIconNode(TYP_I_IMPL, 0x1234), flags);
+            var second = compiler.gtNewIndir(TYP_INT, compiler.gtNewIconNode(TYP_I_IMPL, 0x1234), flags);
             var left = compiler.gtNewBinaryNode(GT_LSH, TYP_INT, first, compiler.gtNewIconNode(TYP_INT, 5));
             var right = compiler.gtNewBinaryNode(GT_RSZ, TYP_INT, second, compiler.gtNewIconNode(TYP_INT, 27));
             var root = compiler.gtNewBinaryNode(GT_OR, TYP_INT, left, right);
@@ -593,13 +605,13 @@ internal static unsafe class ArithmeticMorphTests
         WithCompiler(compiler => {
             compiler.lvaTable[0] = new LclVarDsc { Type = TYP_REF };
             var reference = compiler.gtNewLclvNode(TYP_REF, 0);
-            var offsets = compiler.gtNewBinaryNode(GT_ADD, TYP_LONG,
-                compiler.gtNewIconNode(TYP_LONG, -1), compiler.gtNewIconNode(TYP_LONG, 2));
+            var offsets = compiler.gtNewBinaryNode(GT_ADD, TYP_I_IMPL,
+                compiler.gtNewIconNode(TYP_I_IMPL, -1), compiler.gtNewIconNode(TYP_I_IMPL, 2));
             var root = compiler.gtNewBinaryNode(GT_ADD, TYP_BYREF, reference, offsets);
             compiler.fgMoveOpsLeft(root);
             Assert.That(root.Op1, Is.SameAs(reference));
             Assert.That(root.Op2, Is.SameAs(offsets));
-            Assert.That(offsets.Type, Is.EqualTo(TYP_LONG));
+            Assert.That(offsets.Type, Is.EqualTo(TYP_I_IMPL));
         });
     }
 
@@ -617,7 +629,9 @@ internal static unsafe class ArithmeticMorphTests
             var numerator = compiler.gtNewLclvNode(type, type is TYP_LONG ? 0 : 1);
             var denominator = compiler.gtNewIconNode(type, (nint)divisor);
             var division = compiler.gtNewBinaryNode(operation, type, numerator, denominator);
-            if (Configuration.TARGET_WASM && (divisor is -3 or -5 or -1))
+            if ((Configuration.TARGET_ARM64 && operation is GT_MOD or GT_UMOD) ||
+                (Configuration.TARGET_WASM && (divisor is -3 or -5 or -1)) ||
+                (Configuration.TARGET_32BIT && type is TYP_LONG))
             {
                 eligible = false;
             }
@@ -752,10 +766,14 @@ internal static unsafe class ArithmeticMorphTests
     [TestCase(TYP_LONG, long.MinValue, long.MaxValue)]
     public static void UnsignedRemainderMasksPreserveWidthAndOperandEffects(var_types type, long divisor, long mask)
     {
+        Assume.That(!Configuration.TARGET_32BIT || type is not TYP_LONG,
+            "Long remainder is lowered to a helper on 32-bit targets.");
+
         WithCompiler(compiler => {
             compiler.vnStore = new ValueNumStore(compiler);
             var dividend = compiler.gtNewCallNode(type, gtCallTypes.CT_USER_FUNC, null);
-            var remainder = compiler.gtNewBinaryNode(GT_UMOD, type, dividend, compiler.gtNewIconNode(type, (nint)divisor));
+            var constant = type is TYP_LONG ? compiler.gtNewLconNode(divisor) : compiler.gtNewIconNode(type, (nint)divisor);
+            var remainder = compiler.gtNewBinaryNode(GT_UMOD, type, dividend, constant);
             var result = compiler.fgMorphUModToAndSub(remainder);
             Assert.That(result.Oper, Is.EqualTo(GT_AND));
             Assert.That(result.Type, Is.EqualTo(type));

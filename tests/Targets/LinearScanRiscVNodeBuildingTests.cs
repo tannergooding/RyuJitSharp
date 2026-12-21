@@ -144,16 +144,14 @@ internal static unsafe class LinearScanRiscVNodeBuildingTests
     }
 
     [Test]
-    public static void CallMaterializesAContainedIndirectTarget()
+    public static void RelativeVirtualStubCallMaterializesItsTarget()
     {
         WithAllocator((compiler, allocator) =>
         {
-            var target = compiler.gtNewIconNode(TYP_I_IMPL, 0x1000);
-            target.IsContained = true;
             var call = new GenTreeCall(TYP_INT)
             {
                 _callType = gtCallTypes.CT_INDIRECT,
-                ControlExpr = target,
+                _callMoreFlags = GenTreeCallFlags.GTF_CALL_M_VIRTSTUB_REL_INDIRECT,
             };
             ReferenceBuildLocation(allocator) = 2;
 

@@ -96,6 +96,8 @@ internal static unsafe class SIMDImportTests
                 _callType = gtCallTypes.CT_USER_FUNC,
                 _callMethHnd = (CORINFO_METHOD_STRUCT_*)1,
             };
+            // SIMD values occupy one vector register in this fixture.
+            call._returnTypeDesc.InitializeReturnType(compiler, TYP_FLOAT, default, default);
             if (returnBuffer)
             {
                 call._callMoreFlags |= GenTreeCallFlags.GTF_CALL_M_RETBUFFARG;
@@ -212,6 +214,11 @@ internal static unsafe class SIMDImportTests
                 GenTree argument = callOperand
                     ? new GenTreeCall(TYP_SIMD16) { _callType = gtCallTypes.CT_USER_FUNC }
                     : new GenTreeLclVar(TYP_SIMD16, 0);
+                if (argument is GenTreeCall call)
+                {
+                    call._returnTypeDesc.InitializeReturnType(compiler, TYP_FLOAT, default, default);
+                }
+
                 compiler.impPushOnStack(argument, new typeInfo(TYP_SIMD16));
                 var result = GetHardwareArgument(compiler,
                     signatureIsSimd ? TYP_SIMD16 : TYP_STRUCT,

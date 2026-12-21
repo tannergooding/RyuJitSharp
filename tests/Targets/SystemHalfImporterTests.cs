@@ -55,6 +55,9 @@ internal static unsafe class SystemHalfImporterTests
             vtable.Base.Base.printClassName = &PrintHalfClassName;
             vtable.Base.Base.getTypeInstantiationArgument = &GetHalfTypeInstantiationArgument;
             vtable.Base.Base.getClassSize = &GetHalfClassSize;
+            vtable.Base.Base.getClassAlignmentRequirement =
+                (delegate* unmanaged[MemberFunction]<ICorJitInfo*, CORINFO_CLASS_STRUCT_*, bool, int>)
+                (delegate* unmanaged[MemberFunction]<ICorJitInfo*, CORINFO_CLASS_STRUCT_*, byte, int>)&GetHalfClassAlignment;
             vtable.Base.Base.getClassAttribs = &GetHalfClassAttributes;
             vtable.Base.Base.isValueClass = &IsHalfValueClass;
             vtable.Base.Base.isIntrinsicType = &IsIntrinsicType;
@@ -265,6 +268,10 @@ internal static unsafe class SystemHalfImporterTests
         *namespaceName = classInfo->Namespace;
         return classInfo->Name;
     }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
+    private static int GetHalfClassAlignment(ICorJitInfo* self, CORINFO_CLASS_STRUCT_* type, byte doubleAlign)
+        => sizeof(ushort);
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
     private static int GetHalfClassSize(ICorJitInfo* self, CORINFO_CLASS_STRUCT_* type)

@@ -204,7 +204,7 @@ internal static unsafe class ImporterCallTests
             var signature = new CORINFO_SIG_INFO { numArgs = 1, retType = type };
             var result = compiler.impPrimitiveNamedIntrinsic(NamedIntrinsic.NI_PRIMITIVE_Log2, null, null, signature, default);
 
-            if (Configuration.TARGET_WASM)
+            if (Configuration.TARGET_WASM || !Configuration.FEATURE_HW_INTRINSICS)
             {
                 Assert.That(result, Is.Null);
                 return;
@@ -283,13 +283,20 @@ internal static unsafe class ImporterCallTests
             compiler.impPushOnStack(value, new typeInfo(type));
             compiler.impPushOnStack(amount, new typeInfo(var_types.TYP_INT));
 
-            var result = compiler.impRotateHelper(type, operation)
-                ?? throw new InvalidOperationException("Variable rotate was not imported.");
-            var maskedAmount = result.AsOp().Op2.AsOp();
+            var result = compiler.impRotateHelper(type, operation);
+            if (Configuration.LOWER_DECOMPOSE_LONGS && type == var_types.TYP_LONG)
+            {
+                Assert.That(result, Is.Null);
+                Assert.That(compiler.impStackHeight, Is.EqualTo(2));
+                return;
+            }
+
+            var imported = result ?? throw new InvalidOperationException("Variable rotate was not imported.");
+            var maskedAmount = imported.AsOp().Op2.AsOp();
             Assert.Multiple(() => {
                 Assert.That(compiler.impStackHeight, Is.Zero);
-                Assert.That(result.Oper, Is.EqualTo(operation));
-                Assert.That(result.AsOp().Op1, Is.SameAs(value));
+                Assert.That(imported.Oper, Is.EqualTo(operation));
+                Assert.That(imported.AsOp().Op1, Is.SameAs(value));
                 Assert.That(maskedAmount.Oper, Is.EqualTo(genTreeOps.GT_AND));
                 Assert.That(maskedAmount.Op1, Is.SameAs(amount));
                 Assert.That(maskedAmount.Op2.AsIntCon().IconValue,
@@ -347,7 +354,12 @@ internal static unsafe class ImporterCallTests
                 Assert.Multiple(() => {
                     Assert.That(icon.Flags & GenTreeFlags.GTF_ICON_HDL_MASK,
                         Is.EqualTo(classContext ? Globals.GTF_ICON_CLASS_HDL : Globals.GTF_ICON_METHOD_HDL));
-                    Assert.That(icon.IconValue, Is.EqualTo(indirect ? (nint)(&state->Value) : state->Value));
+                    var expected = indirect ? (nint)(&state->Value) : state->Value;
+                    if (Configuration.TARGET_32BIT)
+                    {
+                        expected = unchecked((int)expected);
+                    }
+                    Assert.That(icon.IconValue, Is.EqualTo(expected));
                     Assert.That(state->Embedded, Is.EqualTo(1));
                 });
             }
@@ -381,6 +393,10 @@ internal static unsafe class ImporterCallTests
         ICorJitInfo.Vtbl<ICorJitInfo> vtable = default;
         vtable.Base.Base.getClassAttribs = &GetStructFlags;
         vtable.Base.Base.getClassSize = &GetStructSize;
+        vtable.Base.Base.getClassGClayout = &GetStructGcLayout;
+        vtable.Base.Base.getClassAlignmentRequirement =
+            (delegate* unmanaged[MemberFunction]<ICorJitInfo*, CORINFO_CLASS_STRUCT_*, bool, int>)
+            (delegate* unmanaged[MemberFunction]<ICorJitInfo*, CORINFO_CLASS_STRUCT_*, byte, int>)&GetStructAlignment;
         vtable.Base.Base.isValueClass =
             (delegate* unmanaged[MemberFunction]<ICorJitInfo*, CORINFO_CLASS_STRUCT_*, byte>)&IsValueClass;
         vtable.Base.Base.isIntrinsicType =
@@ -397,6 +413,8 @@ internal static unsafe class ImporterCallTests
         JitFlags flags = default;
         compiler.opts.jitFlags = &flags;
         compiler.opts.compMinOptsIsSet = true;
+        compiler.compRetTypeDesc = new ReturnTypeDesc();
+        compiler.compRetTypeDesc.InitializeReturnType(compiler, var_types.TYP_VOID, default, default);
         compiler.info = new Compiler.Info {
             compCompHnd = &jitInfo,
             compRetType = var_types.TYP_STRUCT,
@@ -412,8 +430,11 @@ internal static unsafe class ImporterCallTests
             var call = new GenTreeCall(var_types.TYP_STRUCT) {
                 _callType = gtCallTypes.CT_USER_FUNC,
                 _callMethHnd = (CORINFO_METHOD_STRUCT_*)1,
+                _returnTypeDesc = new ReturnTypeDesc(),
                 RetClsHnd = (CORINFO_CLASS_STRUCT_*)2,
             };
+            call._returnTypeDesc.InitializeReturnType(compiler,
+                returnBuffer ? var_types.TYP_VOID : var_types.TYP_INT, default, CorInfoCallConvExtension.Managed);
 
             if (returnBuffer)
             {
@@ -710,6 +731,13 @@ internal static unsafe class ImporterCallTests
     public static void ArrayInitializationPreservesUnsignedSizes(
         bool isSzArray, CorInfoType elementType, long[] lengths, long expectedSize)
     {
+        if (Configuration.TARGET_32BIT && isSzArray)
+        {
+            var length = unchecked((int)lengths[0]);
+            var elementSize = elementType is CorInfoType.CORINFO_TYPE_SHORT ? sizeof(short) : sizeof(byte);
+            expectedSize = length <= 0 ? -1 : (long)length * elementSize;
+        }
+
         VerifyArrayInitialization(lengths, null, isSzArray, elementType, false,
             expectedSize < 0 ? null : checked((uint)expectedSize));
     }
@@ -1167,6 +1195,16 @@ internal static unsafe class ImporterCallTests
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
     private static int GetStructSize(ICorJitInfo* self, CORINFO_CLASS_STRUCT_* type) => sizeof(int);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
+    private static int GetStructGcLayout(ICorJitInfo* self, CORINFO_CLASS_STRUCT_* type, CorInfoGCType* layout)
+    {
+        *layout = CorInfoGCType.TYPE_GC_NONE;
+        return 0;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
+    private static int GetStructAlignment(ICorJitInfo* self, CORINFO_CLASS_STRUCT_* type, byte doubleAlign) => sizeof(int);
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
     private static byte IsValueClass(ICorJitInfo* self, CORINFO_CLASS_STRUCT_* type) => 1;

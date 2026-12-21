@@ -751,7 +751,7 @@ internal static unsafe class Arm64EmitterRecordingTests
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "emitIns_R_R_IArm64")]
     private static extern void RecordPair(Emitter emitter, instruction ins, emitAttr attr,
-        regNumber reg1, regNumber reg2, nint imm, insOpts opt, insScalableOpts sopt);
+        regNumber reg1, regNumber reg2, nint imm, insOpts opt, insScalableOpts sopt, bool canPeephole = true);
 
     [TestCase(INS_mov, EA_8BYTE, REG_ARM64_R19, REG_ARM64_R20, INS_OPTS_NONE, IF_ARM64_DR_2E, INS_OPTS_NONE)]
     [TestCase(INS_mov, EA_4BYTE, REG_ARM64_R19, REG_ARM64_ZR, INS_OPTS_NONE, IF_ARM64_DR_2E, INS_OPTS_NONE)]
@@ -977,7 +977,7 @@ internal static unsafe class Arm64EmitterRecordingTests
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "emitIns_R_RArm64")]
     private static extern void RecordRegisters(Emitter emitter, instruction ins, emitAttr attr,
-        regNumber dst, regNumber src, insOpts opt, insScalableOpts sopt);
+        regNumber dst, regNumber src, insOpts opt, insScalableOpts sopt, bool canPeephole = true);
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "emitForceNewIG")]
     private static extern ref bool ForceNewGroup(Emitter emitter);

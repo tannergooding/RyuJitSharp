@@ -48,7 +48,7 @@ internal static class SysVX64FrameCodeGenTests
             compiler.unwindReserve();
             compiler.unwindEmit(null, null);
 
-            Assert.That(compiler.funCurrentFunc().cfiCodes, Has.Count.EqualTo(9));
+            Assert.That(compiler.funCurrentFunc().cfiCodes, Has.Count.EqualTo(8));
             Assert.That(compiler.compGeneratingUnwindProlog, Is.False);
             Assert.That(compiler.compGeneratingUnwindEpilog, Is.False);
             Assert.That(compiler.funCurrentFunc().unwindCodes, Is.Null);

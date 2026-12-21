@@ -151,7 +151,7 @@ internal static unsafe class ObjectAllocatorPhaseTests
             Assert.That(compiler.lvaGetDesc(1).lvStackAllocatedObject, Is.True);
             var layout = compiler.lvaGetDesc(1).Layout
                 ?? throw new InvalidOperationException("Boxed value-class layout was not recorded.");
-            Assert.That(layout.Size, Is.EqualTo(16u));
+            Assert.That(layout.Size, Is.EqualTo((uint)(TARGET_POINTER_SIZE + 8)));
             Assert.That(layout.IsCustomLayout, Is.True);
             Assert.That(compiler._dfsTree, Is.Null);
         }, enableBoxedValueClass: true);

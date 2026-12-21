@@ -10,7 +10,7 @@
   "checkpoint": {
     "csharpBaselineCommit": "a305a61e3d6e9b1eabc4abcd4273b1b655979285",
     "stage": "full-runtime-parity-verification",
-    "nextAction": "Continue full-runtime-parity verification by obtaining a matched native capture with a stable TLS index and reproducible EE allocation sequence. Preserve D015/B322 and the B209 deferral. The Wasm64 oracle batch was validated with 1,970 passing broad target tests and 725 passing focused Release tests; the core Debug suite passed 17,512 and focused Wasm32 passed 757. Broad Wasm32 aborted at getClassGClayout after failures also present on the unchanged baseline. No full runtime parity claim.",
+    "nextAction": "Continue full-runtime-parity verification by obtaining a matched native capture with a stable TLS index and reproducible EE allocation sequence. Preserve D015/B322 and the B209 deferral. Cross-platform audit corrected target-specific test fixtures and ABI expectations. Ubuntu x64 and RISC-V target suites and Windows-hosted x64, Wasm32 and Wasm64 target suites passed. Windows-hosted ARM64, x86 and ARM and Ubuntu-hosted LoongArch64 and ARM64 target suites retain failures. The Linux core suite also has Windows-specific fixture assumptions. These target tests do not establish runtime parity. No full runtime parity claim.",
     "activeBatch": null,
     "unresolvedConditionalCleanup": [],
     "unresolvedQueryCacheBoundaries": [
