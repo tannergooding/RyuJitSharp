@@ -18,6 +18,9 @@ public enum WasmValueType : uint
     Count,
 
     First = I32,
-    // This implementation supports Wasm32, whose native integer and reference type is i32.
-    I = I32,
+}
+
+public static class WasmValueTypes
+{
+    public static WasmValueType NativeInt => Configuration.TARGET_64BIT ? WasmValueType.I64 : WasmValueType.I32;
 }

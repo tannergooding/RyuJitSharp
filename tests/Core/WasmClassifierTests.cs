@@ -35,13 +35,18 @@ internal static unsafe class WasmClassifierTests
     [TestCase(TYP_LONG, WasmValueType.I64)]
     [TestCase(TYP_FLOAT, WasmValueType.F32)]
     [TestCase(TYP_DOUBLE, WasmValueType.F64)]
-    [TestCase(TYP_REF, WasmValueType.I)]
-    [TestCase(TYP_BYREF, WasmValueType.I)]
+    [TestCase(TYP_REF, WasmValueType.I32)]
+    [TestCase(TYP_BYREF, WasmValueType.I32)]
     [TestCase(TYP_SIMD8, WasmValueType.V128)]
     [TestCase(TYP_SIMD12, WasmValueType.V128)]
     [TestCase(TYP_SIMD16, WasmValueType.V128)]
     public static void JitTypesMapToTheirWasmTypes(var_types type, WasmValueType wasmType)
     {
+        if (varTypeIsGC(type))
+        {
+            wasmType = WasmValueTypes.NativeInt;
+        }
+
         Assert.That(regNumberExtensions.TypeToWasmValueType(type), Is.EqualTo(wasmType));
     }
 
@@ -71,13 +76,18 @@ internal static unsafe class WasmClassifierTests
     [TestCase(TYP_LONG, WasmValueType.I64)]
     [TestCase(TYP_FLOAT, WasmValueType.F32)]
     [TestCase(TYP_DOUBLE, WasmValueType.F64)]
-    [TestCase(TYP_REF, WasmValueType.I)]
-    [TestCase(TYP_BYREF, WasmValueType.I)]
+    [TestCase(TYP_REF, WasmValueType.I32)]
+    [TestCase(TYP_BYREF, WasmValueType.I32)]
     [TestCase(TYP_SIMD8, WasmValueType.V128)]
     [TestCase(TYP_SIMD12, WasmValueType.V128)]
     [TestCase(TYP_SIMD16, WasmValueType.V128)]
     public static void ActualJitTypesMapToTheirWasmTypes(var_types type, WasmValueType wasmType)
     {
+        if (varTypeIsGC(type))
+        {
+            wasmType = WasmValueTypes.NativeInt;
+        }
+
         Assert.That(regNumberExtensions.ActualTypeToWasmValueType(type), Is.EqualTo(wasmType));
     }
 
@@ -154,6 +164,12 @@ internal static unsafe class WasmClassifierTests
     public static void ArgumentsUseActualWasmTypesAndOriginalSizes(
         var_types type, int size, WasmValueType wasmType)
     {
+        if (varTypeIsGC(type))
+        {
+            size = TARGET_POINTER_SIZE;
+            wasmType = WasmValueTypes.NativeInt;
+        }
+
         WithCompiler(compiler => {
             var classifier = new WasmClassifier(new ClassifierInfo());
             var layout = varTypeIsStruct(type) ? NewLayout((uint)size, CORINFO_WASM_TYPE_V128) : null;
@@ -210,7 +226,7 @@ internal static unsafe class WasmClassifierTests
             Assert.That(info.NumSegments, Is.EqualTo(1));
             Assert.That(info.Segments[0].Size, Is.EqualTo(TARGET_POINTER_SIZE));
             Assert.That(regNumberExtensions.WasmRegToType(info.Segments[0].Register),
-                Is.EqualTo(WasmValueType.I));
+                Is.EqualTo(WasmValueTypes.NativeInt));
             Assert.That(regNumberExtensions.WasmRegToIndex(info.Segments[0].Register), Is.Zero);
         });
     }

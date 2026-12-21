@@ -141,7 +141,7 @@ internal static unsafe class BlockStoreLoweringTargetTests
         Assume.That(Configuration.TARGET_WASM, "This test requires the Wasm target.");
 
         WithCompiler(compiler => {
-            var layoutBuilder = new ClassLayoutBuilder(compiler, 12);
+            var layoutBuilder = new ClassLayoutBuilder(compiler, (uint)(TARGET_POINTER_SIZE + 8));
             layoutBuilder.SetGCPtrType(0, TYP_REF);
             var layout = ClassLayout.Create(compiler, layoutBuilder);
             compiler.lvaTable[1].Type = TYP_STRUCT;

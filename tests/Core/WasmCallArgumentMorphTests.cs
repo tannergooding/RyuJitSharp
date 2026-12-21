@@ -106,7 +106,8 @@ internal static unsafe class WasmCallArgumentMorphTests
 
             var descriptors = CurrentDescriptors(emitter);
             Assert.That(descriptors, Has.Count.EqualTo(1));
-            Assert.That(descriptors[0].idIns(), Is.EqualTo(instruction.INS_i32_const_funcletptr));
+            Assert.That(descriptors[0].idIns(), Is.EqualTo(
+                Configuration.TARGET_64BIT ? instruction.INS_i64_const_funcletptr : instruction.INS_i32_const_funcletptr));
         });
     }
 
@@ -348,7 +349,8 @@ internal static unsafe class WasmCallArgumentMorphTests
 
             var result = compiler.fgMorphRetInd(returnNode.AsUnOp());
 
-            Assert.That(result.Oper, Is.EqualTo(expected ? GT_LCL_VAR : GT_LCL_FLD));
+            var canFold = expected || Configuration.TARGET_64BIT;
+            Assert.That(result.Oper, Is.EqualTo(canFold ? GT_LCL_VAR : GT_LCL_FLD));
         });
     }
 

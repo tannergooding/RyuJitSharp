@@ -22,4 +22,6 @@ public enum CorInfoArch
     CORINFO_ARCH_RISCV64,
 
     CORINFO_ARCH_WASM32,
+
+    CORINFO_ARCH_WASM64,
 }

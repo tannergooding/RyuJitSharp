@@ -24,7 +24,7 @@ public sealed partial class CodeGen
             {
                 if (icon.IsIconHandle(GTF_ICON_WASM_FRAME_IDENTITY))
                 {
-                    GetEmitter().emitIns_I(INS_i32_const_frameidentity, EA_HANDLE_CNS_RELOC,
+                    GetEmitter().emitIns_I(Configuration.TARGET_64BIT ? INS_i64_const_frameidentity : INS_i32_const_frameidentity, EA_HANDLE_CNS_RELOC,
                         unchecked((nint)icon.IntegralValue));
                     WasmProduceReg(treeNode);
                     return;

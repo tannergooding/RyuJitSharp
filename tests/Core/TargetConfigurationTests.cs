@@ -33,7 +33,7 @@ internal static class TargetConfigurationTests
             : Configuration.TARGET_ARM64 ? "arm64"
             : Configuration.TARGET_LOONGARCH64 ? "loongarch64"
             : Configuration.TARGET_RISCV64 ? "riscv64"
-            : Configuration.TARGET_WASM && !Configuration.TARGET_64BIT ? "wasm32"
+            : Configuration.TARGET_WASM ? (Configuration.TARGET_64BIT ? "wasm64" : "wasm32")
             : throw new InvalidOperationException("Unsupported target architecture.");
         Assert.That(TargetDefinition.TgtCpuName, Is.EqualTo(expectedCpuName));
         Assert.That(TargetDefinition.TgtArgOrder, Is.EqualTo(

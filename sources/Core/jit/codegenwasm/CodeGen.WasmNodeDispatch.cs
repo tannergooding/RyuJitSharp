@@ -135,6 +135,11 @@ public sealed partial class CodeGen
             case GT_RETFILT:
             {
                 genReturn(treeNode);
+                if (Configuration.TARGET_64BIT && treeNode.Oper is GT_RETFILT && treeNode.Type is TYP_INT)
+                {
+                    GetEmitter().emitIns(INS_i64_extend_i32_u);
+                }
+
                 break;
             }
 
@@ -674,7 +679,7 @@ public sealed partial class CodeGen
                 (regNumberExtensions.ActualTypeToWasmValueType(value.Type) is WasmValueType.I32);
             if (!canUseValueDirectly)
             {
-                GetEmitter().emitIns(genActualType(value.Type) == TYP_LONG ? INS_i64_eqz : INS_i32_eqz);
+                GetEmitter().emitIns(genTypeSize(genActualType(value.Type)) == 8 ? INS_i64_eqz : INS_i32_eqz);
                 if (treeNode.OperIs(GT_NE))
                 {
                     GetEmitter().emitIns(INS_i32_eqz);
@@ -686,6 +691,11 @@ public sealed partial class CodeGen
         }
 
         var type = genActualType(op1.Type);
+        if (varTypeIsGC(type))
+        {
+            type = TYP_I_IMPL;
+        }
+
         instruction ins;
         switch ((treeNode.Oper, type))
         {
@@ -1065,7 +1075,7 @@ public sealed partial class CodeGen
             assert(addr.AsIntConCommon().ImmedValNeedsReloc(_compiler));
             if (_compiler.IsNativeAot)
             {
-                GetEmitter().emitIns_I(INS_i32_const, EA_PTRSIZE, 0);
+                GetEmitter().emitIns_I(WasmInstructions.INS_I_const, EA_PTRSIZE, 0);
             }
             else
             {
@@ -1094,7 +1104,7 @@ public sealed partial class CodeGen
         var emitter = GetEmitter();
 
         // The multiply-used address is reloaded for the upper lane.
-        genEmitLocalGet(GetMultiUseOperandReg(tree.Addr), WasmValueType.I);
+        genEmitLocalGet(GetMultiUseOperandReg(tree.Addr), WasmValueTypes.NativeInt);
         emitter.emitIns_I(INS_v128_load64_zero, EA_8BYTE, 0);
         emitter.emitIns_MemargLane(INS_v128_load32_lane, EA_4BYTE, 8, 2);
     }
@@ -1200,7 +1210,7 @@ public sealed partial class CodeGen
         }
         else
         {
-            genEmitLocalGet(GetMultiUseOperandReg(addr), WasmValueType.I);
+            genEmitLocalGet(GetMultiUseOperandReg(addr), WasmValueTypes.NativeInt);
             emitter.emitIns_I(INS_local_get, EA_16BYTE, unchecked((nint)wasmValueIndex));
             emitter.emitIns_MemargLane(INS_v128_store32_lane, EA_4BYTE, 8, 2);
         }
@@ -1321,7 +1331,7 @@ public sealed partial class CodeGen
         {
             assert(!call.IsHelperCall() && !call.IsUnmanaged);
             assert(call.Args.FindWellKnownArg(WellKnownArg.WasmPortableEntryPoint) is null);
-            typeStack.Push(CORINFO_WASM_TYPE_I32);
+            typeStack.Push(Configuration.TARGET_64BIT ? CORINFO_WASM_TYPE_I64 : CORINFO_WASM_TYPE_I32);
         }
 
         // Report managed call signatures to R2R so it can generate Wasm thunks.
@@ -1665,7 +1675,7 @@ public sealed partial class CodeGen
 
         if (reg is not REG_WASM_NA)
         {
-            genEmitLocalGet(reg, WasmValueType.I);
+            genEmitLocalGet(reg, WasmValueTypes.NativeInt);
         }
 
         if (refType is TYP_REF)
@@ -1698,7 +1708,9 @@ public sealed partial class CodeGen
         }
         else
         {
-            GetEmitter().emitIns(WasmInstructions.INS_I_ge_u);
+            var indexType = genActualType(boundsCheck.Index.Type);
+            assert(indexType == genActualType(boundsCheck.ArrayLength.Type));
+            GetEmitter().emitIns(indexType == TYP_LONG ? INS_i64_ge_u : INS_i32_ge_u);
         }
 
         genJumpToThrowHlpBlk(boundsCheck.ThrowKind);
@@ -1770,7 +1782,7 @@ public sealed partial class CodeGen
                 EA_PTRSIZE,
                 unchecked((nint)regNumberExtensions.WasmRegToIndex(sizeReg)));
             GetEmitter().emitIns(WasmInstructions.INS_I_eqz);
-            genEmitIf(WasmValueType.I);
+            genEmitIf(WasmValueTypes.NativeInt);
             GetEmitter().emitIns_I(WasmInstructions.INS_I_const, EA_PTRSIZE, 0);
             GetEmitter().emitIns(INS_else);
 
@@ -1847,7 +1859,7 @@ public sealed partial class CodeGen
 
             // Fetch the index, then the array length.
             genEmitLocalGet(indexReg, index.Type);
-            genEmitLocalGet(baseReg, WasmValueType.I);
+            genEmitLocalGet(baseReg, WasmValueTypes.NativeInt);
             GetEmitter().emitIns_I(ins_Load(TYP_INT), EA_4BYTE, tree.LenOffset);
 
             // If the index type is long, extend the array length.
@@ -2034,7 +2046,7 @@ public sealed partial class CodeGen
             {
                 assert(srcReg != REG_WASM_NA);
                 // A contained source may not be on the value stack, so manufacture its address.
-                genEmitLocalGet(srcReg, WasmValueType.I);
+                genEmitLocalGet(srcReg, WasmValueTypes.NativeInt);
                 if (srcOffset != 0)
                 {
                     emit.emitIns_I(WasmInstructions.INS_I_const, EA_PTRSIZE, unchecked((nint)srcOffset));
@@ -2048,7 +2060,7 @@ public sealed partial class CodeGen
             }
             else
             {
-                emit.emitIns_I(INS_i32_const, EA_4BYTE, unchecked((nint)blkOp.Size));
+                emit.emitIns_I(WasmInstructions.INS_I_const, EA_PTRSIZE, unchecked((nint)blkOp.Size));
                 emit.emitIns_I(isCopyBlk ? INS_memory_copy : INS_memory_fill, EA_4BYTE, LINEAR_MEMORY_INDEX);
             }
             genUpdateLife(blkOp);
@@ -2078,18 +2090,18 @@ public sealed partial class CodeGen
             if (!layout.IsGCPtr(i))
             {
                 // Copy non-GC slots with pointer-sized loads and stores.
-                genEmitLocalGet(destReg, WasmValueType.I);
-                genEmitLocalGet(srcReg, WasmValueType.I);
+                genEmitLocalGet(destReg, WasmValueTypes.NativeInt);
+                genEmitLocalGet(srcReg, WasmValueTypes.NativeInt);
                 emit.emitIns_I(WasmInstructions.INS_I_load, EA_PTRSIZE, unchecked((nint)srcOffset));
                 emit.emitIns_I(WasmInstructions.INS_I_store, EA_PTRSIZE, unchecked((nint)destOffset));
             }
             else
             {
                 // Compute the slot address and use a write barrier for each GC pointer.
-                genEmitLocalGet(destReg, WasmValueType.I);
+                genEmitLocalGet(destReg, WasmValueTypes.NativeInt);
                 emit.emitIns_I(WasmInstructions.INS_I_const, EA_PTRSIZE, unchecked((nint)destOffset));
                 emit.emitIns(WasmInstructions.INS_I_add);
-                genEmitLocalGet(srcReg, WasmValueType.I);
+                genEmitLocalGet(srcReg, WasmValueTypes.NativeInt);
                 emit.emitIns_I(WasmInstructions.INS_I_load, EA_PTRSIZE, unchecked((nint)srcOffset));
                 // The helper omits SP/PEP, so only the destination and reference go on the stack.
                 genEmitHelperCallWasm(CORINFO_HELP_CHECKED_ASSIGN_REF, 0, EA_PTRSIZE);

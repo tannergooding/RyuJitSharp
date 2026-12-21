@@ -161,4 +161,7 @@ public enum CorInfoReloc
 
     /// <summary>Wasm: metadata for a deferred direct call; the signature handle is the target and the location is its first immediate byte.</summary>
     WASM_DEFERRED_CALL,
+
+    /// <summary>Wasm: the method's virtual IP relative to the image virtual IP base as an 8-byte uint64.</summary>
+    WASM_METHOD_RELATIVE_VIRTUAL_IP_I64,
 }

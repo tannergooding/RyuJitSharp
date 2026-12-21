@@ -1584,7 +1584,7 @@ public partial class Compiler
 
             if (Configuration.TARGET_64BIT && Configuration.DEBUG && (JitConfig.JitRandomlyCollect64BitCounts != 0))
             {
-                opts.compCollect64BitCounts = new Random(info.compMethodHash() ^
+                opts.compCollect64BitCounts = new CLRRandom(info.compMethodHash() ^
                     JitConfig.JitRandomlyCollect64BitCounts ^ 0x3485E20E).Next(2) == 0;
             }
         }

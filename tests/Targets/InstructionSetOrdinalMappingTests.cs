@@ -117,7 +117,7 @@ internal static unsafe class InstructionSetOrdinalMappingTests
     {
         Assume.That(Configuration.TARGET_WASM, "This test requires the Wasm target.");
 
-        Assert.That((int)ReadyToRunInstructionSet.READYTORUN_INSTRUCTION_RelaxedSimd, Is.EqualTo(96));
+        Assert.That((int)ReadyToRunInstructionSet.READYTORUN_INSTRUCTION_RelaxedSimd, Is.EqualTo(97));
         Assert.That(Globals.InstructionSetToString(InstructionSet_RelaxedSimd), Is.EqualTo("RelaxedSimd"));
         Assert.That(
             Globals.InstructionSetFromR2RInstructionSet(ReadyToRunInstructionSet.READYTORUN_INSTRUCTION_RelaxedSimd),

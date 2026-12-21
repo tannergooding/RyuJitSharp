@@ -110,7 +110,8 @@ internal static class FeatureConfigurationTests
         Assert.That(Configuration.TARGET_UNIX_ANYOS, Is.EqualTo(Configuration.TARGET_UNIX_OS_RUNTIMEDETERMINED));
         Assert.That(Configuration.TARGET_UNIX_POSSIBLY_SUPPORTED,
             Is.EqualTo(Configuration.TARGET_UNIX || Configuration.TARGET_OS_RUNTIMEDETERMINED));
-        Assert.That(Configuration.TARGET_WASM32, Is.EqualTo(Configuration.TARGET_WASM));
+        Assert.That(Configuration.TARGET_WASM32, Is.EqualTo(Configuration.TARGET_WASM && !Configuration.TARGET_64BIT));
+        Assert.That(Configuration.TARGET_WASM64, Is.EqualTo(Configuration.TARGET_WASM && Configuration.TARGET_64BIT));
         Assert.That(Configuration.TARGET_WINDOWS_POSSIBLY_SUPPORTED,
             Is.EqualTo(Configuration.TARGET_WINDOWS ||
                 (Configuration.TARGET_OS_RUNTIMEDETERMINED && !Configuration.TARGET_UNIX_OS_RUNTIMEDETERMINED)));
@@ -293,7 +294,7 @@ internal static class FeatureConfigurationTests
             Configuration.TARGET_ARM64 ? "ARM64" :
             Configuration.TARGET_LOONGARCH64 ? "LOONGARCH64" :
             Configuration.TARGET_RISCV64 ? "RISCV64" :
-            Configuration.TARGET_WASM ? "WASM32" :
+            Configuration.TARGET_WASM ? (Configuration.TARGET_64BIT ? "WASM64" : "WASM32") :
             throw new FatalJitException("Invalid target architecture.");
 
         Assert.That(TARGET_READABLE_NAME, Is.EqualTo(expectedName));

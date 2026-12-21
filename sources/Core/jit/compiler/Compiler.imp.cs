@@ -19821,7 +19821,7 @@ public partial class Compiler
             return true;
         }
 
-        if (Configuration.TARGET_64BIT)
+        if (Configuration.TARGET_64BIT && !Configuration.TARGET_WASM)
         {
             // Jit64 compat:
             if (callerRetType is TYP_VOID)

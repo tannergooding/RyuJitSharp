@@ -9,9 +9,9 @@ namespace RyuJitSharp;
 
 public partial class Globals
 {
-    public const CorInfoArch CORINFO_ARCH_TARGET_WASM = CORINFO_ARCH_WASM32;
+    public static CorInfoArch CORINFO_ARCH_TARGET_WASM => Configuration.TARGET_64BIT ? CORINFO_ARCH_WASM64 : CORINFO_ARCH_WASM32;
 
-    public const int TARGET_POINTER_SIZE_WASM = 4;
+    public static int TARGET_POINTER_SIZE_WASM => Configuration.TARGET_64BIT ? 8 : 4;
 
     public const int MAX_PASS_SINGLEREG_BYTES_WASM = 16;
 
@@ -35,7 +35,7 @@ public partial class Globals
 
     public const int REGNUM_BITS_WASM = 1;
 
-    public const int REGSIZE_BYTES_WASM = TARGET_POINTER_SIZE_WASM;
+    public static int REGSIZE_BYTES_WASM => TARGET_POINTER_SIZE_WASM;
 
     public const int MIN_ARG_AREA_FOR_CALL_WASM = 0;
 

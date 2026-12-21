@@ -176,11 +176,11 @@ internal static unsafe class HWIntrinsicLookupRangeTests
             expectedCount = 219;
             if (TestConfiguration.IsDebug)
             {
-                expectedHash = 0xEA0AB86F2863F123UL;
+                expectedHash = 0x406298A050D74C3EUL;
             }
             else
             {
-                expectedHash = 0x7F9E1049142177D6UL;
+                expectedHash = 0x3B290A88669F4A6BUL;
             }
         }
         else

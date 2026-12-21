@@ -37,7 +37,9 @@ internal static class Configuration
 
     internal static bool TARGET_WASM => GetFeatureSwitch(nameof(TARGET_WASM));
 
-    internal static bool TARGET_WASM32 => TARGET_WASM;
+    internal static bool TARGET_WASM32 => TARGET_WASM && !TARGET_64BIT;
+
+    internal static bool TARGET_WASM64 => TARGET_WASM && TARGET_64BIT;
 
     internal static bool TARGET_AMD64 => TARGET_XARCH && TARGET_64BIT;
 

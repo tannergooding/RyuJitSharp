@@ -37,7 +37,7 @@ public partial class Globals
             (Configuration.TARGET_ARM64 ? 1 : 0) +
             (Configuration.TARGET_LOONGARCH64 ? 1 : 0) +
             (Configuration.TARGET_RISCV64 ? 1 : 0) +
-            (Configuration.TARGET_WASM32 ? 1 : 0);
+            (Configuration.TARGET_WASM ? 1 : 0);
 
         if (targetCount != 1)
         {
@@ -49,7 +49,8 @@ public partial class Globals
             Configuration.TARGET_AMD64 ||
             Configuration.TARGET_ARM64 ||
             Configuration.TARGET_LOONGARCH64 ||
-            Configuration.TARGET_RISCV64;
+            Configuration.TARGET_RISCV64 ||
+            Configuration.TARGET_WASM64;
 
         if (Configuration.TARGET_64BIT != targetIs64Bit)
         {

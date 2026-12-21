@@ -162,7 +162,7 @@ public partial class Compiler
                     GT_ADD,
                     TYP_I_IMPL,
                     spLocal,
-                    gtNewIconNode(TYP_INT, (nint)Configuration.TARGET_POINTER_SIZE));
+                    gtNewIconNode(TYP_I_IMPL, (nint)Configuration.TARGET_POINTER_SIZE));
                 var indirectFlags = GTF_IND_NONFAULTING | GTF_IND_TGT_NOT_HEAP;
                 setVirtualIP = gtNewStoreIndNode(TYP_INT, virtualIPSlotAddress, virtualIPValue, indirectFlags);
             }

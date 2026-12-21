@@ -3,14 +3,14 @@
   "upstream": {
     "repository": "https://github.com/dotnet/runtime",
     "sourceCommit": "65b74673d27d0f35325d9b2e078d9d863fbd1f91",
-    "targetCommit": "e5b08ac13dd7eb3331d60c3d603547980f4ab67d",
-    "targetObservedAt": "2026-12-20T17:28:10Z",
-    "reconciledCommit": "e5b08ac13dd7eb3331d60c3d603547980f4ab67d"
+    "targetCommit": "ed5178e2e200b3a083d37757e93b8cbc28f458d9",
+    "targetObservedAt": "2026-12-21T10:00:32.1444465Z",
+    "reconciledCommit": "ed5178e2e200b3a083d37757e93b8cbc28f458d9"
   },
   "checkpoint": {
     "csharpBaselineCommit": "a305a61e3d6e9b1eabc4abcd4273b1b655979285",
     "stage": "full-runtime-parity-verification",
-    "nextAction": "Resume full-runtime-parity verification at checkpoint.dynamicTlsInputBoundary. Oracle refresh from 7cb993bb4abd2ca26fcc02e0234a4716e7a49ece to e5b08ac13dd7eb3331d60c3d603547980f4ab67d reconciled the six relevant JIT commits across 14 native paths; the other 11 interval commits do not change src/coreclr/jit or src/coreclr/inc. Managed build and unit tests pass (17,512 passed, 223 skipped); focused ARM64 target checks pass (163 passed). The broad target suite did not pass (223 failed, 73 skipped of 5,046); filtered PInvoke callee-save cases reproduced on the unmodified LSRA baseline, and the RISC-V descriptor case is outside ARM64 scope. Preserve D015/B322 and unresolved dynamic TLS ownership; defer genAsyncResumeInfo until B209 table/emitter closure is ported and tested.",
+    "nextAction": "Continue full-runtime-parity verification by obtaining a matched native capture with a stable TLS index and reproducible EE allocation sequence. Preserve D015/B322 and the B209 deferral. The Wasm64 oracle batch was validated with 1,970 passing broad target tests and 725 passing focused Release tests; the core Debug suite passed 17,512 and focused Wasm32 passed 757. Broad Wasm32 aborted at getClassGClayout after failures also present on the unchanged baseline. No full runtime parity claim.",
     "activeBatch": null,
     "unresolvedConditionalCleanup": [],
     "unresolvedQueryCacheBoundaries": [
@@ -1556,6 +1556,37 @@
       ],
       "disposition": "The native FREE_OR_CHEAPER_SPILL heuristic maps to the managed register selector. Spill eligibility and effective cost are shared by eviction and normal spill selection; selection coverage and statistic names follow the new score.",
       "sourceCommit": "e5b08ac13dd7eb3331d60c3d603547980f4ab67d"
+    },
+    {
+      "area": "wasm64-target-and-width-dependent-codegen",
+      "native": [
+        "src\\coreclr\\inc\\corinfo.h",
+        "src\\coreclr\\inc\\jiteeversionguid.h",
+        "src\\coreclr\\inc\\jithelpers.h",
+        "src\\coreclr\\jit\\codegenwasm.cpp",
+        "src\\coreclr\\jit\\emit.cpp",
+        "src\\coreclr\\jit\\emitwasm.cpp",
+        "src\\coreclr\\jit\\fgwasm.cpp",
+        "src\\coreclr\\jit\\importercalls.cpp",
+        "src\\coreclr\\jit\\instrswasm.h",
+        "src\\coreclr\\jit\\jit.h",
+        "src\\coreclr\\jit\\lower.cpp",
+        "src\\coreclr\\jit\\morph.cpp",
+        "src\\coreclr\\jit\\target.h",
+        "src\\coreclr\\jit\\targetwasm.h"
+      ],
+      "csharp": [
+        "sources\\Core\\RyuJitSharp.csproj",
+        "sources\\Core\\jit\\targetwasm\\Globals.cs",
+        "sources\\Core\\jit\\codegenwasm\\CodeGen.WasmNodeDispatch.cs",
+        "sources\\Core\\jit\\emitwasm\\Emitter.WasmSizing.cs",
+        "sources\\Core\\jit\\lower\\Lowering.Switches.cs",
+        "sources\\Core\\jit\\lower\\Lowering.UnsignedDivision.cs",
+        "sources\\Core\\jit\\emit\\Emitter.DataSectionOutput.cs",
+        "sources\\GenerateTables\\Inputs\\instrswasm.h"
+      ],
+      "disposition": "Add the Wasm64 target and pointer-width operations, ABI identifiers and relocations, generated instruction metadata, switch saturation and unsigned comparison extension. Preserve the Wasm32 target and exclude Jit64 tailcall compatibility on both Wasm targets. The helper enum remains stable while the EE owns dynamic checked-multiply resolution. Native CMake changes select native builds and have no managed build counterpart. Runtime and R2R tool changes outside the JIT and ABI scope remain with their respective owners.",
+      "sourceCommit": "ed5178e2e200b3a083d37757e93b8cbc28f458d9"
     }
   ],
   "generatorInputMapping": {
@@ -1567,7 +1598,7 @@
       "opcode.def": "src\\coreclr\\inc\\opcode.def"
     },
     "targetInputCommit": "c2e4466c30252873ebb828f1d95803d79ac8f03d",
-    "reconciledCommit": "e5b08ac13dd7eb3331d60c3d603547980f4ab67d",
+    "reconciledCommit": "ed5178e2e200b3a083d37757e93b8cbc28f458d9",
     "managedInputExceptions": {
       "gtlist.h": "The five interlocked nodes use GenTreeIndir as their managed base; the current generator produces the checked-in generated definitions.",
       "compphases.h": "PHASE_CLR_API is unconditional in the managed generator input so the always-compiled phase metadata supports runtime JitEECallTimingInfo gating; native MEASURE_CLRAPI_CALLS remains a build-time condition.",

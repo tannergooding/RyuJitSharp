@@ -7342,7 +7342,7 @@ public partial class Compiler
                     var methHndTree = gtNewLclvNode(TYP_I_IMPL, info.compTypeCtxtArg);
                     methHndTree.Flags |= GTF_VAR_CONTEXT;
                     return gtNewHelperCallNode(HelperInitClassRetType, CORINFO_HELP_INITINSTCLASS,
-                        gtNewIconNode(TYP_INT, 0), methHndTree);
+                        gtNewIconNode(TYP_I_IMPL, 0), methHndTree);
                 }
 
                 default:

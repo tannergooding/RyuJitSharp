@@ -44,12 +44,7 @@ public sealed partial class Target
             }
             else if (TargetArchitecture.IsWasm)
             {
-                if (!TargetArchitecture.Is64Bit)
-                {
-                    return "wasm32";
-                }
-
-                JitExceptionHelpers.ThrowNotSupportedException(FatalJitErrorCode.NYIWASM64);
+                return TargetArchitecture.Is64Bit ? "wasm64" : "wasm32";
             }
 
             JitExceptionHelpers.ThrowNotSupportedException(FatalJitErrorCode.UnsupportedOrUnsetTargetArchitecture);

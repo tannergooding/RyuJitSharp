@@ -241,6 +241,11 @@ internal static unsafe class WasmEmitterOutputTests
 
             var descriptors = CurrentDescriptors(codeGen.Emitter)
                 ?? throw new AssertionException("Missing Wasm emitter instruction buffer.");
+            if (Configuration.TARGET_64BIT && expectedBaseInstruction == INS_i32_const)
+            {
+                expectedBaseInstruction = INS_i64_const;
+            }
+
             Assert.That(descriptors[0].idIns(), Is.EqualTo(expectedBaseInstruction));
             Assert.That(descriptors[1].idIns(), Is.EqualTo(INS_i32_load));
             Assert.That(descriptors[2].idIns(), Is.EqualTo(INS_local_tee));
@@ -262,7 +267,7 @@ internal static unsafe class WasmEmitterOutputTests
                 new FuncInfoDsc
                 {
                     funKind = FuncKind.FUNC_ROOT,
-                    funStackPointerReg = regNumberExtensions.MakeWasmReg(0, WasmValueType.I32),
+                    funStackPointerReg = regNumberExtensions.MakeWasmReg(0, WasmValueTypes.NativeInt),
                 },
             ];
             compiler.compFuncInfoCount = 1;
@@ -312,13 +317,13 @@ internal static unsafe class WasmEmitterOutputTests
             compiler.fgFuncletsCreated = true;
 
             var array = compiler.gtNewIconNode(TYP_REF, 0);
-            array.RegNum = regNumberExtensions.MakeWasmReg(1, WasmValueType.I32);
+            array.RegNum = regNumberExtensions.MakeWasmReg(1, WasmValueTypes.NativeInt);
             var index = compiler.gtNewIconNode(TYP_INT, 0);
             index.RegNum = regNumberExtensions.MakeWasmReg(2, WasmValueType.I32);
             var indexAddress = new GenTreeIndexAddr(
                 array, index, TYP_INT, null, new ValueSize(4), 8, 16, true)
             {
-                RegNum = regNumberExtensions.MakeWasmReg(3, WasmValueType.I32),
+                RegNum = regNumberExtensions.MakeWasmReg(3, WasmValueTypes.NativeInt),
             };
 
             GenCodeForIndexAddrWasm(codeGen, indexAddress);
@@ -330,7 +335,8 @@ internal static unsafe class WasmEmitterOutputTests
             for (var indexInSequence = 0; indexInSequence < descriptors.Count; indexInSequence++)
             {
                 var instruction = descriptors[indexInSequence].idIns();
-                if ((nullCheckIndex < 0) && (instruction is INS_i32_eqz))
+                if ((nullCheckIndex < 0) && instruction ==
+                    (Configuration.TARGET_64BIT ? INS_i64_eqz : INS_i32_eqz))
                 {
                     nullCheckIndex = indexInSequence;
                 }
@@ -474,8 +480,8 @@ internal static unsafe class WasmEmitterOutputTests
             instruction[] expected =
             [
                 INS_global_get,
-                INS_i32_load,
-                INS_i32_load,
+                Configuration.TARGET_64BIT ? INS_i64_load : INS_i32_load,
+                Configuration.TARGET_64BIT ? INS_i64_load : INS_i32_load,
                 INS_call_indirect,
             ];
             Assert.That(actual, Is.EqualTo(expected));
@@ -537,6 +543,11 @@ internal static unsafe class WasmEmitterOutputTests
     public static void AddressConstantUsesAnImageBaseOnlyForReadyToRun(
         bool nativeAot, int expectedInstructionCount, instruction expectedFirstInstruction)
     {
+        if (expectedFirstInstruction == INS_i32_const_address && Configuration.TARGET_64BIT)
+        {
+            expectedFirstInstruction = INS_i64_const_address;
+        }
+
         WithCodeGen((compiler, codeGen) =>
         {
             var emitter = codeGen.Emitter;
@@ -554,8 +565,8 @@ internal static unsafe class WasmEmitterOutputTests
             Assert.That(descriptors[0].idIns(), Is.EqualTo(expectedFirstInstruction));
             if (!nativeAot)
             {
-                Assert.That(descriptors[1].idIns(), Is.EqualTo(INS_i32_const_address));
-                Assert.That(descriptors[2].idIns(), Is.EqualTo(INS_i32_add));
+                Assert.That(descriptors[1].idIns(), Is.EqualTo(Configuration.TARGET_64BIT ? INS_i64_const_address : INS_i32_const_address));
+                Assert.That(descriptors[2].idIns(), Is.EqualTo(Configuration.TARGET_64BIT ? INS_i64_add : INS_i32_add));
             }
         });
     }
@@ -565,6 +576,11 @@ internal static unsafe class WasmEmitterOutputTests
     public static void DataOffsetConstantUsesAnImageBaseOnlyForReadyToRun(
         bool nativeAot, int expectedInstructionCount, instruction expectedFirstInstruction)
     {
+        if (expectedFirstInstruction == INS_i32_const_dataoffs && Configuration.TARGET_64BIT)
+        {
+            expectedFirstInstruction = INS_i64_const_dataoffs;
+        }
+
         WithCodeGen((compiler, codeGen) =>
         {
             var emitter = codeGen.Emitter;
@@ -582,8 +598,8 @@ internal static unsafe class WasmEmitterOutputTests
             Assert.That(descriptors[0].idIns(), Is.EqualTo(expectedFirstInstruction));
             if (!nativeAot)
             {
-                Assert.That(descriptors[1].idIns(), Is.EqualTo(INS_i32_const_dataoffs));
-                Assert.That(descriptors[2].idIns(), Is.EqualTo(INS_i32_add));
+                Assert.That(descriptors[1].idIns(), Is.EqualTo(Configuration.TARGET_64BIT ? INS_i64_const_dataoffs : INS_i32_const_dataoffs));
+                Assert.That(descriptors[2].idIns(), Is.EqualTo(Configuration.TARGET_64BIT ? INS_i64_add : INS_i32_add));
             }
         });
     }
@@ -640,7 +656,7 @@ internal static unsafe class WasmEmitterOutputTests
             SetUseBlockInit(codeGen, true);
             compiler.compFuncInfos = [new FuncInfoDsc
             {
-                funFramePointerReg = regNumberExtensions.MakeWasmReg(0, WasmValueType.I),
+                funFramePointerReg = regNumberExtensions.MakeWasmReg(0, WasmValueTypes.NativeInt),
             }];
             compiler.compFuncInfoCount = 1;
             compiler.compCurrFuncIdx = 0;
@@ -680,7 +696,7 @@ internal static unsafe class WasmEmitterOutputTests
             SetUseBlockInit(codeGen, true);
             compiler.compFuncInfos = [new FuncInfoDsc
             {
-                funFramePointerReg = regNumberExtensions.MakeWasmReg(0, WasmValueType.I),
+                funFramePointerReg = regNumberExtensions.MakeWasmReg(0, WasmValueTypes.NativeInt),
             }];
             compiler.compFuncInfoCount = 1;
             compiler.compCurrFuncIdx = 0;
@@ -881,8 +897,8 @@ internal static unsafe class WasmEmitterOutputTests
                 new FuncInfoDsc
                 {
                     funKind = FuncKind.FUNC_ROOT,
-                    funStackPointerReg = regNumberExtensions.MakeWasmReg(0, WasmValueType.I),
-                    funFramePointerReg = regNumberExtensions.MakeWasmReg(1, WasmValueType.I),
+                    funStackPointerReg = regNumberExtensions.MakeWasmReg(0, WasmValueTypes.NativeInt),
+                    funFramePointerReg = regNumberExtensions.MakeWasmReg(1, WasmValueTypes.NativeInt),
                     needsUnwindableFrame = true,
                 },
             ];
@@ -902,7 +918,8 @@ internal static unsafe class WasmEmitterOutputTests
             var emittedFrameIdentity = false;
             foreach (var descriptor in descriptors)
             {
-                emittedFrameIdentity |= descriptor.idIns() == INS_i32_const_frameidentity;
+                emittedFrameIdentity |= descriptor.idIns() ==
+                    (Configuration.TARGET_64BIT ? INS_i64_const_frameidentity : INS_i32_const_frameidentity);
             }
 
             Assert.That(emittedFrameIdentity, Is.True);

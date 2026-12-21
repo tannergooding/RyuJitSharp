@@ -160,9 +160,11 @@ public partial class Emitter
                         emitRecordRelocation(resumeSlot, emitAsyncResumeStubEntryPoint, CorInfoReloc.DIRECT);
                         if (target is not null)
                         {
-                            var relocationType = Configuration.TARGET_WASM
-                                ? CorInfoReloc.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32
-                                : CorInfoReloc.DIRECT;
+                            var relocationType = Configuration.TARGET_WASM64
+                                ? CorInfoReloc.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64
+                                : Configuration.TARGET_WASM32
+                                    ? CorInfoReloc.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32
+                                    : CorInfoReloc.DIRECT;
                             emitRecordRelocation(diagnosticSlot, target, relocationType);
                         }
                     }

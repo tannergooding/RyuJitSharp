@@ -100,11 +100,11 @@ public partial class Emitter
             emitIns_I(INS_global_get, EA_HANDLE_CNS_RELOC, tableBase);
         }
 
-        emitIns_I(INS_i32_const_funcletptr, EA_PTRSIZE, funcletId);
+        emitIns_I(Configuration.TARGET_64BIT ? INS_i64_const_funcletptr : INS_i32_const_funcletptr, EA_PTRSIZE, funcletId);
 
         if (!_compiler.IsNativeAot)
         {
-            emitIns(INS_i32_add);
+            emitIns(Configuration.TARGET_64BIT ? INS_i64_add : INS_i32_add);
         }
     }
 
@@ -119,11 +119,12 @@ public partial class Emitter
             emitImageBase();
         }
 
-        emitIns_I(INS_i32_const_address, EA_SET_FLG(EA_PTRSIZE, EA_CNS_RELOC_FLG), address);
+        emitIns_I(Configuration.TARGET_64BIT ? INS_i64_const_address : INS_i32_const_address,
+            EA_SET_FLG(EA_PTRSIZE, EA_CNS_RELOC_FLG), address);
 
         if (!_compiler.IsNativeAot)
         {
-            emitIns(INS_i32_add);
+            emitIns(Configuration.TARGET_64BIT ? INS_i64_add : INS_i32_add);
         }
     }
 
@@ -317,14 +318,14 @@ public partial class Emitter
         }
 
         var id = emitNewInstrSC(EA_SET_FLG(EA_PTRSIZE, EA_CNS_RELOC_FLG), unchecked((nint)dataOffset));
-        id.idIns(INS_i32_const_dataoffs);
+        id.idIns(Configuration.TARGET_64BIT ? INS_i64_const_dataoffs : INS_i32_const_dataoffs);
         id.idInsFmt(insFormat.IF_WASM_DATAOFFS);
         dispIns(id);
         appendToCurIG(id);
 
         if (!_compiler.IsNativeAot)
         {
-            emitIns(INS_i32_add);
+            emitIns(Configuration.TARGET_64BIT ? INS_i64_add : INS_i32_add);
         }
     }
 

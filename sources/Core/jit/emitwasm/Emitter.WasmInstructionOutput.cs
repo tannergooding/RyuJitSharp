@@ -125,7 +125,7 @@ public partial class Emitter
 
             case IF_WASM_DEFERRED_CALL:
             {
-                dst += emitOutputOpcode(dst, INS_i32_const);
+                dst += emitOutputOpcode(dst, Configuration.TARGET_64BIT ? INS_i64_const : INS_i32_const);
                 emitRecordRelocation(dst, unchecked((void*)emitGetInsSC(id)),
                     CorInfoReloc.WASM_METHOD_FRAME_IDENTITY_SLEB);
                 dst += emitOutputPaddedReloc(dst);

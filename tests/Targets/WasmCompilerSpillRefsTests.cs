@@ -412,7 +412,7 @@ internal static unsafe class WasmCompilerSpillRefsTests
     }
 
     [Test]
-    public static void FuncletVirtualIPUsesAnIntStackOffset()
+    public static void FuncletVirtualIPUsesAPointerSizedStackOffset()
     {
         WithCompiler([TYP_I_IMPL], compiler =>
         {
@@ -474,7 +474,7 @@ internal static unsafe class WasmCompilerSpillRefsTests
             var address = node?.AsStoreInd().Addr
                 ?? throw new AssertionException("The funclet did not store its virtual IP through the stack pointer.");
             Assert.That(address.Oper, Is.EqualTo(GT_ADD));
-            Assert.That(address.AsOp().Op2.Type, Is.EqualTo(TYP_INT));
+            Assert.That(address.AsOp().Op2.Type, Is.EqualTo(TYP_I_IMPL));
         });
     }
 

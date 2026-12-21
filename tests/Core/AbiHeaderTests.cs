@@ -44,7 +44,7 @@ internal static unsafe class AbiHeaderTests
     [Test]
     public static void JitEeVersionIdentifierMatchesTheNativeContract()
     {
-        Assert.That(JITEEVersionIdentifier, Is.EqualTo(new Guid("C31FBC28-2E59-4770-B836-61C690978DC2")));
+        Assert.That(JITEEVersionIdentifier, Is.EqualTo(new Guid("A36D3228-2DD6-4D15-8351-CEC9103271B9")));
     }
 
     [Test]
@@ -66,10 +66,10 @@ internal static unsafe class AbiHeaderTests
     public static void JitEeVersionIdentifierMatchesThePinnedNativeContract()
     {
         Assert.That(JITEEVersionIdentifier, Is.EqualTo(new Guid(
-            0xC31FBC28,
-            0x2E59,
-            0x4770,
-            0xB8, 0x36, 0x61, 0xC6, 0x90, 0x97, 0x8D, 0xC2)));
+            0xA36D3228,
+            0x2DD6,
+            0x4D15,
+            0x83, 0x51, 0xCE, 0xC9, 0x10, 0x32, 0x71, 0xB9)));
     }
 
     [TestCase(0)]

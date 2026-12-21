@@ -21,6 +21,7 @@
     <RyuJitFeatureHasZeroReg Condition="'$(RyuJitTestTargetRuntimeIdentifier)' != ''">false</RyuJitFeatureHasZeroReg>
     <RyuJitFeatureHasZeroReg Condition="$(RyuJitTestTargetRuntimeIdentifier.EndsWith('-arm64')) or $(RyuJitTestTargetRuntimeIdentifier.EndsWith('-loongarch64')) or $(RyuJitTestTargetRuntimeIdentifier.EndsWith('-riscv64'))">true</RyuJitFeatureHasZeroReg>
     <RyuJitTargetIs64Bit Condition="'$(RyuJitTestTargetRuntimeIdentifier)' != ''">false</RyuJitTargetIs64Bit>
+    <RyuJitTargetIs64Bit Condition="$(RyuJitTestTargetRuntimeIdentifier.EndsWith('-wasm64'))">true</RyuJitTargetIs64Bit>
     <RyuJitTargetIs64Bit Condition="$(RyuJitTestTargetRuntimeIdentifier.EndsWith('-arm64')) or $(RyuJitTestTargetRuntimeIdentifier.EndsWith('-loongarch64')) or $(RyuJitTestTargetRuntimeIdentifier.EndsWith('-mips64')) or $(RyuJitTestTargetRuntimeIdentifier.EndsWith('-ppc64le')) or $(RyuJitTestTargetRuntimeIdentifier.EndsWith('-riscv64')) or $(RyuJitTestTargetRuntimeIdentifier.EndsWith('-s390x')) or $(RyuJitTestTargetRuntimeIdentifier.EndsWith('-x64'))">true</RyuJitTargetIs64Bit>
     <RyuJitTargetIsArm Condition="'$(RyuJitTestTargetRuntimeIdentifier)' != ''">false</RyuJitTargetIsArm>
     <RyuJitTargetIsArm Condition="$(RyuJitTestTargetRuntimeIdentifier.EndsWith('-arm')) or $(RyuJitTestTargetRuntimeIdentifier.EndsWith('-armv6'))">true</RyuJitTargetIsArm>
@@ -38,6 +39,7 @@
     <RyuJitTargetIsXarch Condition="$(RyuJitTestTargetRuntimeIdentifier.EndsWith('-x64')) or $(RyuJitTestTargetRuntimeIdentifier.EndsWith('-x86'))">true</RyuJitTargetIsXarch>
     <RyuJitTargetIsWasm Condition="'$(RyuJitTestTargetRuntimeIdentifier)' != ''">false</RyuJitTargetIsWasm>
     <RyuJitTargetIsWasm Condition="$(RyuJitTestTargetRuntimeIdentifier.EndsWith('-wasm'))">true</RyuJitTargetIsWasm>
+    <RyuJitTargetIsWasm Condition="$(RyuJitTestTargetRuntimeIdentifier.EndsWith('-wasm64'))">true</RyuJitTargetIsWasm>
     <RyuJitTargetIsWindows Condition="'$(RyuJitTestTargetRuntimeIdentifier)' != ''">false</RyuJitTargetIsWindows>
     <RyuJitTargetIsWindows Condition="$(RyuJitTestTargetRuntimeIdentifier.StartsWith('win-'))">true</RyuJitTargetIsWindows>
     <RyuJitWindowsAmd64Abi Condition="'$(RyuJitTestTargetRuntimeIdentifier)' == 'win-x64'">true</RyuJitWindowsAmd64Abi>

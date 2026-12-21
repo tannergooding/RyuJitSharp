@@ -145,7 +145,7 @@ public static partial class Globals
 
             if (Configuration.TARGET_WASM)
             {
-                return "WASM32";
+                return Configuration.TARGET_64BIT ? "WASM64" : "WASM32";
             }
 
             return UnsupportedTargetValue<string>("Unsupported or unset target architecture.");

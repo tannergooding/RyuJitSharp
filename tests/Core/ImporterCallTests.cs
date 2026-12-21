@@ -204,6 +204,12 @@ internal static unsafe class ImporterCallTests
             var signature = new CORINFO_SIG_INFO { numArgs = 1, retType = type };
             var result = compiler.impPrimitiveNamedIntrinsic(NamedIntrinsic.NI_PRIMITIVE_Log2, null, null, signature, default);
 
+            if (Configuration.TARGET_WASM)
+            {
+                Assert.That(result, Is.Null);
+                return;
+            }
+
             Assert.That(result, Is.Not.Null);
 
             var statement = ImporterStatements(compiler);

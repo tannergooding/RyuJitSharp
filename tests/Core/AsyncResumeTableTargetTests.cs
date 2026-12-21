@@ -154,11 +154,12 @@ internal static unsafe class AsyncResumeTableTargetTests
 
             var code = stackalloc byte[32];
             emitter.emitCodeBlock = code;
-            var executable = stackalloc byte[16];
-            var writable = stackalloc byte[16];
-            new Span<byte>(executable, 16).Fill(0xCC);
-            new Span<byte>(writable, 16).Fill(0xCC);
-            var chunk = new AllocMemChunk { size = 16, block = executable, blockRW = writable };
+            var size = checked((int)(2 * EntrySize));
+            var executable = stackalloc byte[size];
+            var writable = stackalloc byte[size];
+            new Span<byte>(executable, size).Fill(0xCC);
+            new Span<byte>(writable, size).Fill(0xCC);
+            var chunk = new AllocMemChunk { size = size, block = executable, blockRW = writable };
             var section = new Emitter.dataSecDsc
             {
                 dsdList = table,
@@ -168,11 +169,11 @@ internal static unsafe class AsyncResumeTableTargetTests
 
             emitter.emitOutputDataSec(section, &chunk);
 
-            var expected = new byte[16];
+            var expected = new byte[size];
             WritePointer(expected, 0, (nuint)context->EntryPoint);
             WritePointer(expected, (int)TARGET_POINTER_SIZE, (nuint)code);
             WritePointer(expected, (int)EntrySize, (nuint)context->EntryPoint);
-            Assert.That(new ReadOnlySpan<byte>(writable, 16).ToArray(), Is.EqualTo(expected));
+            Assert.That(new ReadOnlySpan<byte>(writable, size).ToArray(), Is.EqualTo(expected));
             Assert.That(context->Queries, Is.EqualTo(1));
             Assert.That(context->Calls, Is.EqualTo(3));
             Assert.That(context->Locations[0], Is.EqualTo((ulong)(nuint)writable));
@@ -180,7 +181,9 @@ internal static unsafe class AsyncResumeTableTargetTests
             Assert.That(context->Kinds[0], Is.EqualTo((int)CorInfoReloc.DIRECT));
             Assert.That(context->Locations[1], Is.EqualTo((ulong)(nuint)(writable + TARGET_POINTER_SIZE)));
             Assert.That(context->Targets[1], Is.EqualTo((ulong)(nuint)code));
-            Assert.That(context->Kinds[1], Is.EqualTo((int)CorInfoReloc.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32));
+            Assert.That(context->Kinds[1], Is.EqualTo((int)(Configuration.TARGET_64BIT
+                ? CorInfoReloc.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64
+                : CorInfoReloc.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32)));
             Assert.That(context->Locations[2], Is.EqualTo((ulong)(nuint)(writable + EntrySize)));
             Assert.That(context->Targets[2], Is.EqualTo((ulong)(nuint)context->EntryPoint));
             Assert.That(context->Kinds[2], Is.EqualTo((int)CorInfoReloc.DIRECT));

@@ -206,7 +206,7 @@ internal static class FuncInfoDscMetadataTests
         }
 
         Assert.That(WasmValueType.First, Is.EqualTo(WasmValueType.I32));
-        Assert.That(WasmValueType.I, Is.EqualTo(
+        Assert.That(WasmValueTypes.NativeInt, Is.EqualTo(
             Configuration.TARGET_64BIT ? WasmValueType.I64 : WasmValueType.I32));
     }
 

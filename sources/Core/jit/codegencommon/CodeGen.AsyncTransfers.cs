@@ -26,10 +26,14 @@ public sealed partial class CodeGen
                 switch (genActualType(retNativeType))
                 {
                     case TYP_INT:
+                    {
+                        emit.emitIns_I(INS_i32_const, EA_4BYTE, 0);
+                        break;
+                    }
                     case TYP_REF:
                     case TYP_BYREF:
                     {
-                        emit.emitIns_I(INS_i32_const, retNativeType.EmitActualSize, unchecked((nint)0));
+                        emit.emitIns_I(Configuration.TARGET_64BIT ? INS_i64_const : INS_i32_const, EA_PTRSIZE, 0);
                         break;
                     }
 

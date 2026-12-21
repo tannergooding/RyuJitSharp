@@ -50,6 +50,18 @@ public sealed partial class Lowering
         if (Configuration.TARGET_WASM)
         {
             // Wasm br_table consumes the switch directly after the degenerate case.
+            var index = node.AsUnOp().Op1;
+            if (Configuration.TARGET_64BIT && genActualType(index.Type) == TYP_LONG)
+            {
+                // Saturation preserves the default case for out-of-range native indices.
+                var indexAsDouble = compiler.gtNewCastNode(TYP_DOUBLE, index, true, TYP_DOUBLE);
+                var indexAsUInt = compiler.gtNewCastNode(TYP_INT, indexAsDouble, false, TYP_UINT);
+                node.AsUnOp().Op1 = indexAsUInt;
+                original.InsertBefore(node, indexAsDouble, indexAsUInt);
+                _ = LowerNode(indexAsDouble);
+                _ = LowerNode(indexAsUInt);
+            }
+
             return node.Next;
         }
 

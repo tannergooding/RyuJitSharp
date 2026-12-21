@@ -385,7 +385,7 @@ public sealed partial class Lowering
         call.Args.PushLateBack(arg);
 
         var argIndex = unchecked((uint)(call.Args.CountArgs() - 1));
-        var argReg = regNumberExtensions.MakeWasmReg(argIndex, WasmValueType.I);
+        var argReg = regNumberExtensions.MakeWasmReg(argIndex, WasmValueTypes.NativeInt);
         var segment = AbiPassingSegment.InRegister(argReg, 0, Configuration.TARGET_POINTER_SIZE);
         arg.AbiInfo = AbiPassingInformation.FromSegmentByValue(compiler, segment);
         BlockRange().InsertBefore(call, value);

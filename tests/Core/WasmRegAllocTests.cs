@@ -75,7 +75,7 @@ internal static unsafe class WasmRegAllocTests
             var locals = compiler.compFuncInfos[0].funWasmLocalDecls
                 ?? throw new AssertionException("Wasm register allocation did not publish local declarations.");
             Assert.That(locals, Has.Count.EqualTo(1));
-            Assert.That(locals[0].Type, Is.EqualTo(WasmValueType.I32));
+            Assert.That(locals[0].Type, Is.EqualTo(WasmValueTypes.NativeInt));
             Assert.That(locals[0].Count, Is.EqualTo(1));
         });
     }

@@ -104,7 +104,7 @@ internal static unsafe class ReadyToRunProfileInstrumentationTargetTests
                 var profileAddress = profileCall.Args.GetArgByIndex(1)!.Node.AsOp();
                 Assert.That(profileAddress.Oper, Is.EqualTo(GT_ADD));
                 Assert.That(profileAddress.Op1.AsIndir().Addr.AsIntCon().IconValue,
-                    Is.EqualTo(unchecked((nint)(int)(nint)profileCell)));
+                    Is.EqualTo(Configuration.TARGET_64BIT ? (nint)profileCell : unchecked((nint)(int)(nint)profileCell)));
                 Assert.That(profileAddress.Op2.AsIntCon().IconValue, Is.EqualTo((nint)16));
 
                 compiler.eeInfo.targetAbi = CORINFO_RUNTIME_ABI.CORINFO_NATIVEAOT_ABI;
@@ -118,7 +118,7 @@ internal static unsafe class ReadyToRunProfileInstrumentationTargetTests
     }
 
     [Test]
-    public static void RandomizedWideCountsAreNotUsedOnWasm()
+    public static void RandomizedWideCountsFollowTargetBitnessOnWasm()
     {
         Assume.That(Configuration.TARGET_WASM && Configuration.DEBUG);
 
@@ -129,8 +129,11 @@ internal static unsafe class ReadyToRunProfileInstrumentationTargetTests
         try
         {
             WithCompiler(compiler => {
+                compiler.info.compFullName = "WasmProfileTest";
                 compiler.compInitCollect64BitCounts();
-                Assert.That(compiler.opts.compCollect64BitCounts, Is.False);
+                var expected = Configuration.TARGET_64BIT &&
+                    new CLRRandom(compiler.info.compMethodHash() ^ 1 ^ 0x3485E20E).Next(2) == 0;
+                Assert.That(compiler.opts.compCollect64BitCounts, Is.EqualTo(expected));
             });
         }
         finally

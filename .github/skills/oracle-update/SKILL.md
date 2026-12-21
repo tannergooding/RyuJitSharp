@@ -10,6 +10,22 @@ Use this skill for a periodic or requested update from the pinned
 change set under `src/coreclr/jit` and `src/coreclr/inc` into the managed port;
 do not treat a successful build or a partial source comparison as completion.
 
+## Port all changed behavior
+
+Treat missing managed symbols, new native files, and unsupported target guards
+as evidence of work to investigate. New upstream code is in scope. Trace each
+change through its callers, target configuration, ABI, generators, and tests,
+and port the complete dependency closure. A missing implementation alone never
+justifies stopping or classifying a hunk as out of scope. Native build-only
+changes may be documented as such after checking their managed equivalents.
+Stop for a concrete unresolved semantic decision or validation failure, and
+record the exact next operation so a subsequent run can continue.
+
+When goal mode is available, use the active goal for this refresh or create a
+goal for the requested refresh if none exists. Continue through implementation,
+validation, and the local commit. Mark complete only after auditing every hunk
+and validation result. Preserve unfinished work and the old pin on failure.
+
 ## Read and establish the update
 
 1. Read `AGENTS.md`, `docs/porting/README.md`, and `docs/porting/state.json`.

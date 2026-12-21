@@ -132,6 +132,8 @@ public sealed partial class CodeGen
 
         genConsumeOperands(treeNode.AsOp());
 
+        assert(genActualType(treeNode.AsOp().Op1.Type) == TYP_INT);
+
         var switchDescriptor = block.SwitchTargets;
         var cases = switchDescriptor.Cases;
         var caseCount = unchecked((uint)cases.Length);

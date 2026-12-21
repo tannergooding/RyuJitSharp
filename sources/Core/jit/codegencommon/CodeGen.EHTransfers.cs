@@ -193,7 +193,7 @@ public sealed partial class CodeGen
             // TODO-WASM: return the actual ResumeIP here?
             // The runtime expects a return value from a catch funclet,
             // but nothing will depend on it.
-            GetEmitter().emitIns_I(INS_i32_const, EA_4BYTE, 0);
+            GetEmitter().emitIns_I(Configuration.TARGET_64BIT ? INS_i64_const : INS_i32_const, EA_PTRSIZE, 0);
         }
         else if (Configuration.TARGET_RISCV64)
         {

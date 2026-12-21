@@ -82,6 +82,17 @@ public sealed partial class Lowering
         {
             ChangeDivisionOper(divMod, GT_GE);
             divMod.IsUnsigned = true;
+            if (Configuration.TARGET_WASM64 && type == TYP_I_IMPL)
+            {
+                divMod.Type = TYP_INT;
+                if (BlockRange().TryGetUse(divMod, out var use))
+                {
+                    var cast = compiler.gtNewCastNode(TYP_LONG, divMod, true, TYP_LONG);
+                    BlockRange().InsertAfter(divMod, cast);
+                    use.ReplaceWith(cast);
+                }
+            }
+
             nextNode = Configuration.TARGET_ARM64 ? LowerCompare(divMod) : LowerNode(divMod);
             return true;
         }

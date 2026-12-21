@@ -50,8 +50,12 @@ internal static unsafe class WasmGenStructReturnTests
             var failure = Assert.Throws<FatalJitException>(() => codeGen.genStructReturn(tree)) ??
                 throw new AssertionException("Missing Wasm struct-return dependency failure.");
 
-            Assert.That(failure.Message,
-                Is.EqualTo("Wasm genStructReturn non-fieldlist cases is not ported for GT_RETURN."));
+            Assert.That(failure.ErrorCode, Is.EqualTo(FatalJitErrorCode.WasmArgumentIsNotPortedForArgument));
+            if (TestConfiguration.IsDebug)
+            {
+                Assert.That(failure.Message,
+                    Is.EqualTo("Wasm genStructReturn non-fieldlist cases is not ported for GT_RETURN."));
+            }
         });
     }
 

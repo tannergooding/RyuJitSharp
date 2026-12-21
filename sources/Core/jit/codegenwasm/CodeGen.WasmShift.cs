@@ -16,12 +16,16 @@ public sealed partial class CodeGen
         var treeNode = tree.AsOp();
         genConsumeOperands(treeNode);
 
-        // The IR shift amount is always int, but Wasm requires its width to match the shiftee's width.
-        // Constant amounts are extended too; containing them could avoid the conversion.
-        if (treeNode.Type is TYP_LONG)
+        // Wasm requires the shift count and the value being shifted to have the same width.
+        var shiftType = genActualType(treeNode.Op2.Type);
+        assert(shiftType is TYP_INT or TYP_LONG);
+        if (treeNode.Type is TYP_LONG && shiftType is TYP_INT)
         {
-            assert(genActualType(treeNode.Op2.Type) is TYP_INT);
             GetEmitter().emitIns(INS_i64_extend_i32_u);
+        }
+        else if (treeNode.Type is TYP_INT && shiftType is TYP_LONG)
+        {
+            GetEmitter().emitIns(INS_i32_wrap_i64);
         }
 
         instruction ins;

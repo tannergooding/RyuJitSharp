@@ -18,6 +18,69 @@ namespace RyuJitSharp.Target.UnitTests;
 [NonParallelizable]
 internal static unsafe class WasmCallLoweringTests
 {
+    [Test]
+    public static void Wasm64SwitchSaturatesNativeIndexBeforeBranchTable()
+    {
+        Assume.That(Configuration.TARGET_WASM64);
+
+        WithLowering((compiler, lowering, block) => {
+            var first = new FlowEdge(block, new BasicBlock(null, null), null);
+            var second = new FlowEdge(block, new BasicBlock(null, null), null);
+            var descriptor = new BBswtDesc([first, second], [0, 1], hasDefault: true);
+            descriptor.Cases[0] = first;
+            descriptor.Cases[1] = second;
+            block.SwitchTargets = descriptor;
+
+            var index = compiler.gtNewLclvNode(TYP_LONG, 0);
+            var node = new GenTreeUnOp(GT_SWITCH, TYP_VOID, index);
+            block.InsertAtEnd(index);
+            block.InsertAtEnd(node);
+
+            _ = LowerSwitch(lowering, node);
+
+            var narrow = node.Op1.AsCast();
+            Assert.That(narrow.Type, Is.EqualTo(TYP_INT));
+            Assert.That(narrow.CastType, Is.EqualTo(TYP_UINT));
+            var widen = narrow.Op1.AsCast();
+            Assert.That(widen.Type, Is.EqualTo(TYP_DOUBLE));
+            Assert.That(widen.IsUnsigned, Is.True);
+            Assert.That(widen.Op1, Is.SameAs(index));
+        });
+    }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "LowerSwitch")]
+    private static extern GenTree? LowerSwitch(Lowering lowering, GenTree node);
+
+    [Test]
+    public static void Wasm64UnsignedDivisionExtendsTheComparisonResult()
+    {
+        Assume.That(Configuration.TARGET_WASM64);
+
+        WithLowering((compiler, lowering, block) => {
+            var dividend = compiler.gtNewLclvNode(TYP_LONG, 0);
+            var divisor = compiler.gtNewIconNode(TYP_LONG, -3);
+            var division = new GenTreeOp(GT_UDIV, TYP_LONG, dividend, divisor);
+            var use = new GenTreeUnOp(GT_NEG, TYP_LONG, division);
+            block.InsertAtEnd(dividend);
+            block.InsertAtEnd(divisor);
+            block.InsertAtEnd(division);
+            block.InsertAtEnd(use);
+
+            _ = LowerUnsignedDivOrMod(lowering, division);
+
+            Assert.That(division.Oper, Is.EqualTo(GT_GE));
+            Assert.That(division.Type, Is.EqualTo(TYP_INT));
+            Assert.That(division.IsUnsigned, Is.True);
+            var cast = use.Op1.AsCast();
+            Assert.That(cast.Type, Is.EqualTo(TYP_LONG));
+            Assert.That(cast.IsUnsigned, Is.True);
+            Assert.That(cast.Op1, Is.SameAs(division));
+        });
+    }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "LowerUnsignedDivOrMod")]
+    private static extern GenTree? LowerUnsignedDivOrMod(Lowering lowering, GenTreeOp node);
+
     private static nint s_observedMethodHandle;
 
     [Test]
@@ -38,7 +101,7 @@ internal static unsafe class WasmCallLoweringTests
             var methodArg = call.Args.PushBack(NewCallArg.CreateForPrimitive(methodHandle)
                 .WithWellKnownArg(WellKnownArg.RuntimeMethodHandle));
             methodArg.AbiInfo = AbiPassingInformation.FromSegmentByValue(compiler,
-                AbiPassingSegment.InRegister(regNumberExtensions.MakeWasmReg(0, WasmValueType.I),
+                AbiPassingSegment.InRegister(regNumberExtensions.MakeWasmReg(0, WasmValueTypes.NativeInt),
                     0, TARGET_POINTER_SIZE));
             block.InsertAtEnd(methodHandle);
             block.InsertAtEnd(call);
@@ -94,7 +157,7 @@ internal static unsafe class WasmCallLoweringTests
             };
             var userArg = call.Args.PushBack(NewCallArg.CreateForPrimitive(value));
             userArg.AbiInfo = AbiPassingInformation.FromSegmentByValue(compiler,
-                AbiPassingSegment.InRegister(regNumberExtensions.MakeWasmReg(0, WasmValueType.I), 0, TARGET_POINTER_SIZE));
+                AbiPassingSegment.InRegister(regNumberExtensions.MakeWasmReg(0, WasmValueTypes.NativeInt), 0, TARGET_POINTER_SIZE));
             block.InsertAtEnd(value);
             block.InsertAtEnd(call);
 
@@ -110,7 +173,7 @@ internal static unsafe class WasmCallLoweringTests
             Assert.That(pepArg.EarlyNode, Is.Null);
             Assert.That(call.Args.LateArgs.Last(), Is.SameAs(pepArg));
             Assert.That(pepArg.AbiInfo.NumSegments, Is.EqualTo(1));
-            var register = regNumberExtensions.MakeWasmReg(1, WasmValueType.I);
+            var register = regNumberExtensions.MakeWasmReg(1, WasmValueTypes.NativeInt);
             Assert.That(pepArg.AbiInfo.Segments[0].Register, Is.EqualTo(register));
             Assert.That(pepArg.AbiInfo.Segments[0].Size, Is.EqualTo(TARGET_POINTER_SIZE));
             var pepValue = pepArg.Node;
@@ -118,7 +181,8 @@ internal static unsafe class WasmCallLoweringTests
             if (direct)
             {
                 Assert.That(call._controlExpr, Is.Null);
-                Assert.That(pepValue.IsIntegralConst(0), Is.True);
+                Assert.That(pepValue.IsIconHandle(GTF_ICON_WASM_FRAME_IDENTITY), Is.True);
+                Assert.That(pepValue.AsIntConCommon().IntegralValue, Is.EqualTo((long)0x5678));
                 Assert.That(pepValue.Type, Is.EqualTo(TYP_I_IMPL));
                 Assert.That(compiler.lvaCount, Is.EqualTo(1));
             }
@@ -145,7 +209,7 @@ internal static unsafe class WasmCallLoweringTests
             call.Flags |= GenTreeFlags.GTF_CALL_NULLCHECK;
             var thisArg = call.Args.PushBack(
                 NewCallArg.CreateForPrimitive(value).WithWellKnownArg(WellKnownArg.ThisPointer));
-            var register = regNumberExtensions.MakeWasmReg(0, WasmValueType.I);
+            var register = regNumberExtensions.MakeWasmReg(0, WasmValueTypes.NativeInt);
             thisArg.AbiInfo = AbiPassingInformation.FromSegmentByValue(
                 compiler, AbiPassingSegment.InRegister(register, 0, TARGET_POINTER_SIZE));
             block.InsertAtEnd(value);

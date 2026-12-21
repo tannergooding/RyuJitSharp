@@ -160,7 +160,7 @@ public sealed partial class CodeGen
             Emitter.emitIns_I(INS_local_get, EA_PTRSIZE, unchecked((nint)GetFramePointerRegIndex()));
             if (_compiler.IsNativeAot || _compiler.opts.jitFlags->IsSet(JitFlags.JIT_FLAG_WASM_MANAGED_HELPER))
             {
-                Emitter.emitIns_I(INS_i32_const_frameidentity, EA_HANDLE_CNS_RELOC,
+                Emitter.emitIns_I(Configuration.TARGET_64BIT ? INS_i64_const_frameidentity : INS_i32_const_frameidentity, EA_HANDLE_CNS_RELOC,
                     unchecked((nint)_compiler.info.compMethodHnd));
             }
             else if (_compiler.lvaWasmPortableEntryPointArg != BAD_VAR_NUM)
@@ -184,7 +184,7 @@ public sealed partial class CodeGen
             if ((_compiler.funCurrentFuncIdx() == ROOT_FUNC_IDX) && (_compiler.lvaWasmResumeIP != BAD_VAR_NUM))
             {
                 Emitter.emitIns_I(INS_local_get, EA_PTRSIZE, unchecked((nint)GetFramePointerRegIndex()));
-                Emitter.emitIns_I(WasmInstructions.INS_I_const, EA_4BYTE, 0);
+                Emitter.emitIns_I(INS_i32_const, EA_4BYTE, 0);
                 Emitter.emitIns_S(ins_Store(TYP_INT), EA_4BYTE, _compiler.lvaWasmResumeIP, 0);
             }
         }

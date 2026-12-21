@@ -33,7 +33,7 @@ public static partial class regNumberExtensions
             TYP_LONG => WasmValueType.I64,
             TYP_FLOAT => WasmValueType.F32,
             TYP_DOUBLE => WasmValueType.F64,
-            TYP_REF or TYP_BYREF => WasmValueType.I,
+            TYP_REF or TYP_BYREF => WasmValueTypes.NativeInt,
             TYP_SIMD8 or TYP_SIMD12 or TYP_SIMD16 => WasmValueType.V128,
             _ => InvalidWasmType(),
         };
@@ -47,7 +47,7 @@ public static partial class regNumberExtensions
             TYP_LONG => WasmValueType.I64,
             TYP_FLOAT => WasmValueType.F32,
             TYP_DOUBLE => WasmValueType.F64,
-            TYP_REF or TYP_BYREF => WasmValueType.I,
+            TYP_REF or TYP_BYREF => WasmValueTypes.NativeInt,
             TYP_SIMD8 or TYP_SIMD12 or TYP_SIMD16 => WasmValueType.V128,
             _ => InvalidWasmType(),
         };

@@ -138,6 +138,7 @@
     <RyuJitTargetArchitecture Condition="$(RyuJitTargetRuntimeIdentifier.EndsWith('-riscv64')) or $(RyuJitTargetRuntimeIdentifier.Contains('-riscv64-'))">riscv64</RyuJitTargetArchitecture>
     <RyuJitTargetArchitecture Condition="$(RyuJitTargetRuntimeIdentifier.EndsWith('-s390x')) or $(RyuJitTargetRuntimeIdentifier.Contains('-s390x-'))">s390x</RyuJitTargetArchitecture>
     <RyuJitTargetArchitecture Condition="$(RyuJitTargetRuntimeIdentifier.EndsWith('-wasm')) or $(RyuJitTargetRuntimeIdentifier.Contains('-wasm-'))">wasm</RyuJitTargetArchitecture>
+    <RyuJitTargetArchitecture Condition="$(RyuJitTargetRuntimeIdentifier.EndsWith('-wasm64')) or $(RyuJitTargetRuntimeIdentifier.Contains('-wasm64-'))">wasm</RyuJitTargetArchitecture>
     <RyuJitTargetArchitecture Condition="$(RyuJitTargetRuntimeIdentifier.EndsWith('-x64')) or $(RyuJitTargetRuntimeIdentifier.Contains('-x64-'))">x64</RyuJitTargetArchitecture>
     <RyuJitTargetArchitecture Condition="$(RyuJitTargetRuntimeIdentifier.EndsWith('-x86')) or $(RyuJitTargetRuntimeIdentifier.Contains('-x86-'))">x86</RyuJitTargetArchitecture>
 
@@ -161,7 +162,7 @@
 
     <RyuJitTargetIs32Bit Condition="'$(RyuJitTargetArchitecture)' == 'arm'">true</RyuJitTargetIs32Bit>
     <RyuJitTargetIs32Bit Condition="'$(RyuJitTargetArchitecture)' == 'armv6'">true</RyuJitTargetIs32Bit>
-    <RyuJitTargetIs32Bit Condition="'$(RyuJitTargetArchitecture)' == 'wasm'">true</RyuJitTargetIs32Bit>
+    <RyuJitTargetIs32Bit Condition="'$(RyuJitTargetArchitecture)' == 'wasm' and !$(RyuJitTargetRuntimeIdentifier.EndsWith('-wasm64')) and !$(RyuJitTargetRuntimeIdentifier.Contains('-wasm64-'))">true</RyuJitTargetIs32Bit>
     <RyuJitTargetIs32Bit Condition="'$(RyuJitTargetArchitecture)' == 'x86'">true</RyuJitTargetIs32Bit>
 
     <RyuJitTargetIs64Bit Condition="'$(RyuJitTargetIs32Bit)' != 'true'">true</RyuJitTargetIs64Bit>
@@ -302,8 +303,9 @@
 
   <PropertyGroup Condition="'$(RyuJitTargetArchitecture)' == 'wasm'">
     <RyuJitConfigTargetValuesSupported>true</RyuJitConfigTargetValuesSupported>
-    <RyuJitConfigTargetPointerSize>4</RyuJitConfigTargetPointerSize>
-    <RyuJitConfigRegSizeBytes>4</RyuJitConfigRegSizeBytes>
+    <RyuJitConfigTargetPointerSize Condition="'$(RyuJitTargetIs64Bit)' == 'true'">8</RyuJitConfigTargetPointerSize>
+    <RyuJitConfigTargetPointerSize Condition="'$(RyuJitTargetIs32Bit)' == 'true'">4</RyuJitConfigTargetPointerSize>
+    <RyuJitConfigRegSizeBytes>$(RyuJitConfigTargetPointerSize)</RyuJitConfigRegSizeBytes>
     <RyuJitConfigMaxPassSingleRegBytes>16</RyuJitConfigMaxPassSingleRegBytes>
     <RyuJitConfigMaxPassMultiRegBytes>0</RyuJitConfigMaxPassMultiRegBytes>
     <RyuJitConfigMaxRetMultiRegBytes>0</RyuJitConfigMaxRetMultiRegBytes>
@@ -389,7 +391,8 @@
     <RyuJitSubstitutionEnabled Include="TARGET_RISCV64" Condition="'$(RyuJitTargetArchitecture)' == 'riscv64'" />
     <RyuJitSubstitutionEnabled Include="TARGET_S390X" Condition="'$(RyuJitTargetArchitecture)' == 's390x'" />
     <RyuJitSubstitutionEnabled Include="TARGET_WASM" Condition="'$(RyuJitTargetArchitecture)' == 'wasm'" />
-    <RyuJitSubstitutionEnabled Include="TARGET_WASM32" Condition="'$(RyuJitTargetArchitecture)' == 'wasm'" />
+    <RyuJitSubstitutionEnabled Include="TARGET_WASM32" Condition="'$(RyuJitTargetArchitecture)' == 'wasm' and '$(RyuJitTargetIs32Bit)' == 'true'" />
+    <RyuJitSubstitutionEnabled Include="TARGET_WASM64" Condition="'$(RyuJitTargetArchitecture)' == 'wasm' and '$(RyuJitTargetIs64Bit)' == 'true'" />
     <RyuJitSubstitutionEnabled Include="TARGET_AMD64" Condition="'$(RyuJitTargetArchitecture)' == 'x64'" />
     <RyuJitSubstitutionEnabled Include="TARGET_X86" Condition="'$(RyuJitTargetArchitecture)' == 'x86'" />
 
@@ -825,6 +828,7 @@
     <RyuJitSubstitution Include="TARGET_S390X" HasConfigurationGetter="false" />
     <RyuJitSubstitution Include="TARGET_WASM" />
     <RyuJitSubstitution Include="TARGET_WASM32" />
+    <RyuJitSubstitution Include="TARGET_WASM64" />
     <RyuJitSubstitution Include="TARGET_AMD64" />
     <RyuJitSubstitution Include="TARGET_X86" />
     <RyuJitSubstitution Include="TARGET_32BIT" />
@@ -952,7 +956,8 @@
     <!-- Target-dependent sizes and limits -->
     <RyuJitSubstitution Include="TARGET_POINTER_SIZE" ReturnType="System.Int32" FixedValue="$(RyuJitConfigTargetPointerSize)" />
     <RyuJitSubstitution Include="REGSIZE_BYTES" ReturnType="System.Int32" FixedValue="$(RyuJitConfigRegSizeBytes)" />
-    <RyuJitSubstitution Include="MAX_GPR_SIZE_BYTES" ReturnType="System.Int32" FixedValue="$(RyuJitConfigRegSizeBytes)" />
+    <RyuJitSubstitution Include="MAX_GPR_SIZE_BYTES" ReturnType="System.Int32" FixedValue="8" Condition="'$(RyuJitTargetArchitecture)' == 'wasm'" />
+    <RyuJitSubstitution Include="MAX_GPR_SIZE_BYTES" ReturnType="System.Int32" FixedValue="$(RyuJitConfigRegSizeBytes)" Condition="'$(RyuJitTargetArchitecture)' != 'wasm'" />
     <RyuJitSubstitution Include="MAX_PASS_SINGLEREG_BYTES" ReturnType="System.Int32" FixedValue="$(RyuJitConfigMaxPassSingleRegBytes)" />
     <RyuJitSubstitution Include="MAX_PASS_MULTIREG_BYTES" ReturnType="System.Int32" FixedValue="$(RyuJitConfigMaxPassMultiRegBytes)" />
     <RyuJitSubstitution Include="MAX_RET_MULTIREG_BYTES" ReturnType="System.Int32" FixedValue="$(RyuJitConfigMaxRetMultiRegBytes)" />
