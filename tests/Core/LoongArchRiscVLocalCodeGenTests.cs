@@ -209,9 +209,7 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             codeGen.GCInfo.gcRegGCrefSetCur = default;
             codeGen.GCInfo.gcRegByrefSetCur = default;
 
-            var failure = Assert.Throws<FatalJitException>(() =>
-                codeGen.genEmitHelperCallLoongArch64(CORINFO_HELP_STOP_FOR_GC, 0, EA_UNKNOWN));
-            Assert.That(failure?.Message, Does.Contain("No-GC call register mask RBM_CALLEE_SAVED"));
+            codeGen.genEmitHelperCallLoongArch64(CORINFO_HELP_STOP_FOR_GC, 0, EA_UNKNOWN);
 
             var descriptors = CurrentInstructionBuffer(codeGen.Emitter)
                 ?? throw new AssertionException("Missing helper instructions.");
@@ -285,11 +283,12 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
         {
             var source = new GenTreePhysReg(REG_S0, TYP_LONG) { RegNum = REG_S0 };
             var argument = new GenTreePutArgStk(TYP_VOID, source, null, 0, 8, false);
+            compiler.lvaOutgoingArgSpaceVar = 0;
+            compiler.lvaOutgoingArgSpaceSize.ResetWritePhase();
+            compiler.lvaOutgoingArgSpaceSize.Value = 8;
 
-            var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForTreeNode(argument));
-
-            Assert.That(failure?.Message,
-                Does.Contain("Target local-stack store recording is not implemented."));
+            codeGen.genCodeForTreeNode(argument);
+            AssertLoongArchInstruction(codeGen, INS_st_d);
         });
     }
 
@@ -317,9 +316,8 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
         {
             compiler.gsGlobalSecurityCookieVal = 0x1234;
 
-            var failure = Assert.Throws<FatalJitException>(() => codeGen.genEmitGSCookieCheck(false));
-
-            Assert.That(failure?.Result, Is.EqualTo(CORJIT_SKIPPED));
+            WithHelperLookup(compiler, () => codeGen.genEmitGSCookieCheck(false));
+            AssertLoongArchInstruction(codeGen, INS_beq);
         });
     }
 
@@ -340,10 +338,9 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             };
             codeGen.InternalRegisters.Add(tree, regMaskTP.CreateFromRegNum(REG_S2, REG_S2.SingleTypeMask));
 
-            var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForTreeNode(tree));
-
-            Assert.That(failure?.Message,
-                Does.Contain("Two-register-immediate instruction recording requires xarch."));
+            codeGen.genCodeForTreeNode(tree);
+            AssertLoongArchInstruction(codeGen, INS_slli_w);
+            AssertLoongArchInstruction(codeGen, INS_bge);
         });
     }
 
@@ -384,9 +381,8 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
         WithCodeGen((_, codeGen) =>
         {
             var tree = new GenTreeIntCon(TYP_INT, 1) { RegNum = REG_S0 };
-            var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForTreeNode(tree));
-            Assert.That(failure?.Message,
-                Does.Contain("Target two-register-immediate instruction recording is not implemented."));
+            codeGen.genCodeForTreeNode(tree);
+            AssertLoongArchInstruction(codeGen, INS_addi_w);
         });
     }
 
@@ -543,9 +539,8 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             }
             else
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForLclVar(tree));
-
-                Assert.That(failure?.Message, Does.Contain("Target local-stack instruction recording is not implemented."));
+                codeGen.genCodeForLclVar(tree);
+                AssertLoongArchInstruction(codeGen, INS_ld_w);
             }
         });
     }
@@ -590,9 +585,8 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             }
             else
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForStoreLclFld(tree));
-
-                Assert.That(failure?.Message, Does.Contain("Target local-stack store recording is not implemented."));
+                codeGen.genCodeForStoreLclFld(tree);
+                AssertLoongArchInstruction(codeGen, INS_st_w);
             }
         });
     }
@@ -637,9 +631,8 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             }
             else
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForStoreLclVar(tree));
-
-                Assert.That(failure?.Message, Does.Contain("Target local-stack store recording is not implemented."));
+                codeGen.genCodeForStoreLclVar(tree);
+                AssertLoongArchInstruction(codeGen, INS_st_w);
             }
         });
     }
@@ -665,6 +658,10 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             }
 
             compiler.lvaTable[0].Type = TYP_STRUCT;
+            if (Configuration.TARGET_LOONGARCH64)
+            {
+                compiler.lvaTable[0].Layout = new ClassLayout(16);
+            }
             if (Configuration.TARGET_RISCV64)
             {
                 RiscVCodeGenPortTests.InitializeStackRecorderLocal(
@@ -701,13 +698,12 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
 
             if (Configuration.TARGET_LOONGARCH64)
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForInitBlkUnrollLoongArch64(tree));
-                var expectedBoundary = isVolatile
-                    ? "Immediate-only instruction recording requires xarch."
-                    : destinationKind is 0
-                        ? "Target local-stack store recording is not implemented."
-                        : "Two-register-immediate instruction recording requires xarch.";
-                Assert.That(failure?.Message, Does.Contain(expectedBoundary));
+                codeGen.genCodeForInitBlkUnrollLoongArch64(tree);
+                AssertLoongArchInstruction(codeGen, INS_st_d);
+                if (isVolatile)
+                {
+                    AssertLoongArchInstruction(codeGen, INS_dbar);
+                }
             }
             else
             {
@@ -780,9 +776,8 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             }
             else
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForTreeNode(tree));
-                Assert.That(failure?.Message,
-                    Does.Contain("Two-register-immediate instruction recording requires xarch."));
+                codeGen.genCodeForTreeNode(tree);
+                AssertLoongArchInstruction(codeGen, INS_jirl);
             }
         });
     }
@@ -795,10 +790,12 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             var target = new BasicBlock(null, null);
             if (Configuration.TARGET_LOONGARCH64)
             {
-                var failure = Assert.Throws<FatalJitException>(() =>
-                    codeGen.Emitter.emitIns_R_L(INS_lea, EA_PTRSIZE, target, REG_S2));
-                Assert.That(failure?.Message,
-                    Does.Contain("LoongArch64 block-relative address recording is not ported."));
+                target.SetFlags(BBF_HAS_LABEL);
+                codeGen.Emitter.emitIns_R_L(INS_lea, EA_PTRSIZE, target, REG_S2);
+                var descriptor = RecordedInstructions(codeGen.Emitter)[^1];
+                Assert.That(descriptor.idIns(), Is.EqualTo(INS_lea));
+                Assert.That(descriptor.idInsOpt(), Is.EqualTo(INS_OPTS_RL));
+                Assert.That(descriptor.idReg1(), Is.EqualTo(REG_S2));
             }
             else
             {
@@ -837,9 +834,11 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             var tree = new GenTree(GT_JMPTABLE, TYP_I_IMPL) { RegNum = REG_S0 };
             if (Configuration.TARGET_LOONGARCH64)
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForTreeNode(tree));
-
-                Assert.That(failure?.Message, Does.Contain("LoongArch64 embedded-data instruction recording is not ported."));
+                codeGen.genCodeForTreeNode(tree);
+                var descriptor = RecordedInstructions(codeGen.Emitter)[^1];
+                Assert.That(descriptor.idIns(), Is.EqualTo(INS_bl));
+                Assert.That(descriptor.idInsOpt(), Is.EqualTo(INS_OPTS_RC));
+                Assert.That(descriptor.idIsBound(), Is.True);
             }
             else
             {
@@ -1079,7 +1078,7 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
     [Test]
     public static void HelperCallGenerationReachesTheTargetCallRecordingBoundary()
     {
-        WithCodeGen((_, codeGen) =>
+        WithCodeGen((compiler, codeGen) =>
         {
             if (Configuration.TARGET_RISCV64)
             {
@@ -1093,11 +1092,8 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             }
             else
             {
-                var failure = Assert.Throws<FatalJitException>(() =>
-                    codeGen.genEmitHelperCall(CORINFO_HELP_ASSIGN_REF, 0, EA_PTRSIZE));
-
-                Assert.That(failure?.Message,
-                    Does.Contain("Target call instruction recording is not implemented."));
+                WithHelperLookup(compiler, () => codeGen.genEmitHelperCall(CORINFO_HELP_ASSIGN_REF, 0, EA_PTRSIZE));
+                AssertLoongArchInstruction(codeGen, INS_jirl);
             }
         });
     }
@@ -1224,9 +1220,8 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             var tree = new GenTree(GT_FTN_ENTRY, TYP_I_IMPL) { RegNum = REG_S0 };
             if (Configuration.TARGET_LOONGARCH64)
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForTreeNode(tree));
-
-                Assert.That(failure?.Message, Does.Contain("Instruction-group address recording requires xarch."));
+                codeGen.genCodeForTreeNode(tree);
+                Assert.That(RecordedInstructions(codeGen.Emitter), Is.Not.Empty);
             }
             else
             {
@@ -1275,9 +1270,8 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             }
             else
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForTreeNode(tree));
-                Assert.That(failure?.Message,
-                    Does.Contain("Target two-register-immediate instruction recording is not implemented."));
+                codeGen.genCodeForTreeNode(tree);
+                AssertLoongArchInstruction(codeGen, INS_jirl);
             }
             Assert.That(codeGen.HasTailCalls, Is.True);
         });
@@ -1599,10 +1593,8 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             }
             else
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForTreeNode(tree));
-
-                Assert.That(failure?.Message,
-                    Does.Contain("Target call instruction recording is not implemented."));
+                WithHelperLookup(compiler, () => codeGen.genCodeForTreeNode(tree));
+                AssertLoongArchInstruction(codeGen, INS_jirl);
             }
         });
     }
@@ -1614,11 +1606,11 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
 
         WithCodeGen((compiler, codeGen) =>
         {
-            var failure = Assert.Throws<FatalJitException>(() =>
-                codeGen.Emitter.emitIns_R_AI(INS_bl, EA_PTR_DSP_RELOC, REG_S3, 0));
-
-            Assert.That(failure?.Message,
-                Does.Contain("LoongArch64 relocated-address instruction recording is not ported."));
+            codeGen.Emitter.emitIns_R_AI(INS_bl, EA_PTR_DSP_RELOC, REG_S3, 0);
+            var descriptor = RecordedInstructions(codeGen.Emitter)[^1];
+            Assert.That(descriptor.idIns(), Is.EqualTo(INS_bl));
+            Assert.That(descriptor.idInsOpt(), Is.EqualTo(INS_OPTS_LOONGARCH64_RELOC));
+            Assert.That(descriptor.idCodeSize(), Is.EqualTo(8u));
         });
     }
 
@@ -1657,10 +1649,11 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             var fieldHandle = Compiler.eeFindJitDataOffs(0);
             if (Configuration.TARGET_LOONGARCH64)
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.Emitter.emitIns_R_C(
-                    INS_bl, EA_PTRSIZE, REG_S0, REG_NA, fieldHandle, 0));
-                Assert.That(failure?.Message,
-                    Does.Contain("LoongArch64 embedded-data instruction recording is not ported."));
+                codeGen.Emitter.emitIns_R_CLoongArch64(INS_bl, EA_PTRSIZE, REG_S0, REG_NA, fieldHandle, 0);
+                var descriptor = RecordedInstructions(codeGen.Emitter)[^1];
+                Assert.That(descriptor.idIns(), Is.EqualTo(INS_bl));
+                Assert.That(descriptor.idAddr().iiaFieldHnd == fieldHandle, Is.True);
+                Assert.That(descriptor.idIsBound(), Is.True);
             }
             else
             {
@@ -1722,9 +1715,8 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             }
             else
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForStoreLclVar(tree));
-                Assert.That(failure?.Message,
-                    Does.Contain("Target two-register-immediate instruction recording is not implemented."));
+                codeGen.genCodeForStoreLclVar(tree);
+                AssertLoongArchInstruction(codeGen, INS_st_w);
             }
         });
     }
@@ -1759,9 +1751,8 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             }
             else
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genLclHeap(tree));
-                Assert.That(failure?.Message, Does.Contain(
-                    "Two-register-immediate instruction recording requires xarch."));
+                codeGen.genLclHeap(tree);
+                AssertLoongArchInstruction(codeGen, INS_addi_d);
             }
         });
     }
@@ -1968,8 +1959,8 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             else
             {
                 codeGen.genCodeForCast(cast);
-                var expected = sourceType == TYP_FLOAT ? INS_ftintrz_w_s :
-                    destinationType is TYP_LONG or TYP_ULONG ? INS_ftintrz_l_d : INS_ftintrz_w_d;
+                var expected = destinationType == TYP_DOUBLE ? INS_ffint_d_l :
+                    isUnsigned ? INS_ffint_s_l : INS_ffint_s_w;
                 AssertLoongArchInstruction(codeGen, expected);
             }
         });
@@ -2015,8 +2006,8 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             else
             {
                 codeGen.genCodeForCast(cast);
-                var expected = destinationType == TYP_DOUBLE ? INS_ffint_d_l :
-                    isUnsigned ? INS_ffint_s_l : INS_ffint_s_w;
+                var expected = sourceType == TYP_FLOAT ? INS_ftintrz_w_s :
+                    destinationType is TYP_LONG or TYP_ULONG ? INS_ftintrz_l_d : INS_ftintrz_w_d;
                 AssertLoongArchInstruction(codeGen, expected);
             }
         });
@@ -2041,6 +2032,15 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             {
                 compiler.opts.compDbgCode = true;
             }
+            else
+            {
+                var block = compiler.compCurBB ?? throw new AssertionException("Missing current block.");
+                var helper = compiler.fgGetExcptnTarget(SpecialCodeKind.SCK_ARITH_EXCPN, block);
+                helper.acdUsed = true;
+                helper.acdStkLvlInit = true;
+                helper.acdDstBlk = new BasicBlock(null, null);
+                helper.acdDstBlk.SetFlags(BBF_THROW_HELPER | BBF_HAS_LABEL);
+            }
 
             LifeUpdater(codeGen) = new TreeLifeUpdater(compiler, forCodeGen: true);
             var operand = compiler.gtNewDconNode(type, -0.0);
@@ -2061,9 +2061,9 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             }
             else
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForTreeNode(tree));
-                Assert.That(failure?.Message,
-                    Does.Contain("Register-register instruction recording requires xarch."));
+                codeGen.genCodeForTreeNode(tree);
+                AssertLoongArchInstruction(codeGen, type == TYP_FLOAT ? INS_bstrpick_w : INS_bstrpick_d);
+                AssertLoongArchInstruction(codeGen, INS_beq);
             }
         });
     }
@@ -2099,10 +2099,8 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             }
             else
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForTreeNode(tree));
-
-                Assert.That(failure?.Message,
-                    Does.Contain("Target two-register-immediate instruction recording is not implemented."));
+                codeGen.genCodeForTreeNode(tree);
+                AssertLoongArchInstruction(codeGen, INS_slti);
             }
         });
     }
@@ -2142,9 +2140,8 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             }
             else
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForTreeNode(tree));
-                Assert.That(failure?.Message,
-                    Does.Contain("Two-register-immediate instruction recording requires xarch."));
+                codeGen.genCodeForTreeNode(tree);
+                AssertLoongArchInstruction(codeGen, type == TYP_FLOAT ? INS_fcmp_cult_s : INS_fcmp_cult_d);
             }
         });
     }
@@ -2230,8 +2227,9 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
 
             if (Configuration.TARGET_LOONGARCH64)
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForStoreInd(store));
-                Assert.That(failure?.Message, Does.Contain("Immediate-only instruction recording requires xarch."));
+                codeGen.genCodeForStoreInd(store);
+                AssertLoongArchInstruction(codeGen, INS_dbar);
+                AssertLoongArchInstruction(codeGen, INS_st_w);
             }
             else
             {
@@ -2468,9 +2466,8 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
 
             if (Configuration.TARGET_LOONGARCH64)
             {
-                var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForStoreInd(store));
-                Assert.That(failure?.Message,
-                    Does.Contain("Two-register-immediate instruction recording requires xarch."));
+                codeGen.genCodeForStoreInd(store);
+                AssertLoongArchInstruction(codeGen, INS_st_w);
             }
             else
             {
@@ -2502,9 +2499,18 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
 
             if (Configuration.TARGET_LOONGARCH64)
             {
-                var failure = CaptureFatalJitException(() => codeGen.genCodeForStoreInd(store));
-
-                Assert.That(failure?.Message, Does.Contain("Register move recording requires xarch."));
+                ICorJitInfo.Vtbl<ICorJitInfo> vtable = default;
+                vtable.Base.getHelperFtn = &GetHelperFtn;
+                var context = new HelperContext
+                {
+                    JitInfo = new ICorJitInfo { lpVtbl = &vtable },
+                    Address = (void*)0x1234,
+                };
+                compiler.info.compCompHnd = &context.JitInfo;
+                compiler.info.compMatchedVM = true;
+                compiler.opts.compReloc = true;
+                codeGen.genCodeForStoreInd(store);
+                AssertLoongArchInstruction(codeGen, INS_jirl);
             }
             else
             {
@@ -2562,6 +2568,33 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
         return node;
     }
 
+    private static void WithHelperLookup(Compiler compiler, Action action)
+    {
+        ICorJitInfo.Vtbl<ICorJitInfo> vtable = default;
+        vtable.Base.getHelperFtn = &GetHelperFtn;
+        var context = new HelperContext
+        {
+            JitInfo = new ICorJitInfo { lpVtbl = &vtable },
+            Address = (void*)0x1234,
+        };
+        var previousHandle = compiler.info.compCompHnd;
+        var previousMatched = compiler.info.compMatchedVM;
+        var previousReloc = compiler.opts.compReloc;
+        compiler.info.compCompHnd = &context.JitInfo;
+        compiler.info.compMatchedVM = true;
+        compiler.opts.compReloc = true;
+        try
+        {
+            action();
+        }
+        finally
+        {
+            compiler.info.compCompHnd = previousHandle;
+            compiler.info.compMatchedVM = previousMatched;
+            compiler.opts.compReloc = previousReloc;
+        }
+    }
+
     private static void WithCodeGen(Action<Compiler, CodeGen> action)
     {
         using var tls = TestConfiguration.CreateJitTls();
@@ -2574,6 +2607,12 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
         compiler.lvaTable = [new LclVarDsc()];
         compiler.lvaTrackedCount = 1;
         compiler.lvaTrackedCountInSizeTUnits = 1;
+        if (Configuration.TARGET_LOONGARCH64)
+        {
+            compiler.lvaOutgoingArgSpaceVar = BAD_VAR_NUM;
+            compiler.lvaTable[0].Type = TYP_INT;
+            compiler.lvaTable[0].lvOnFrame = true;
+        }
         compiler.eeInfoInitialized = true;
         compiler.eeInfo.osPageSize = 4096;
         compiler.lvaOutgoingArgSpaceSize.Value = 0;
@@ -2585,17 +2624,20 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
         {
             var codeGen = new CodeGen(compiler);
             compiler.codeGen = codeGen;
-            if (Configuration.TARGET_RISCV64)
-            {
-                codeGen.GCInfo.gcRegPtrSetInit();
-                codeGen.GCInfo.gcVarPtrSetInit();
-            }
+            codeGen.GCInfo.gcRegPtrSetInit();
+            codeGen.GCInfo.gcVarPtrSetInit();
 
             LifeUpdater(codeGen) = new TreeLifeUpdater(compiler, forCodeGen: true);
             codeGen.RegSet.rsClearRegsModified();
             codeGen.Emitter.emitBegCG(compiler, default);
             codeGen.Emitter.Init();
             codeGen.Emitter.emitBegFN(false, TestConfiguration.IsDebug);
+
+            if (Configuration.TARGET_LOONGARCH64)
+            {
+                codeGen.RegSet.rsSetRegsModified(new regMaskTP(SRBM_CALLEE_SAVED_LOONGARCH64));
+                compiler.lvaDoneFrameLayout = Compiler.FINAL_FRAME_LAYOUT;
+            }
 
             action(compiler, codeGen);
         }
@@ -2682,10 +2724,9 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
 
     private static void AssertLoongArchInstruction(CodeGen codeGen, instruction expected)
     {
-        var buffer = CurrentInstructionBuffer(codeGen.Emitter)
-            ?? throw new AssertionException("Missing current instruction buffer.");
+        var buffer = RecordedInstructions(codeGen.Emitter);
         Assert.That(buffer.Exists(descriptor => descriptor.idIns() == expected), Is.True,
-            $"Expected {expected} in the instruction buffer.");
+            $"Expected {expected} in the instruction buffer. Recorded {string.Join(", ", buffer.ConvertAll(descriptor => descriptor.idIns()))}.");
     }
 
     private static void AssertRiscVRecorderOutcome(

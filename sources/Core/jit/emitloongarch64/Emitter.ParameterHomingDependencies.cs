@@ -59,7 +59,7 @@ public partial class Emitter
         assert(reg != REG_LOONGARCH64_R0);
 
         descriptor.idInsOpt(INS_OPTS_LOONGARCH64_I);
-        descriptor.idAddr().iiaAddr = (byte*)immediate;
+        descriptor.idAddr().iiaAddr = unchecked((byte*)immediate);
 
         appendToCurIG(descriptor);
     }

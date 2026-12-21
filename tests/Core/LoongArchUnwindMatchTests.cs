@@ -104,12 +104,11 @@ internal static unsafe class LoongArchUnwindLifecycleTests
 
             compiler.unwindBegProlog();
 
-            var failure = Assert.Throws<FatalJitException>(
-                () => codeGen.genOSRHandleTier0CalleeSavedRegistersAndFrame());
-
-            Assert.That(failure?.Result, Is.EqualTo(CORJIT_SKIPPED));
-            Assert.That(failure?.Message,
-                Does.Contain("Two-register-immediate instruction recording requires xarch."));
+            var descriptors = CurrentInstructionBuffer(codeGen.Emitter)
+                ?? throw new AssertionException("Missing prolog instruction buffer.");
+            var initialCount = descriptors.Count;
+            codeGen.genOSRHandleTier0CalleeSavedRegistersAndFrame();
+            Assert.That(descriptors.Count, Is.GreaterThan(initialCount));
         });
     }
 
@@ -411,6 +410,9 @@ internal static unsafe class LoongArchUnwindLifecycleTests
             ?? throw new InvalidOperationException($"{instance.GetType().Name}.{name} was not found.");
         field.SetValue(instance, value);
     }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "emitCurIGfreeBase")]
+    private static extern ref System.Collections.Generic.List<Emitter.instrDesc>? CurrentInstructionBuffer(Emitter emitter);
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "treeLifeUpdater")]
     private static extern ref TreeLifeUpdater? LifeUpdater(CodeGen codeGen);

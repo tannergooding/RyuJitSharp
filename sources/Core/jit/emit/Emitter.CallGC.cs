@@ -33,6 +33,11 @@ public partial class Emitter
                 return new regMaskTP(SRBM_ALLINT_RISCV64);
             }
 
+            if (Configuration.TARGET_LOONGARCH64)
+            {
+                return new regMaskTP(SRBM_ALLINT_LOONGARCH64);
+            }
+
             return MissingNoGCCallMask(nameof(RBM_ALLINT));
         }
     }
@@ -77,6 +82,11 @@ public partial class Emitter
                 return new regMaskTP(SRBM_CALLEE_SAVED_RISCV64);
             }
 
+            if (Configuration.TARGET_LOONGARCH64)
+            {
+                return new regMaskTP(SRBM_CALLEE_SAVED_LOONGARCH64);
+            }
+
             return MissingNoGCCallMask(nameof(RBM_CALLEE_SAVED));
         }
     }
@@ -103,6 +113,11 @@ public partial class Emitter
             if (Configuration.TARGET_RISCV64)
             {
                 return new regMaskTP(SRBM_CALLEE_TRASH_RISCV64);
+            }
+
+            if (Configuration.TARGET_LOONGARCH64)
+            {
+                return new regMaskTP(SRBM_CALLEE_TRASH_LOONGARCH64);
             }
 
             return MissingNoGCCallMask(nameof(RBM_CALLEE_TRASH));
@@ -159,6 +174,11 @@ public partial class Emitter
             if (Configuration.TARGET_RISCV64)
             {
                 return new regMaskTP(SRBM_CALLEE_GCTRASH_WRITEBARRIER_RISCV64);
+            }
+
+            if (Configuration.TARGET_LOONGARCH64)
+            {
+                return new regMaskTP(SRBM_CALLEE_GCTRASH_WRITEBARRIER_LOONGARCH64);
             }
 
             return MissingNoGCCallMask(nameof(RBM_CALLEE_GCTRASH_WRITEBARRIER));
@@ -304,6 +324,11 @@ public partial class Emitter
             if (Configuration.TARGET_RISCV64)
             {
                 return new regMaskTP(SRBM_CALLEE_TRASH_NOGC_RISCV64);
+            }
+
+            if (Configuration.TARGET_LOONGARCH64)
+            {
+                return new regMaskTP(SRBM_CALLEE_TRASH_NOGC_LOONGARCH64);
             }
 
             return MissingNoGCCallMask(nameof(RBM_CALLEE_TRASH_NOGC));
