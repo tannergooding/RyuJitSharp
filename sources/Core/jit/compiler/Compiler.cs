@@ -1656,6 +1656,10 @@ public partial class Compiler
             {
                 howToReturnStruct = SPK_PrimitiveType;
                 useType = WasmClassifier.ToJitType(abiType);
+                if ((useType == TYP_I_IMPL) && (structSize == Configuration.TARGET_POINTER_SIZE))
+                {
+                    useType = getPrimitiveTypeForStruct(structSize, clsHnd);
+                }
             }
 
             wbReturnStruct = howToReturnStruct;

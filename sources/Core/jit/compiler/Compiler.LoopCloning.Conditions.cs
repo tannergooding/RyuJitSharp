@@ -106,11 +106,11 @@ public partial class Compiler
         if (iter.HasArrayLengthLimit)
         {
             limitArray = new ArrIndex();
-            if (!optArrLenLimit(iter, limitArray))
-            {
-                JITDUMP("> ArrLen not matching\n");
-                return false;
-            }
+            var array = iter.LimitBase().AsArrCommon().ArrRef;
+            assert(array.Oper is GT_LCL_VAR);
+            limitArray.ArrLcl = array.AsLclVarCommon().LclNum;
+            limitArray.ArrType = array.Type;
+            limitArray.Rank = 0;
             context.EnsureArrayDerefs(loopNum).Add(new LC_Array(LC_Array.ArrType.Jagged,
                 limitArray, LC_Array.OperType.None));
         }
@@ -464,80 +464,52 @@ public partial class Compiler
         return true;
     }
 
-    private bool optComputeDerefConditions(FlowGraphNaturalLoop loop, LoopCloneContext context)
+    private void optComputeDerefConditions(FlowGraphNaturalLoop loop, LoopCloneContext context)
     {
-        var loopNum = loop.Index;
-        var arrays = context.EnsureArrayDerefs(loopNum);
-        var objects = context.EnsureObjDerefs(loopNum);
-        var roots = new List<LC_ArrayDeref>();
-        var maxRank = -1;
+        var arrays = context.EnsureArrayDerefs(loop.Index);
+        var objects = context.EnsureObjDerefs(loop.Index);
+        if ((arrays.Count == 0) && (objects.Count == 0))
+        {
+            if (Configuration.DEBUG && verbose)
+            {
+                context.PrintBlockConditions(loop.Index);
+            }
+
+            return;
+        }
+
+        var conditions = context.EnsureBlockConditions(loop.Index, 1)[0];
         foreach (var array in arrays)
         {
-            var node = LC_ArrayDeref.Find(roots, array.ArrIndex.ArrLcl);
-            if (node is null)
+            var index = array.ArrIndex;
+            var duplicate = false;
+            foreach (var condition in conditions)
             {
-                node = new LC_ArrayDeref(array, 0);
-                roots.Add(node);
-            }
-            var rank = array.GetDimRank();
-            for (var i = 0; i < rank; i++)
-            {
-                var next = node.Find(array.ArrIndex.IndLcls[i]);
-                if (next is null)
+                if (condition.Op1.Ident.LclNum == index.ArrLcl)
                 {
-                    next = new LC_ArrayDeref(array, node.Level + 1);
-                    node.EnsureChildren();
-                    node.Children!.Add(next);
-                }
-                node = next;
-            }
-            maxRank = Math.Max(rank, maxRank);
-        }
-        if (Configuration.DEBUG && verbose)
-        {
-            if (roots.Count > 0)
-            {
-                jitprintf("Array deref condition tree:\n");
-                foreach (var root in roots)
-                {
-                    root.Print();
-                    jitprintf("\n");
+                    duplicate = true;
+                    break;
                 }
             }
-            else
+
+            if (!duplicate)
             {
-                jitprintf("No array deref conditions\n");
+                conditions.Add(new LC_Condition(GT_NE,
+                    new LC_Expr(LC_Ident.CreateVar(index.ArrLcl, index.ArrType)),
+                    new LC_Expr(LC_Ident.CreateNull(index.ArrType))));
             }
         }
-        if (arrays.Count > 0)
+
+        foreach (var deref in objects)
         {
-            assert(maxRank != -1);
-            var blocks = maxRank * 2 + 1;
-            if (blocks > 3)
-            {
-                JITDUMP($"> Too many condition blocks ({blocks} > 3)\n");
-                return false;
-            }
-            var levels = context.EnsureBlockConditions(loopNum, blocks);
-            foreach (var root in roots)
-            {
-                root.DeriveLevelConditions(levels);
-            }
+            conditions.Add(new LC_Condition(GT_NE,
+                new LC_Expr(LC_Ident.CreateVar(deref.LclNum, deref.LclType)),
+                new LC_Expr(LC_Ident.CreateNull(deref.LclType))));
         }
-        if (objects.Count > 0)
-        {
-            var level = context.EnsureBlockConditions(loopNum, 1)[0];
-            foreach (var deref in objects)
-            {
-                var local = LC_Ident.CreateVar(deref.LclNum, deref.LclType);
-                level.Add(new LC_Condition(GT_NE, new LC_Expr(local),
-                    new LC_Expr(LC_Ident.CreateNull(deref.LclType))));
-            }
-        }
+
         if (Configuration.DEBUG && verbose)
         {
-            context.PrintBlockConditions(loopNum);
+            context.PrintBlockConditions(loop.Index);
         }
-        return true;
     }
 }

@@ -127,7 +127,7 @@ public partial class Compiler
             {
                 length = gtNewCastNode(boundsType, length, true, boundsType);
             }
-            boundsCheck = new GenTreeBoundsChk(index, length, SCK_RNGCHK_FAIL) { InxType = elementType };
+            boundsCheck = new GenTreeBoundsChk(index, length, SCK_RNGCHK_FAIL);
             array = secondArray;
             index = secondIndex;
         }

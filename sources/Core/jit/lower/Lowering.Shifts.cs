@@ -20,7 +20,7 @@ public sealed partial class Lowering
             if (tree.Oper is GT_ROL)
             {
                 var rotate = tree.AsOp();
-                var rotatedValueBitSize = rotate.Op1.Type.Size * BITS_PER_BYTE;
+                var rotatedValueBitSize = tree.Type.Size * BITS_PER_BYTE;
                 var rotateLeftIndexNode = rotate.Op2;
                 if (rotateLeftIndexNode.Oper.IsCnsIntOrI)
                 {

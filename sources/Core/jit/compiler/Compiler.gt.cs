@@ -640,7 +640,6 @@ public partial class Compiler
                         boundsChk.Index,
                         boundsChk.ArrayLength,
                         boundsChk.ThrowKind) {
-                        InxType = boundsChk.InxType,
                     };
                     break;
                 }

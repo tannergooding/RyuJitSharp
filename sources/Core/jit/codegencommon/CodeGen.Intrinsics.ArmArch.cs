@@ -124,7 +124,7 @@ public sealed partial class CodeGen
 
                 assert(genIsValidFloatReg(tmpReg));
 
-                var attr = srcNode.Type.EmitSize;
+                var attr = srcNode.Type.EmitActualSize;
 
                 if (attr != EA_8BYTE)
                 {

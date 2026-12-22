@@ -3,15 +3,64 @@
   "upstream": {
     "repository": "https://github.com/dotnet/runtime",
     "sourceCommit": "65b74673d27d0f35325d9b2e078d9d863fbd1f91",
-    "targetCommit": "ed5178e2e200b3a083d37757e93b8cbc28f458d9",
-    "targetObservedAt": "2026-12-21T10:00:32.1444465Z",
-    "reconciledCommit": "ed5178e2e200b3a083d37757e93b8cbc28f458d9"
+    "targetCommit": "0b981f3d0cc7e3a4a1a000487836a091120b8755",
+    "targetObservedAt": "2026-12-22T09:59:03.4910309Z",
+    "reconciledCommit": "0b981f3d0cc7e3a4a1a000487836a091120b8755"
   },
   "checkpoint": {
     "csharpBaselineCommit": "a305a61e3d6e9b1eabc4abcd4273b1b655979285",
     "stage": "full-runtime-parity-verification",
     "nextAction": "Continue full-runtime-parity verification by obtaining a matched native capture with a stable TLS index and reproducible EE allocation sequence, then reconcile input-dependent differences. Preserve D015/B322 and the B209 deferral. Windows and Ubuntu core audits and the recorded target suites pass their applicable tests. These runs do not establish runtime parity.",
     "activeBatch": null,
+    "lastOracleRefresh": {
+      "observedAt": "2026-12-22T09:59:03.4910309Z",
+      "from": "ed5178e2e200b3a083d37757e93b8cbc28f458d9",
+      "to": "0b981f3d0cc7e3a4a1a000487836a091120b8755",
+      "dispositions": [
+        {
+          "native": [
+            "codegenarmarch.cpp",
+            "lowerarmarch.cpp",
+            "lowerloongarch64.cpp"
+          ],
+          "result": "Use actual source size for population count and result type for rotate lowering in shared managed paths."
+        },
+        {
+          "native": [
+            "compiler.cpp",
+            "lower.cpp",
+            "lowerwasm.cpp"
+          ],
+          "result": "Refine pointer-sized Wasm struct returns and route ReadyToRun direct symbols through target range classification."
+        },
+        {
+          "native": [
+            "gentree.cpp",
+            "gentree.h",
+            "morph.cpp"
+          ],
+          "result": "Remove bounds-check element-type storage, cloning and morph initialization."
+        },
+        {
+          "native": [
+            "flowgraph.cpp",
+            "loopcloning.cpp",
+            "loopcloning.h",
+            "compiler.h"
+          ],
+          "result": "Restrict array extraction to a single local base, require local array-length limits, and emit deduplicated null guards before length conditions. Update loop cloning fixtures."
+        },
+        {
+          "native": [
+            "valuenum.cpp",
+            "valuenum.h",
+            "copyprop.cpp"
+          ],
+          "result": "Number equivalent header phis together and preserve checked-bound flags when replacing phi VNs."
+        }
+      ],
+      "validation": "Full-analysis Core build and Core tests passed (17513 passed, 223 skipped). Full-analysis target suites reproduced baseline failures on linux-arm64 (7), browser-wasm (8), browser-wasm64 (8). Baselines were run from an isolated unchanged HEAD archive. Failures concern pre-existing register-map assertions, checked offsets and signed division. No runtime parity established."
+        },
     "unresolvedConditionalCleanup": [],
     "unresolvedQueryCacheBoundaries": [
       "E03: isIntrinsicType now uses a per-Compiler last-handle boolean cache; the pinned repeated-handle profile is under artifacts\\e03-isintrinsictype. Keep primitive mappings and nullable/enum predicates direct pending repeated-handle evidence and complete output/tri-state semantics.",
@@ -1598,7 +1647,7 @@
       "opcode.def": "src\\coreclr\\inc\\opcode.def"
     },
     "targetInputCommit": "c2e4466c30252873ebb828f1d95803d79ac8f03d",
-    "reconciledCommit": "ed5178e2e200b3a083d37757e93b8cbc28f458d9",
+    "reconciledCommit": "0b981f3d0cc7e3a4a1a000487836a091120b8755",
     "managedInputExceptions": {
       "gtlist.h": "The five interlocked nodes use GenTreeIndir as their managed base; the current generator produces the checked-in generated definitions.",
       "compphases.h": "PHASE_CLR_API is unconditional in the managed generator input so the always-compiled phase metadata supports runtime JitEECallTimingInfo gating; native MEASURE_CLRAPI_CALLS remains a build-time condition.",

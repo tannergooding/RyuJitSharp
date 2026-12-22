@@ -1955,6 +1955,25 @@ internal static unsafe class AssertionTests
     }
 
     [Test]
+    public static void CopyCheckedBoundFlagsPreservesBothKinds()
+    {
+        WithCompiler(compiler => {
+            var store = new ValueNumStore(compiler);
+            compiler.vnStore = store;
+            var original = store.VNForExpr(null, TYP_INT);
+            var replacement = store.VNForExpr(null, TYP_INT);
+            store.SetVNIsCheckedBound(original);
+            store.SetVNIsCheckedBound(original, true);
+
+            store.CopyCheckedBoundFlags(original, replacement);
+
+            Assert.That(store.IsVNCheckedBound(replacement), Is.True);
+            Assert.That(store.IsVNCheckedBoundIndex(replacement), Is.True);
+            store.CopyCheckedBoundFlags(original, store.VNForIntCon(1));
+        }, local: false);
+    }
+
+    [Test]
     public static void CheckedBoundQueriesPreserveCastAndConstantCanonicalization()
     {
         WithCompiler(compiler => {

@@ -51,13 +51,6 @@ public sealed partial class Lowering
         {
             case IAT_VALUE:
             {
-                if (Configuration.TARGET_WASM && CompilerInstance.IsReadyToRun)
-                {
-                    // IAT_VALUE is a callable symbol, not a portable entrypoint cell.
-                    call._directCallAddress = address;
-                    break;
-                }
-
                 if (!IsCallTargetInRange(address) || call.IsTailCallViaJitHelper)
                 {
                     result = AddrGen((nint)address);
@@ -137,7 +130,7 @@ public sealed partial class Lowering
 
         if (Configuration.TARGET_WASM)
         {
-            return !CompilerInstance.opts.jitFlags->IsSet(JitFlags.JIT_FLAG_PORTABLE_ENTRY_POINTS);
+            return !CompilerInstance.opts.jitFlags->IsSet(JitFlags.JIT_FLAG_PORTABLE_ENTRY_POINTS) || CompilerInstance.IsReadyToRun;
         }
 
         NYI("Lowering.IsCallTargetInRange outside supported targets");

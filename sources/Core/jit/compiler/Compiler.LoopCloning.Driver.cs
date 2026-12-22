@@ -244,13 +244,13 @@ public partial class Compiler
             {
                 continue;
             }
-            if (!optDeriveLoopCloningConditions(loop, context) ||
-                !optComputeDerefConditions(loop, context))
+            if (!optDeriveLoopCloningConditions(loop, context))
             {
                 JITDUMP("> Conditions could not be obtained\n");
                 context.CancelLoopOptInfo(loop.Index);
                 continue;
             }
+            optComputeDerefConditions(loop, context);
             context.EvaluateConditions(loop.Index, out var allTrue, out var anyFalse, verbose);
             if (anyFalse)
             {

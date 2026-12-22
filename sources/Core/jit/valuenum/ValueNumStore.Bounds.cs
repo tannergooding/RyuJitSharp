@@ -29,6 +29,24 @@ public sealed partial class ValueNumStore
         _ = (isIndex ? _checkedBoundIndexVNs : _checkedBoundVNs).Add(vn);
     }
 
+    public void CopyCheckedBoundFlags(ValueNum oldVN, ValueNum newVN)
+    {
+        if ((oldVN == newVN) || IsVNConstant(newVN))
+        {
+            return;
+        }
+
+        if (_checkedBoundVNs.Contains(oldVN))
+        {
+            SetVNIsCheckedBound(newVN);
+        }
+
+        if (_checkedBoundIndexVNs.Contains(oldVN))
+        {
+            SetVNIsCheckedBound(newVN, true);
+        }
+    }
+
     public ValueNum VNForCastOper(var_types castToType, bool srcIsUnsigned)
     {
         assert(castToType != TYP_STRUCT);

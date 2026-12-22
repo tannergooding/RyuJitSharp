@@ -24,9 +24,8 @@ public partial class Compiler
         return !loop.HasDef(lclNum);
     }
 
-    private bool optExtractArrIndex(GenTree tree, ArrIndex result, int lhsNum, out bool topLevelIsFinal)
+    private bool optExtractArrIndex(GenTree tree, ArrIndex result)
     {
-        topLevelIsFinal = false;
         if (tree.Oper is not GT_COMMA || tree.AsOp().Op1.Oper is not GT_BOUNDS_CHECK)
         {
             return false;
@@ -34,32 +33,25 @@ public partial class Compiler
 
         var check = tree.AsOp().Op1.AsBoundsChk();
         if (check.Index.Oper is not GT_LCL_VAR ||
-            lvaGetDesc(check.Index.AsLclVarCommon().LclNum).Type.ActualType is not TYP_INT ||
             check.ArrayLength.Oper is GT_LCL_VAR or GT_LCL_FLD or GT_CNS_INT ||
             check.ArrayLength.AsUnOp().Op1.Oper is not GT_LCL_VAR)
         {
             return false;
         }
 
-        var arr = check.ArrayLength.AsUnOp().Op1.AsLclVarCommon();
-        var arrLcl = arr.LclNum;
-        if (lhsNum != BAD_VAR_NUM && arrLcl != lhsNum)
+        var index = check.Index.AsLclVarCommon().LclNum;
+        if (lvaGetDesc(index).Type.ActualType is not TYP_INT)
         {
             return false;
         }
 
-        if (lhsNum == BAD_VAR_NUM)
-        {
-            result.ArrLcl = arrLcl;
-            result.ArrType = arr.Type;
-        }
-
-        result.IndLcls.Add(check.Index.AsLclVarCommon().LclNum);
+        var array = check.ArrayLength.AsUnOp().Op1.AsLclVarCommon();
+        result.ArrLcl = array.LclNum;
+        result.ArrType = array.Type;
+        result.IndLcls.Add(index);
         result.BndsChks.Add(tree);
         result.UseBlock = compCurBB;
-        result.Rank++;
-        assert(check.InxType is not TYP_VOID);
-        topLevelIsFinal = check.InxType is not TYP_REF;
+        result.Rank = 1;
         return true;
     }
 
@@ -82,58 +74,6 @@ public partial class Compiler
         result.BndsChk = tree;
         result.UseBlock = compCurBB;
         return true;
-    }
-
-    private bool optReconstructArrIndexHelp(GenTree tree, ArrIndex result, int lhsNum, out bool topLevelIsFinal)
-    {
-        if (optExtractArrIndex(tree, result, lhsNum, out topLevelIsFinal))
-        {
-            return true;
-        }
-
-        if (tree.Oper is GT_COMMA)
-        {
-            var before = tree.AsOp().Op1;
-            if (before.Oper is not GT_STORE_LCL_VAR ||
-                !optReconstructArrIndexHelp(before.AsLclVar().Data!, result, lhsNum, out topLevelIsFinal))
-            {
-                return false;
-            }
-
-            if (topLevelIsFinal)
-            {
-                return false;
-            }
-
-            return optExtractArrIndex(tree.AsOp().Op2, result,
-                before.AsLclVarCommon().LclNum, out topLevelIsFinal);
-        }
-
-        topLevelIsFinal = false;
-        return false;
-    }
-
-    private bool optReconstructArrIndex(GenTree tree, ArrIndex result)
-        => optReconstructArrIndexHelp(tree, result, BAD_VAR_NUM, out _);
-
-    private bool optArrLenLimit(NaturalLoopIterInfo iterInfo, ArrIndex index)
-    {
-        assert(iterInfo.HasArrayLengthLimit);
-        var limit = iterInfo.LimitBase();
-        assert(limit.Oper is GT_ARR_LENGTH);
-        var arrRef = limit.AsArrCommon().ArrRef;
-        if (arrRef.Oper is GT_LCL_VAR)
-        {
-            index.ArrLcl = arrRef.AsLclVarCommon().LclNum;
-            index.ArrType = arrRef.Type;
-            index.Rank = 0;
-            return true;
-        }
-        if (arrRef.Oper is GT_COMMA)
-        {
-            return optReconstructArrIndex(arrRef, index);
-        }
-        return false;
     }
 
     private static bool optIsHandleOrIndirOfHandle(GenTree tree, GenTreeFlags handleType)
@@ -252,7 +192,7 @@ public partial class Compiler
             return default!;
         }
         var arrIndex = new ArrIndex();
-        if (arrayBounds && optReconstructArrIndex(tree, arrIndex))
+        if (arrayBounds && optExtractArrIndex(tree, arrIndex))
         {
             if (Configuration.DEBUG && verbose)
             {

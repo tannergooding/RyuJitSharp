@@ -246,7 +246,6 @@ public partial class Compiler
             assert(newLclDefVN != ValueNumStore.NoVN);
             if (newLclDefVN != lclDefVN)
             {
-                JITDUMP($"orig [{tree.TreeId:D6}] copy [{newLclDef.GetDefNode().TreeId:D6}] VNs proved equivalent\n");
                 continue;
             }
 
@@ -308,9 +307,11 @@ public partial class Compiler
                 tree.Flags |= GTF_GLOB_REF;
             }
 
-            if (newLclDefVN != lclDefVN)
+            assert(vnStore is not null);
+            if ((tree.Oper is GT_LCL_VAR) && (tree._vnPair != newLclSsaDef._vnPair) &&
+                vnStore.IsPhiDef(tree._vnPair.Liberal))
             {
-                assert(vnStore is not null);
+                vnStore.CopyCheckedBoundFlags(tree._vnPair.Conservative, newLclSsaDef._vnPair.Conservative);
                 tree._vnPair = newLclSsaDef._vnPair;
                 var parent = gtFindLink(statement, tree).parent;
                 while ((parent is not null) && (parent.Oper is GT_COMMA))

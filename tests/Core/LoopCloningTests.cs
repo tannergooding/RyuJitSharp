@@ -71,7 +71,7 @@ internal static unsafe class LoopCloningTests
                 Assert.That(context.GetConditions(loop.Index)![0].Oper, Is.EqualTo(GT_LE));
                 Assert.That(context.GetConditions(loop.Index)![0].Op2.Ident.SpanAccess.SpanIndex.LenLcl,
                     Is.EqualTo(3));
-                Assert.That(ComputeDerefConditions(compiler, loop, context), Is.True);
+                ComputeDerefConditions(compiler, loop, context);
                 CloneLoop(compiler, loop, context);
             }
 
@@ -179,7 +179,7 @@ internal static unsafe class LoopCloningTests
             var arrLen = compiler.gtNewArrLen(TYP_INT, compiler.gtNewLclvNode(TYP_REF, 1),
                 OFFSETOF__CORINFO_Array__length);
             var check = new GenTreeBoundsChk(compiler.gtNewLclvNode(TYP_INT, 0),
-                arrLen, SpecialCodeKind.SCK_RNGCHK_FAIL) { InxType = TYP_INT };
+                arrLen, SpecialCodeKind.SCK_RNGCHK_FAIL);
             var comma = compiler.gtNewBinaryNode(GT_COMMA, TYP_INT,
                 check, compiler.gtNewIconNode(TYP_INT, 1));
             compiler.fgInsertStmtAtEnd(header, compiler.gtNewStmt(
@@ -193,7 +193,7 @@ internal static unsafe class LoopCloningTests
             var loop = compiler._loops.GetLoopByIndex(0);
             Assert.That(context.GetLoopOptInfo(loop.Index)![0], Is.TypeOf<LcJaggedArrayOptInfo>());
             Assert.That(DeriveConditions(compiler, loop, context), Is.True);
-            Assert.That(ComputeDerefConditions(compiler, loop, context), Is.True);
+            ComputeDerefConditions(compiler, loop, context);
             var deref = context.GetBlockConditions(loop.Index);
             Assert.That(deref, Has.Count.EqualTo(1));
             Assert.That(deref[0][0].Oper, Is.EqualTo(GT_NE));
@@ -235,7 +235,7 @@ internal static unsafe class LoopCloningTests
             var output = CodeGenLifeTransitionTests.Capture(() => {
                 Assert.That(ObtainCandidates(compiler, context), Is.True);
                 Assert.That(DeriveConditions(compiler, loop, context), Is.True);
-                Assert.That(ComputeDerefConditions(compiler, loop, context), Is.True);
+                ComputeDerefConditions(compiler, loop, context);
             });
 
             var candidate = output.IndexOf("Considering loop L00 to clone for optimizations.",
@@ -244,7 +244,7 @@ internal static unsafe class LoopCloningTests
                 StringComparison.Ordinal);
             var deriving = output.IndexOf("Deriving cloning conditions for L00", StringComparison.Ordinal);
             var conditions = output.IndexOf("Conditions: ", StringComparison.Ordinal);
-            var derefs = output.IndexOf("No array deref conditions", StringComparison.Ordinal);
+            var derefs = output.IndexOf("No block conditions", StringComparison.Ordinal);
             Assert.That(candidate, Is.GreaterThanOrEqualTo(0));
             Assert.That(identified, Is.GreaterThan(candidate));
             Assert.That(deriving, Is.GreaterThan(identified));
@@ -410,7 +410,7 @@ internal static unsafe class LoopCloningTests
             Assert.That(context.GetLoopOptInfo(loop.Index), Has.Count.EqualTo(1));
             Assert.That(context.GetLoopOptInfo(loop.Index)![0], Is.TypeOf<LcTypeTestOptInfo>());
             Assert.That(DeriveConditions(compiler, loop, context), Is.True);
-            Assert.That(ComputeDerefConditions(compiler, loop, context), Is.True);
+            ComputeDerefConditions(compiler, loop, context);
             Assert.That(context.GetBlockConditions(loop.Index)[0][0].Oper, Is.EqualTo(GT_NE));
             Assert.That(compiler.optCloneLoops(), Is.EqualTo(PhaseStatus.MODIFIED_EVERYTHING));
             Assert.That(compiler.Metrics.LoopsCloned, Is.EqualTo(1));
@@ -429,25 +429,25 @@ internal static unsafe class LoopCloningTests
     }
 
     [Test]
-    public static void ReconstructingJaggedArrayStopsAfterNonReferenceElement()
+    public static void ArrayExtractionRejectsNestedAccess()
     {
         WithLoop((compiler, unusedPreheader, unusedHeader, unusedLatch, unusedExit) => {
             var firstCheck = new GenTreeBoundsChk(compiler.gtNewLclvNode(TYP_INT, 0),
                 compiler.gtNewArrLen(TYP_INT, compiler.gtNewLclvNode(TYP_REF, 1),
                     OFFSETOF__CORINFO_Array__length),
-                SpecialCodeKind.SCK_RNGCHK_FAIL) { InxType = TYP_INT };
+                SpecialCodeKind.SCK_RNGCHK_FAIL);
             var first = compiler.gtNewBinaryNode(GT_COMMA, TYP_REF,
                 firstCheck, compiler.gtNewLclvNode(TYP_REF, 1));
             var store = compiler.gtNewStoreLclVarNode(2, first);
             var secondCheck = new GenTreeBoundsChk(compiler.gtNewLclvNode(TYP_INT, 0),
                 compiler.gtNewArrLen(TYP_INT, compiler.gtNewLclvNode(TYP_REF, 2),
                     OFFSETOF__CORINFO_Array__length),
-                SpecialCodeKind.SCK_RNGCHK_FAIL) { InxType = TYP_INT };
+                SpecialCodeKind.SCK_RNGCHK_FAIL);
             var second = compiler.gtNewBinaryNode(GT_COMMA, TYP_INT,
                 secondCheck, compiler.gtNewIconNode(TYP_INT, 0));
             var chain = compiler.gtNewBinaryNode(GT_COMMA, TYP_INT, store, second);
-            Assert.That(ReconstructArray(compiler, first, new ArrIndex()), Is.True);
-            Assert.That(ReconstructArray(compiler, chain, new ArrIndex()), Is.False);
+            Assert.That(ExtractArrayIndex(compiler, first, new ArrIndex()), Is.True);
+            Assert.That(ExtractArrayIndex(compiler, chain, new ArrIndex()), Is.False);
         });
     }
 
@@ -459,18 +459,15 @@ internal static unsafe class LoopCloningTests
             var arrayCheck = new GenTreeBoundsChk(compiler.gtNewLclvNode(TYP_INT, 0),
                 compiler.gtNewArrLen(TYP_INT, compiler.gtNewLclvNode(TYP_REF, 1),
                     OFFSETOF__CORINFO_Array__length),
-                SpecialCodeKind.SCK_RNGCHK_FAIL) { InxType = TYP_INT };
+                SpecialCodeKind.SCK_RNGCHK_FAIL);
             var arrayAccess = compiler.gtNewBinaryNode(GT_COMMA, TYP_INT,
                 arrayCheck, compiler.gtNewIconNode(TYP_INT, 0));
             var spanCheck = new GenTreeBoundsChk(compiler.gtNewLclvNode(TYP_INT, 0),
-                compiler.gtNewLclvNode(TYP_INT, 3), SpecialCodeKind.SCK_RNGCHK_FAIL)
-            {
-                InxType = TYP_INT,
-            };
+                compiler.gtNewLclvNode(TYP_INT, 3), SpecialCodeKind.SCK_RNGCHK_FAIL);
             var spanAccess = compiler.gtNewBinaryNode(GT_COMMA, TYP_INT,
                 spanCheck, compiler.gtNewIconNode(TYP_INT, 0));
 
-            Assert.That(ExtractArrayIndex(compiler, arrayAccess, new ArrIndex(), BAD_VAR_NUM, out _), Is.False);
+            Assert.That(ExtractArrayIndex(compiler, arrayAccess, new ArrIndex()), Is.False);
             Assert.That(ExtractSpanIndex(compiler, spanAccess, new SpanIndex()), Is.False);
         });
     }
@@ -574,7 +571,7 @@ internal static unsafe class LoopCloningTests
     private static extern bool DeriveConditions(Compiler compiler, FlowGraphNaturalLoop loop, LoopCloneContext context);
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "optComputeDerefConditions")]
-    private static extern bool ComputeDerefConditions(Compiler compiler, FlowGraphNaturalLoop loop, LoopCloneContext context);
+    private static extern void ComputeDerefConditions(Compiler compiler, FlowGraphNaturalLoop loop, LoopCloneContext context);
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "optCloneLoop")]
     private static extern void CloneLoop(Compiler compiler, FlowGraphNaturalLoop loop, LoopCloneContext context);
@@ -583,12 +580,8 @@ internal static unsafe class LoopCloningTests
     private static extern void ExtendEnclosingEHRegions(Compiler compiler, ushort enclosingRegion,
         BasicBlock beforeSlowPreheader, BasicBlock slowPreheader);
 
-    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "optReconstructArrIndex")]
-    private static extern bool ReconstructArray(Compiler compiler, GenTree tree, ArrIndex index);
-
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "optExtractArrIndex")]
-    private static extern bool ExtractArrayIndex(Compiler compiler, GenTree tree, ArrIndex index, int lhsNum,
-        out bool topLevelIsFinal);
+    private static extern bool ExtractArrayIndex(Compiler compiler, GenTree tree, ArrIndex index);
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "optExtractSpanIndex")]
     private static extern bool ExtractSpanIndex(Compiler compiler, GenTree tree, SpanIndex index);

@@ -176,6 +176,8 @@ public partial class Compiler
             {
                 fgValueNumberPhiDef(statement.RootNode.AsLclVar(), block, isUpdate: true);
             }
+
+            fgValueNumberEquivalentHeaderPhiDefs(block);
         }
     }
 
@@ -424,6 +426,121 @@ public partial class Compiler
 
         newSsaDef._vnPair = ValueNumStore.VNPForVoid();
         phiNode._vnPair = definitionValues;
+    }
+
+    private void fgValueNumberEquivalentHeaderPhiDefs(BasicBlock header)
+    {
+        if (bbIsHandlerBeg(header))
+        {
+            return;
+        }
+
+        assert(vnStore is not null);
+        uint? Signature(GenTreeLclVar def)
+        {
+            var hash = (uint)lvaGetDesc(def.LclNum).Type;
+            foreach (var use in def.Data!.AsPhi().Uses)
+            {
+                var arg = use.Node.AsPhiArg();
+                var values = lvaGetDesc(arg.LclNum).GetPerSsaData(arg.SsaNum)._vnPair;
+                if (!values.BothDefined())
+                {
+                    return null;
+                }
+
+                hash = unchecked(hash * 31 + (uint)arg.PredBB.bbID);
+                hash = unchecked(hash * 31 + (uint)values.Liberal);
+                hash = unchecked(hash * 31 + (uint)values.Conservative);
+            }
+
+            return hash;
+        }
+
+        bool ArgsMatch(GenTreeLclVar first, GenTreeLclVar second)
+        {
+            if (lvaGetDesc(first.LclNum).Type != lvaGetDesc(second.LclNum).Type)
+            {
+                return false;
+            }
+
+            var a = first.Data!.AsPhi().FirstUse;
+            var b = second.Data!.AsPhi().FirstUse;
+            while ((a is not null) && (b is not null))
+            {
+                var x = a.Node.AsPhiArg();
+                var y = b.Node.AsPhiArg();
+                if ((x.PredBB != y.PredBB) ||
+                    (lvaGetDesc(x.LclNum).GetPerSsaData(x.SsaNum)._vnPair !=
+                     lvaGetDesc(y.LclNum).GetPerSsaData(y.SsaNum)._vnPair))
+                {
+                    return false;
+                }
+
+                a = a.Next;
+                b = b.Next;
+            }
+
+            return (a is null) && (b is null);
+        }
+
+        GenTreeLclVar? firstCandidate = null;
+        uint firstSignature = 0;
+        Dictionary<uint, GenTreeLclVar>? candidates = null;
+        for (var stmt = header.FirstStmt; (stmt is not null) && stmt.IsPhiDefnStmt; stmt = stmt.NextStmt)
+        {
+            var phi = stmt.RootNode.AsLclVar();
+            ref var descriptor = ref lvaGetDesc(phi.LclNum);
+            if (varTypeIsSmall(descriptor.Type) || varTypeIsStruct(descriptor.Type))
+            {
+                continue;
+            }
+
+            ref var definition = ref descriptor.GetPerSsaData(phi.SsaNum);
+            VNPhiDef own = default;
+            if (!vnStore.GetPhiDef(definition._vnPair.Liberal, ref own) ||
+                (own.LclNum != phi.LclNum) || (own.SsaDef != phi.SsaNum))
+            {
+                continue;
+            }
+
+            var signature = Signature(phi);
+            if (signature is null)
+            {
+                continue;
+            }
+            if (firstCandidate is null)
+            {
+                firstCandidate = phi;
+                firstSignature = signature.Value;
+                continue;
+            }
+
+            GenTreeLclVar other;
+            if (signature == firstSignature)
+            {
+                other = firstCandidate;
+            }
+            else
+            {
+                candidates ??= [];
+                if (!candidates.TryGetValue(signature.Value, out other!))
+                {
+                    candidates.Add(signature.Value, phi);
+                    continue;
+                }
+            }
+
+            if (!ArgsMatch(phi, other))
+            {
+                continue;
+            }
+
+            var otherValues = lvaGetDesc(other.LclNum).GetPerSsaData(other.SsaNum)._vnPair;
+            vnStore.CopyCheckedBoundFlags(definition._vnPair.Conservative, otherValues.Conservative);
+            definition._vnPair = otherValues;
+            phi.Data!.AsPhi()._vnPair = otherValues;
+            JITDUMP($"Phi def V{phi.LclNum:D2}.{phi.SsaNum} in BB{header.bbNum:D2} uses VN of V{other.LclNum:D2}.{other.SsaNum}\n");
+        }
     }
 
     public unsafe ValueNum fgMemoryVNForLoopSideEffects(
