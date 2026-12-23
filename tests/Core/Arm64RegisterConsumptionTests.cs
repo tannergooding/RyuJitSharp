@@ -154,21 +154,6 @@ internal static unsafe class Arm64RegisterConsumptionTests
         });
     }
 
-    [Test]
-    public static void IndexedLocalSpillFlagsAndLongResultType()
-    {
-        WithCompiler((_, _) =>
-        {
-            var local = new GenTreeLclVar(TYP_STRUCT, 0, new GenTreeLclVar(TYP_INT, 1));
-            local.SetMultiRegStore();
-            GenTree result = local;
-
-            result.SetRegSpillFlagByIdx(GTF_SPILL, 1);
-            Assert.That(result.GetRegSpillFlagByIdx(1), Is.EqualTo(GTF_SPILL));
-            Assert.That(new GenTreeLclVar(TYP_LONG, 0).GetRegTypeByIndex(1), Is.EqualTo(TYP_INT));
-        });
-    }
-
     private static GenTreeHWIntrinsic NewPairIntrinsic(byte simdSize)
     {
         var operands = new GenTree[HWIntrinsicInfo.lookupNumArgs(NI_AdvSimd_Arm64_LoadPairVector128)];

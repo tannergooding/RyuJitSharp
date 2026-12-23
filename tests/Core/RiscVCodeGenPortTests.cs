@@ -237,7 +237,7 @@ internal static unsafe class RiscVCodeGenPortTests
             InitializeStackRecorderLocal(compiler, codeGen, framePointerBased: false, stackOffset: 0);
             var load = compiler.gtNewLclvNode(TYP_LONG, 0);
             load.RegNum = REG_RISCV64_A2;
-            load.Flags |= GTF_VAR_MULTIREG;
+            load.Flags |= GTF_VAR_MOREUSES;
 
             var descriptors = CurrentInstructionBuffer(codeGen.Emitter)
                 ?? throw new AssertionException("Missing current instruction buffer.");
@@ -293,66 +293,6 @@ internal static unsafe class RiscVCodeGenPortTests
             Assert.That(descriptors[^1].idReg1(), Is.EqualTo(REG_RISCV64_A3));
             Assert.That(descriptors[^1].idReg2(), Is.EqualTo(REG_RISCV64_A1));
             Assert.That(RiscVCodeGenPortTests.CurrentInstructionGroupSize(codeGen.Emitter), Is.GreaterThan(initialSize));
-        });
-    }
-
-    [Test]
-    public static void MultiRegisterLocalVariableStoreDispatchesToRiscVCodeGen()
-    {
-        Assume.That(Configuration.FEATURE_MULTIREG_RET);
-
-        WithCodeGen((compiler, codeGen) =>
-        {
-            compiler.lvaCount = 3;
-            compiler.info.compLocalsCount = 3;
-            compiler.lvaEnregMultiRegVars = true;
-            compiler.lvaTrackedCount = 2;
-            compiler.lvaTrackedToVarNum = [1, 2];
-            compiler.compCurLife = VarSetOps.MakeEmpty(compiler);
-            compiler.lvaTable =
-            [
-                new()
-                {
-                    Type = TYP_STRUCT,
-                    Layout = new ClassLayout(16),
-                    lvIsMultiRegDest = true,
-                    lvPromoted = true,
-                    lvFieldLclStart = 1,
-                    lvFieldCnt = 2,
-                },
-                new() { Type = TYP_LONG, lvIsStructField = true, lvTracked = true, lvLRACandidate = true, _varIndex = 0 },
-                new() { Type = TYP_LONG, lvIsStructField = true, lvTracked = true, lvLRACandidate = true, _varIndex = 1 },
-            ];
-            codeGen.GCInfo.gcTrkStkPtrLcls = VarSetOps.MakeEmpty(compiler);
-            codeGen.GCInfo.gcVarPtrSetCur = VarSetOps.MakeEmpty(compiler);
-            codeGen.initializeVariableLiveKeeper();
-
-            var source = new GenTreeCall(TYP_STRUCT);
-            source._returnTypeDesc.InitializeReturnType(
-                compiler,
-                TYP_LONG,
-                null,
-                CorInfoCallConvExtension.Managed);
-            ReturnTypes(ref source._returnTypeDesc)[1] = TYP_LONG;
-            source.SetRegNumByIdx(REG_RISCV64_A0, 0);
-            source.SetRegNumByIdx(REG_RISCV64_A1, 1);
-
-            var store = new GenTreeLclVar(TYP_STRUCT, 0, source) { Flags = GTF_VAR_DEF };
-            store.SetMultiRegStore();
-            store.SetRegNumByIdx(REG_RISCV64_A2, 0);
-            store.SetRegNumByIdx(REG_RISCV64_A3, 1);
-
-            var descriptors = CurrentInstructionBuffer(codeGen.Emitter)
-                ?? throw new AssertionException("Missing current instruction buffer.");
-            var initialCount = descriptors.Count;
-
-            codeGen.genCodeForTreeNode(store);
-
-            Assert.That(descriptors.Count, Is.EqualTo(initialCount + 2));
-            Assert.That(descriptors[^2].idReg1(), Is.EqualTo(REG_RISCV64_A2));
-            Assert.That(descriptors[^2].idReg2(), Is.EqualTo(REG_RISCV64_A0));
-            Assert.That(descriptors[^1].idReg1(), Is.EqualTo(REG_RISCV64_A3));
-            Assert.That(descriptors[^1].idReg2(), Is.EqualTo(REG_RISCV64_A1));
         });
     }
 

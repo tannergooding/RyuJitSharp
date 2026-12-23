@@ -78,33 +78,6 @@ internal static unsafe class RegisterTrackingTests
     }
 
     [Test]
-    public static void PromotedLocalMaskOnlyIncludesRegisterResidentFields()
-    {
-        WithCompiler(minOpts: true, (compiler, codeGen) => {
-            compiler.lvaEnregMultiRegVars = true;
-            compiler.lvaTable = [
-                new() { Type = TYP_STRUCT, lvPromoted = true, lvFieldLclStart = 1, lvFieldCnt = 2 },
-                new() { Type = TYP_INT, lvIsStructField = true, lvLRACandidate = true, RegNum = REG_X64_RAX },
-                new() { Type = TYP_DOUBLE, lvIsStructField = true, lvLRACandidate = true, RegNum = REG_X64_STK },
-            ];
-            compiler.lvaCount = 3;
-            var tree = compiler.gtNewLclvNode(TYP_STRUCT, 0).AsLclVar();
-            tree.Flags |= GTF_VAR_MULTIREG;
-            tree.SetRegNumByIdx(REG_X64_XMM1, 1);
-            Assert.That(codeGen.genGetRegMask(tree), Is.EqualTo(RBM_RAX));
-
-            var source = compiler.gtNewLclvNode(TYP_STRUCT, 0);
-            var store = new GenTreeLclVar(TYP_STRUCT, 0, source);
-            store.Flags |= GTF_VAR_MULTIREG;
-            store.SetRegNumByIdx(REG_X64_XMM1, 1);
-            codeGen.genUpdateVarReg(ref compiler.lvaTable[2], store, 1);
-
-            Assert.That(compiler.lvaTable[2].RegNum, Is.EqualTo(REG_X64_XMM1));
-            Assert.That(codeGen.genGetRegMask(tree), Is.EqualTo(RBM_RAX | RBM_X64_XMM1));
-        });
-    }
-
-    [Test]
     public static void LocalRegisterMaskPreservesVectorAndMaskRegisterBanks()
     {
         Assume.That(Configuration.TARGET_AMD64 && Configuration.FEATURE_MASKED_HW_INTRINSICS,

@@ -145,7 +145,7 @@ internal static unsafe class Arm64CodeGenLocalVariableTests
             var tree = new GenTreeLclVar(TYP_INT, 0)
             {
                 RegNum = REG_ARM64_R3,
-                Flags = GTF_VAR_MULTIREG,
+                Flags = GTF_VAR_MOREUSES,
             };
 
             codeGen.genCodeForLclVarArm64(tree);

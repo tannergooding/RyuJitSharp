@@ -55,19 +55,30 @@ public partial class Compiler
 
         protected override void TrySpecialCases()
         {
-            if (_src.IsMultiRegNode)
+            var isMultiReg = _src.IsMultiRegNode;
+            assert(!isMultiReg || (_store.Oper is GT_STORE_LCL_VAR));
+
+            if ((_store.Oper is GT_STORE_LCL_VAR) && DstVarDsc.lvPromoted && !DstVarDsc.lvDoNotEnregister &&
+                (isMultiReg || (_src.Oper is GT_CALL)))
             {
-                assert(_store.Oper is GT_STORE_LCL_VAR);
-                DstVarDsc.IsMultiRegDest = true;
+                var store = _compiler.gtNewStoreLclVarsNode(_src, DstVarDsc.lvFieldCnt);
+                for (var index = 0; index < store.Count; index++)
+                {
+                    var fieldNumber = DstVarDsc.lvFieldLclStart + index;
+                    ref var destination = ref store.GetDestination(index);
+                    destination.LclNum = fieldNumber;
+                    destination.Offset = checked((uint)_compiler.lvaGetDesc(fieldNumber).lvFldOffset);
+                }
+
+                _compiler.gtUpdateNodeSideEffects(store);
+                _transformationDecision = BlockTransformation.StoreLclVars;
+                _result = store;
+            }
+            else if (isMultiReg)
+            {
+                DstVarDsc.lvIsMultiRegRet = true;
                 JITDUMP("Not morphing a multireg node return\n");
                 _transformationDecision = BlockTransformation.SkipMultiRegSrc;
-                _result = _store;
-            }
-            else if ((_src.Oper is GT_CALL) && (_store.Oper is GT_STORE_LCL_VAR)
-                && DstVarDsc.CanBeReplacedWithItsField(_compiler))
-            {
-                JITDUMP("Not morphing a single reg call return\n");
-                _transformationDecision = BlockTransformation.SkipSingleRegCallSrc;
                 _result = _store;
             }
         }

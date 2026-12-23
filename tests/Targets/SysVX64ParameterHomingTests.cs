@@ -255,7 +255,13 @@ internal static unsafe class SysVX64ParameterHomingTests
             });
 
             Assert.That(exception?.Result, Is.EqualTo(CorJitResult.CORJIT_SKIPPED));
-            Assert.That(exception?.Message, Does.Contain(nativeAot ? "CFI" : "varargs"));
+            Assert.That(exception?.ErrorCode, Is.EqualTo(nativeAot
+                ? FatalJitErrorCode.UnixNativeAOTPrologsRequireCFIUnwindSupport
+                : FatalJitErrorCode.UnixAMD64VarargsAreUnsupported));
+            if (TestConfiguration.IsDebug)
+            {
+                Assert.That(exception?.Message, Does.Contain(nativeAot ? "CFI" : "varargs"));
+            }
             Assert.That(compiler.compCurBB, Is.SameAs(currentBlock));
             Assert.That(codeGen.Emitter.emitCurIG, Is.SameAs(currentGroup));
             Assert.That(compiler.compGeneratingUnwindProlog, Is.False);

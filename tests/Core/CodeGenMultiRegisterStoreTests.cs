@@ -44,7 +44,6 @@ internal static class CodeGenMultiRegisterStoreTests
                 Assert.That(descriptors[i].idAddr().iiaLclVar.lvaOffset(), Is.EqualTo(i == 0 ? 0u : secondOffset));
             }
             Assert.That(compiler.lvaTable[0].RegNum, Is.EqualTo(REG_X64_STK));
-            Assert.That(compiler.compCurLifeTree, Is.SameAs(store));
         });
     }
 
@@ -73,7 +72,6 @@ internal static class CodeGenMultiRegisterStoreTests
             Assert.That(descriptors[1].idInsFmt(), Is.EqualTo(IF_XARCH_RWR_RRD));
             Assert.That(descriptors[1].idReg1(), Is.EqualTo(REG_X64_R8));
             Assert.That(descriptors[1].idReg2(), Is.EqualTo(REG_X64_RDX));
-            Assert.That(compiler.compCurLifeTree, Is.SameAs(store));
         });
     }
 
@@ -120,7 +118,7 @@ internal static class CodeGenMultiRegisterStoreTests
             codeGen.GCInfo.gcMarkRegPtrVal(REG_X64_RDX, TYP_REF);
             var store = Store(source, first, second);
 
-            codeGen.genMultiRegStoreToLocal(store);
+            codeGen.genStoreLclVars(store);
 
             Assert.That(Descriptors(codeGen), Has.Count.EqualTo(instructions));
             Assert.That(compiler.lvaTable[1].RegNum, Is.EqualTo(first == REG_X64_NA ? REG_X64_STK : first));
@@ -132,12 +130,11 @@ internal static class CodeGenMultiRegisterStoreTests
             Assert.That(codeGen.GCInfo.gcRegGCrefSetCur, Is.EqualTo(expectedGc));
             var expectedVars = (first == REG_X64_NA ? default : Mask(first)) | expectedGc;
             Assert.That(codeGen.RegSet.GetMaskVars(), Is.EqualTo(expectedVars));
-            Assert.That(compiler.compCurLifeTree, Is.SameAs(store));
         });
     }
 
     [Test]
-    public static void WriteThroughFieldsStoreTheConsumedRegisterAndDeadFieldsSkipTheirHome(
+    public static void WriteThroughFieldsStoreEvenWhenTheDefinitionIsDead(
         [Values(false, true)] bool dead, [Values(false, true)] bool enregistered)
     {
         CodeGenBinaryTests.WithCodeGen((compiler, codeGen) =>
@@ -146,20 +143,20 @@ internal static class CodeGenMultiRegisterStoreTests
             compiler.lvaTable[1].lvSpillAtSingleDef = true;
             var source = Source(compiler, TYP_LONG);
             var store = Store(source, enregistered ? REG_X64_R8 : REG_X64_NA, REG_X64_RDX);
-            store.SetLastUse(0, dead);
+            if (dead)
+            {
+                store.GetDestination(0).Flags |= GTF_VAR_DEATH;
+            }
 
-            codeGen.genMultiRegStoreToLocal(store);
+            codeGen.genStoreLclVars(store);
 
             var descriptors = Descriptors(codeGen);
-            Assert.That(descriptors, Has.Count.EqualTo((enregistered ? 1 : 0) + (dead ? 0 : 1)));
-            if (!dead)
-            {
-                var home = descriptors[^1];
-                Assert.That(home.idInsFmt(), Is.EqualTo(IF_XARCH_SWR_RRD));
-                Assert.That(home.idOpSize(), Is.EqualTo(EA_1BYTE));
-                Assert.That(home.idReg1(), Is.EqualTo(REG_X64_RAX));
-                Assert.That(home.idAddr().iiaLclVar.lvaVarNum(), Is.EqualTo(1));
-            }
+            Assert.That(descriptors, Has.Count.EqualTo((enregistered ? 1 : 0) + 1));
+            var home = descriptors[^1];
+            Assert.That(home.idInsFmt(), Is.EqualTo(IF_XARCH_SWR_RRD));
+            Assert.That(home.idOpSize(), Is.EqualTo(EA_1BYTE));
+            Assert.That(home.idReg1(), Is.EqualTo(enregistered ? REG_X64_R8 : REG_X64_RAX));
+            Assert.That(home.idAddr().iiaLclVar.lvaVarNum(), Is.EqualTo(1));
             Assert.That(VarSetOps.IsMember(compiler, compiler.compCurLife, 0), Is.EqualTo(!dead));
             Assert.That(VarSetOps.IsMember(compiler, compiler.compCurLife, 1), Is.True);
             Assert.That(compiler.lvaTable[1].RegNum, Is.EqualTo(enregistered ? REG_X64_R8 : REG_X64_STK));
@@ -177,7 +174,7 @@ internal static class CodeGenMultiRegisterStoreTests
             var source = Source(compiler, type == TYP_FLOAT ? TYP_INT : TYP_LONG);
             var store = Store(source, first, second);
 
-            codeGen.genMultiRegStoreToLocal(store);
+            codeGen.genStoreLclVars(store);
 
             var descriptors = Descriptors(codeGen);
             Assert.That(descriptors, Has.Count.EqualTo(2));
@@ -214,7 +211,7 @@ internal static class CodeGenMultiRegisterStoreTests
             var store = Store(operand, REG_X64_R8, REG_X64_R9);
             var before = Descriptors(codeGen).Count;
 
-            codeGen.genMultiRegStoreToLocal(store);
+            codeGen.genStoreLclVars(store);
 
             var descriptors = Descriptors(codeGen);
             Assert.That(descriptors, Has.Count.EqualTo(before + (copyFirst ? 4 : 3)));
@@ -279,7 +276,6 @@ internal static class CodeGenMultiRegisterStoreTests
             Assert.That(exception, Has.Property(nameof(FatalJitException.Result)).EqualTo(CorJitResult.CORJIT_SKIPPED));
             Assert.That(codeGen.GCInfo.gcRegByrefSetCur, Is.EqualTo(before));
             Assert.That(Descriptors(codeGen), Is.Empty);
-            Assert.That(compiler.compCurLifeTree, Is.Null);
         });
     }
 
@@ -299,7 +295,6 @@ internal static class CodeGenMultiRegisterStoreTests
             codeGen.Emitter.UseEvexEncodings = false;
             compiler.lvaTable[0].Type = TYP_SIMD16;
             compiler.lvaTable[0].lvLRACandidate = true;
-            compiler.lvaTable[0].lvIsMultiRegDest = true;
             var call = new GenTreeCall(TYP_STRUCT);
             call._returnTypeDesc.InitializeReturnType(compiler, TYP_DOUBLE, null, CorInfoCallConvExtension.Managed);
             ReturnTypes(ref call._returnTypeDesc)[1] = TYP_DOUBLE;
@@ -336,7 +331,6 @@ internal static class CodeGenMultiRegisterStoreTests
                 Assert.That(descriptors[^1].idSmallCns(), Is.EqualTo(1));
             }
             Assert.That(compiler.lvaTable[0].RegNum, Is.EqualTo(target));
-            Assert.That(compiler.compCurLifeTree, Is.SameAs(store));
         });
     }
 
@@ -348,7 +342,6 @@ internal static class CodeGenMultiRegisterStoreTests
         CodeGenBinaryTests.WithCodeGen((compiler, codeGen) =>
         {
             ConfigureStackHome(compiler, 24);
-            compiler.lvaTable[0].lvIsMultiRegDest = true;
             var handle = (CORINFO_CLASS_STRUCT_*)0x1234;
             CORINFO_SWIFT_LOWERING lowering = default;
             lowering.numLoweredElements = 2;
@@ -418,17 +411,15 @@ internal static class CodeGenMultiRegisterStoreTests
         return source;
     }
 
-    private static GenTreeLclVar Store(GenTree source, regNumber first, regNumber second)
+    private static GenTreeStoreLclVars Store(GenTree source, regNumber first, regNumber second)
     {
-        var store = new GenTreeLclVar(TYP_STRUCT, 0, source);
-        store.Flags |= GTF_VAR_DEF;
-        store.SetMultiRegStore();
-        store.SetRegNumByIdx(first, 0);
-        store.SetRegNumByIdx(second, 1);
-
-        return store;
+        var destinations = new[]
+        {
+            new GenTreeStoreLclVars.Destination { LclNum = 1, RegNum = first },
+            new GenTreeStoreLclVars.Destination { LclNum = 2, RegNum = second },
+        };
+        return new GenTreeStoreLclVars(source, destinations);
     }
-
     private static void ConfigureStackHome(Compiler compiler, uint size = 16)
     {
         compiler.lvaTable[0].Type = TYP_STRUCT;

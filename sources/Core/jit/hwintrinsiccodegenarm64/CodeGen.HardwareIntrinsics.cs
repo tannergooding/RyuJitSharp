@@ -1113,7 +1113,7 @@ public sealed partial class CodeGen
                     op1Reg = intrin.Op1.RegNum;
                     op3Reg = intrin.Op3.RegNum;
                     var regCount = intrin.Op2.Oper.IsFieldList
-                        ? GetArm64IntrinsicRegisterList(intrin.Op2, out op2Reg, targetReg) : 1u;
+                        ? GetArm64IntrinsicRegisterList(intrin.Op2, out op2Reg, targetReg, intrin.Op1) : 1u;
                     if (!intrin.Op2.Oper.IsFieldList)
                     {
                         op2Reg = intrin.Op2.RegNum;

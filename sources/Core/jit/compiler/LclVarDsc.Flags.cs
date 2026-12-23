@@ -41,7 +41,6 @@ public partial struct LclVarDsc
         ContainsHoles = 1L << 28,
         IsMultiRegArg = 1L << 29,
         IsMultiRegRet = 1L << 30,
-        IsMultiRegDest = 1L << 31,
         LraCandidate = 1L << 32,
         RegStruct = 1L << 33,
         ClassIsExact = 1L << 34,

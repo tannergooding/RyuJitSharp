@@ -172,14 +172,14 @@ internal static class LinearScanLocalCandidatesTests
     }
 
     [Test]
-    public static void RejectingOnePromotedFieldRevokesEarlierFieldCandidates()
+    public static void RejectingOnePromotedFieldKeepsOtherFieldCandidates()
     {
-        WithCandidates(3, (compiler, allocator) => {
+        WithCandidates(3, (compiler, allocator) =>
+        {
             ref var parent = ref compiler.lvaTable[0];
             parent.Type = TYP_STRUCT;
             parent.lvTracked = false;
             parent.lvPromoted = true;
-            parent.lvIsMultiRegDest = true;
             parent.lvFieldCnt = 2;
             parent.lvFieldLclStart = 1;
             for (var index = 1; index < 3; index++)
@@ -187,15 +187,15 @@ internal static class LinearScanLocalCandidatesTests
                 compiler.lvaTable[index].lvIsStructField = true;
                 compiler.lvaTable[index].lvParentLcl = 0;
             }
+
             compiler.lvaTable[2].lvPinned = true;
             Identify(allocator);
-            Assert.That(parent.lvDoNotEnregister, Is.True);
-            Assert.That(parent.lvRefCnt(), Is.EqualTo(9));
+
             var mappings = GetLocalIntervals(allocator);
-            Assert.That(mappings[1], Is.Null);
+            Assert.That(parent.lvDoNotEnregister, Is.False);
+            Assert.That(mappings[1], Is.Not.Null);
             Assert.That(mappings[2], Is.Null);
-            Assert.That(SetOps.IsEmpty(compiler, Candidates(allocator)), Is.True);
-            Assert.That(compiler.lvaTable[1].lvLRACandidate, Is.False);
+            Assert.That(compiler.lvaTable[1].lvLRACandidate, Is.True);
         });
     }
 

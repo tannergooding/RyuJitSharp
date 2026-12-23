@@ -53,25 +53,7 @@ public sealed partial class CodeGen
                     var spillType = varDsc.GetRegisterType(lclNode);
                     genSpillLocal(lclNode.LclNum, spillType, lclNode, tree.RegNum);
                 }
-                else if (tree.IsMultiRegStoreLclVar)
-                {
-                    assert(_compiler.lvaEnregMultiRegVars);
-                    var lclNode = tree.AsLclVar();
-                    ref var varDsc = ref _compiler.lvaGetDesc(lclNode.LclNum);
-                    var regCount = lclNode.GetFieldCount(_compiler);
 
-                    for (byte i = 0; i < regCount; i++)
-                    {
-                        var flags = lclNode.GetRegSpillFlagByIdx(i);
-                        if ((flags & GTF_SPILL) != 0)
-                        {
-                            var reg = lclNode.GetRegNumByIdx(i);
-                            var fieldVarNum = varDsc.lvFieldLclStart + i;
-                            var spillType = _compiler.lvaGetDesc(fieldVarNum).GetRegisterType();
-                            genSpillLocal(fieldVarNum, spillType, lclNode, reg);
-                        }
-                    }
-                }
                 else
                 {
                     if (tree.IsMultiRegNode)
@@ -133,24 +115,7 @@ public sealed partial class CodeGen
                     }
                 }
             }
-            else if (tree.IsMultiRegStoreLclVar)
-            {
-                assert(_compiler.lvaEnregMultiRegVars);
-                var lclNode = tree.AsLclVar();
-                ref var varDsc = ref _compiler.lvaGetDesc(lclNode.LclNum);
 
-                for (byte i = 0; i < varDsc.lvFieldCnt; i++)
-                {
-                    if (!lclNode.IsLastUse(i))
-                    {
-                        var reg = lclNode.GetRegNumByIdx(i);
-                        if (reg != REG_NA)
-                        {
-                            _gcInfo.gcMarkRegPtrVal(reg, _compiler.lvaGetDesc(varDsc.lvFieldLclStart + i).Type);
-                        }
-                    }
-                }
-            }
             else
             {
                 _gcInfo.gcMarkRegPtrVal(tree.RegNum, tree.Type);

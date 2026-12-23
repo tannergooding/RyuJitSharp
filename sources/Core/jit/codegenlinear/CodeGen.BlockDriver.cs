@@ -261,7 +261,6 @@ public sealed partial class CodeGen
 
         genEmitStartBlock(block);
         _compiler.compCurStmt = null;
-        _compiler.compCurLifeTree = null;
         if (Configuration.SWIFT_SUPPORT)
         {
             // Reassembly can require arbitrary amounts of code, so it belongs in the first block after the prolog.

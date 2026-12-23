@@ -111,6 +111,6 @@ internal static class Arm64CodeGenEHTransferTargetTests
         var failure = Assert.Throws<FatalJitException>(() => action()) ??
             throw new AssertionException("The unported ARM64 instruction recorder did not fail.");
         Assert.That(failure.Result, Is.EqualTo(CORJIT_SKIPPED));
-        Assert.That(failure.Message, Is.EqualTo("Instruction recording outside AMD64 is not ported."));
+        Assert.That(failure.ErrorCode, Is.EqualTo(FatalJitErrorCode.InstructionRecordingOutsideAMD64IsNotPorted));
     }
 }

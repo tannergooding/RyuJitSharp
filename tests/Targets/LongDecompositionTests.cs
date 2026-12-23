@@ -494,7 +494,8 @@ internal sealed unsafe class LongDecompositionTests
             {
                 Assert.That(multiRegMultiply.TreeId, Is.Not.EqualTo(multiplyTreeId));
             }
-            Assert.That(compiler.lvaGetDesc(destination).IsMultiRegDest, Is.True);
+            Assert.That(compiler.lvaGetDesc(destination).lvPromoted, Is.False);
+            Assert.That(store.Oper, Is.EqualTo(GT_STORE_LCL_VAR));
             CheckLir(compiler, block);
         });
     }

@@ -3,64 +3,42 @@
   "upstream": {
     "repository": "https://github.com/dotnet/runtime",
     "sourceCommit": "65b74673d27d0f35325d9b2e078d9d863fbd1f91",
-    "targetCommit": "0b981f3d0cc7e3a4a1a000487836a091120b8755",
-    "targetObservedAt": "2026-12-22T09:59:03.4910309Z",
-    "reconciledCommit": "0b981f3d0cc7e3a4a1a000487836a091120b8755"
+    "targetCommit": "9ab2f025191d4acbd4be4b390ee2054933a535a0",
+    "targetObservedAt": "2026-12-23T10:05:25.8986415Z",
+    "reconciledCommit": "9ab2f025191d4acbd4be4b390ee2054933a535a0"
   },
   "checkpoint": {
     "csharpBaselineCommit": "a305a61e3d6e9b1eabc4abcd4273b1b655979285",
     "stage": "full-runtime-parity-verification",
-    "nextAction": "Continue full-runtime-parity verification by obtaining a matched native capture with a stable TLS index and reproducible EE allocation sequence, then reconcile input-dependent differences. Preserve D015/B322 and the B209 deferral. Windows and Ubuntu core audits and the recorded target suites pass their applicable tests. These runs do not establish runtime parity.",
+    "nextAction": "Obtain a matched native capture with a stable TLS index and reproducible EE allocation sequence, then reconcile input-dependent differences. Preserve D015/B322 and the B209 deferral. The refreshed source and target tests do not establish runtime parity.",
     "activeBatch": null,
     "lastOracleRefresh": {
-      "observedAt": "2026-12-22T09:59:03.4910309Z",
-      "from": "ed5178e2e200b3a083d37757e93b8cbc28f458d9",
-      "to": "0b981f3d0cc7e3a4a1a000487836a091120b8755",
+      "observedAt": "2026-12-23T10:05:25.8986415Z",
+      "from": "0b981f3d0cc7e3a4a1a000487836a091120b8755",
+      "to": "9ab2f025191d4acbd4be4b390ee2054933a535a0",
+      "nativePathCount": 42,
+      "hunkCount": 335,
+      "patchSha256": "2a104149ad0adafbfb161ce8feb31201aa8e231aac5359dc54ab8ab124737346",
       "dispositions": [
         {
-          "native": [
-            "codegenarmarch.cpp",
-            "lowerarmarch.cpp",
-            "lowerloongarch64.cpp"
-          ],
-          "result": "Use actual source size for population count and result type for rotate lowering in shared managed paths."
+          "area": "async and promoted stores",
+          "result": "Canonicalize explicit destination lists, compare ordered destinations, and load each resumption field. Morph, lowering and 32-bit long decomposition retain the scalar destination contracts. genAsyncResumeInfo remains deferred pending B209 table and emitter closure."
         },
         {
-          "native": [
-            "compiler.cpp",
-            "lower.cpp",
-            "lowerwasm.cpp"
-          ],
-          "result": "Refine pointer-sized Wasm struct returns and route ReadyToRun direct symbols through target range classification."
+          "area": "registers and liveness",
+          "result": "Remove indexed local register state and obsolete promotion checks. Update target code generation, LSRA, copy propagation, importer, GS shadows and life updates. Preserve interleaved source consumption and write-through stores."
         },
         {
-          "native": [
-            "gentree.cpp",
-            "gentree.h",
-            "morph.cpp"
-          ],
-          "result": "Remove bounds-check element-type storage, cloning and morph initialization."
+          "area": "Wasm register allocation",
+          "result": "Port interference analysis, greedy coloring, ABI and temporary homes, relative register encoding and the selectable previous allocator. Regenerate configuration metadata from the updated input in isolation."
         },
         {
-          "native": [
-            "flowgraph.cpp",
-            "loopcloning.cpp",
-            "loopcloning.h",
-            "compiler.h"
-          ],
-          "result": "Restrict array extraction to a single local base, require local array-length limits, and emit deduplicated null guards before length conditions. Update loop cloning fixtures."
-        },
-        {
-          "native": [
-            "valuenum.cpp",
-            "valuenum.h",
-            "copyprop.cpp"
-          ],
-          "result": "Number equivalent header phis together and preserve checked-bound flags when replacing phi VNs."
+          "area": "diagnostics and declarations",
+          "result": "Add the post-morph invariant and Debug single-update check. Preserve ARM64 table-register checks and remove obsolete declarations. Native GetMultiRegCount compiler-argument changes leave the existing managed count semantics intact. No CoreCLR include files changed."
         }
       ],
-      "validation": "Full-analysis Core build and Core tests passed (17513 passed, 223 skipped). Full-analysis target suites reproduced baseline failures on linux-arm64 (7), browser-wasm (8), browser-wasm64 (8). Baselines were run from an isolated unchanged HEAD archive. Failures concern pre-existing register-map assertions, checked offsets and signed division. No runtime parity established."
-        },
+      "validation": "Full-analysis Debug Core passed 17504 tests with 223 skipped. Debug and Release target suites passed for win-x64, linux-x64, win-x86, win-arm64, osx-arm64, linux-arm64, linux-loongarch64, linux-riscv64, browser-wasm and browser-wasm64. Release fixture failures reproduced on the unchanged baseline and were corrected to use stable error codes. The Wasm signed-division fixture follows the pinned native transform. Source reconciliation does not establish runtime parity."
+    },
     "unresolvedConditionalCleanup": [],
     "unresolvedQueryCacheBoundaries": [
       "E03: isIntrinsicType now uses a per-Compiler last-handle boolean cache; the pinned repeated-handle profile is under artifacts\\e03-isintrinsictype. Keep primitive mappings and nullable/enum predicates direct pending repeated-handle evidence and complete output/tri-state semantics.",
@@ -79,6 +57,37 @@
     }
   },
   "sourceMap": [
+    {
+      "area": "async-multiple-destination-stores",
+      "native": ["src\\coreclr\\jit\\async.cpp", "src\\coreclr\\jit\\async.h"],
+      "csharp": [
+        "sources\\Core\\jit\\compiler\\Compiler.AsyncTransformation.Calls.cs",
+        "sources\\Core\\jit\\compiler\\Compiler.AsyncTransformation.Core.cs",
+        "sources\\Core\\jit\\compiler\\Compiler.AsyncTransformation.Resumption.cs",
+        "sources\\Core\\jit\\compiler\\Compiler.AsyncTransformation.Reuse.cs",
+        "sources\\Core\\jit\\gentree\\GenTreeStoreLclVars.cs"
+      ],
+      "disposition": "Async call definitions can be scalar stores or ordered destination lists. Resumption loads each listed field and reuse compares destination numbers and offsets. B209 remains deferred.",
+      "sourceCommit": "9ab2f025191d4acbd4be4b390ee2054933a535a0"
+    },
+    {
+      "area": "wasm-interference-and-coloring",
+      "native": [
+        "src\\coreclr\\jit\\regallocwasm.cpp",
+        "src\\coreclr\\jit\\regallocwasm.h",
+        "src\\coreclr\\jit\\registeropswasm.cpp",
+        "src\\coreclr\\jit\\registeropswasm.h"
+      ],
+      "csharp": [
+        "sources\\Core\\jit\\regallocwasm\\WasmRegAlloc.Interference.cs",
+        "sources\\Core\\jit\\regallocwasm\\WasmRegAlloc.Coalescing.cs",
+        "sources\\Core\\jit\\regallocwasm\\WasmRegAlloc.Resolution.cs",
+        "sources\\Core\\jit\\regallocwasm\\WasmRegAlloc.ReferenceCollection.cs",
+        "sources\\Core\\jit\\targetwasm\\regNumberExtensions.Wasm.cs"
+      ],
+      "disposition": "Split the native allocator into interference, coloring and resolution partials. Keep the selectable previous allocator and use relative Wasm register encodings until local indices are assigned.",
+      "sourceCommit": "9ab2f025191d4acbd4be4b390ee2054933a535a0"
+    },
     {
       "area": "bounded-il-instruction-dump",
       "native": [
@@ -1647,7 +1656,7 @@
       "opcode.def": "src\\coreclr\\inc\\opcode.def"
     },
     "targetInputCommit": "c2e4466c30252873ebb828f1d95803d79ac8f03d",
-    "reconciledCommit": "0b981f3d0cc7e3a4a1a000487836a091120b8755",
+    "reconciledCommit": "9ab2f025191d4acbd4be4b390ee2054933a535a0",
     "managedInputExceptions": {
       "gtlist.h": "The five interlocked nodes use GenTreeIndir as their managed base; the current generator produces the checked-in generated definitions.",
       "compphases.h": "PHASE_CLR_API is unconditional in the managed generator input so the always-compiled phase metadata supports runtime JitEECallTimingInfo gating; native MEASURE_CLRAPI_CALLS remains a build-time condition.",

@@ -40,10 +40,7 @@ public static class LsraGlobals
         {
             tree.AsHWIntrinsic().SetRegNumByIdx(reg, checked((byte)regIdx));
         }
-        else if (tree.Oper is GT_LCL_VAR or GT_STORE_LCL_VAR)
-        {
-            tree.AsLclVar().SetRegNumByIdx(reg, checked((byte)regIdx));
-        }
+
         else
         {
             assert(tree.IsMultiRegCall);

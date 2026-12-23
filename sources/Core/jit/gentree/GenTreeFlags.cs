@@ -108,9 +108,6 @@ public enum GenTreeFlags
     GTF_VAR_USEASG = 1 << 30,
 
     // Last-use bits. Also used by GenTreeCopyOrReload.
-    // Note that a node marked GTF_VAR_MULTIREG can only be a pure definition of all the fields, or a pure use of all the fields,
-    // so we don't need the equivalent of GTF_VAR_USEASG.
-
     /// <summary>The last-use bit for the first field of a promoted local.</summary>
     GTF_VAR_FIELD_DEATH0 = 1 << 26,
 
@@ -127,10 +124,6 @@ public enum GenTreeFlags
 
     /// <summary>The last-use bit for a tracked local.</summary>
     GTF_VAR_DEATH = GTF_VAR_FIELD_DEATH0,
-
-    /// <summary>This is a struct or (on 32-bit platforms) long variable that is used or defined to/from a multireg source or destination (e.g. a call arg or return, or an op that returns its result in multiple registers such as a long multiply).</summary>
-    /// <remarks>Set by (and thus only valid after) lowering.</remarks>
-    GTF_VAR_MULTIREG = 1 << 25,
 
     GTF_LIVENESS_MASK = GTF_VAR_DEF | GTF_VAR_USEASG | GTF_VAR_DEATH_MASK,
 

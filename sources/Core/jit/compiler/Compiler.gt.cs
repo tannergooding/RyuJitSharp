@@ -1137,8 +1137,6 @@ public partial class Compiler
                         lclVar.LclNum,
                         lclVar.Data
                     );
-                    lclVarCopy.CopyOtherRegs(lclVar);
-
                     copy = lclVarCopy;
                     break;
                 }
@@ -1476,7 +1474,6 @@ public partial class Compiler
 
         var lclVarCopy = gtNewLclvNode(lclVar.Type, lclVar.LclNum, lclVar.LclIlOffs);
         lclVarCopy.SsaNum = lclVar.SsaNum;
-        lclVarCopy.CopyOtherRegs(lclVar);
 
         return lclVarCopy;
     }
@@ -2522,12 +2519,6 @@ public partial class Compiler
                     if ((tree.Flags & GTF_VAR_USEASG) is not 0)
                     {
                         jitprintf("U");
-                        --msgLength;
-                        break;
-                    }
-                    else if ((tree.Flags & GTF_VAR_MULTIREG) is not 0)
-                    {
-                        jitprintf((tree.Flags & GTF_VAR_DEF) is not 0 ? "M" : "m");
                         --msgLength;
                         break;
                     }

@@ -211,7 +211,7 @@ internal static unsafe class LivenessBackwardLIRTests
     [TestCase(true, false, 1)]
     [TestCase(true, true, 1)]
     [TestCase(true, true, 2)]
-    public static void SingleReferencePromotionRemovalRequiresDependentParent(bool field, bool dependent, int parentReferences)
+    public static void SingleReferenceRemovalChecksTheParentForFields(bool field, bool dependent, int parentReferences)
     {
         WithCompiler(2, compiler => {
             ref var parent = ref compiler.lvaTable[0];
@@ -229,7 +229,8 @@ internal static unsafe class LivenessBackwardLIRTests
             var definition = compiler.gtNewLclAddrNode(TYP_BYREF, field ? 1 : 0, 0);
             definition.Flags |= GTF_VAR_DEF;
 
-            Assert.That(liveness.ComputeLifeLocal([], [], definition), Is.EqualTo(dependent && (parentReferences == 1)));
+            Assert.That(liveness.ComputeLifeLocal([], [], definition),
+                Is.EqualTo(!field || (dependent && (parentReferences == 1))));
         });
     }
 

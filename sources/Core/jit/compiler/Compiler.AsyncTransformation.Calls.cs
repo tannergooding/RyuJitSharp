@@ -63,7 +63,7 @@ public partial class Compiler
                 }
 
                 // Keep an existing local store unless EH requires the old value after resumption.
-                if (!next.Oper.IsLocalStore || (next.AsLclVarCommon().Data != call) ||
+                if ((!next.Oper.IsLocalStore && (next.Oper is not GT_STORE_LCL_VARS)) || (next.Data != call) ||
                     _compiler.ehIsInsideNonAsyncContextRestoreRegion(block))
                 {
                     if (!block.TryGetUse(call, out var use))
@@ -71,31 +71,29 @@ public partial class Compiler
                         JitExceptionHelpers.ThrowInvalidOperationException(FatalJitErrorCode.AsyncCallResultHasNoLIRUse);
                     }
 
-                    var newLclNum = use.ReplaceWithLclVar(_compiler);
-
-                    if (call.IsMultiRegCall && (use.User().Oper is GT_STORE_LCL_VAR))
+                    if (use.User().Oper is GT_STORE_LCL_VARS)
                     {
-                        ref var destination = ref _compiler.lvaGetDesc(use.User().AsLclVar().LclNum);
-                        if (_compiler.lvaGetPromotionType(in destination) is PROMOTION_TYPE_INDEPENDENT)
+                        var definitions = use.User().AsStoreLclVars();
+                        GenTree insertAfter = definitions;
+                        for (var index = 0; index < definitions.Count; index++)
                         {
-                            _compiler.lvaSetVarDoNotEnregister(newLclNum, DoNotEnregisterReason.LocalField);
-                            JITDUMP("  Call is multi-reg stored to an independently promoted local; decomposing store\n");
+                            ref var destination = ref definitions.GetDestination(index);
+                            var localNumber = destination.LclNum;
+                            var type = _compiler.lvaGetDesc(localNumber).Type;
+                            var temp = _compiler.lvaGrabTemp(true, "Async result field");
+                            _compiler.lvaGetDesc(temp).Type = type;
+                            destination.LclNum = temp;
 
-                            for (var i = 0; i < destination.lvFieldCnt; i++)
-                            {
-                                var fieldLclNum = destination.lvFieldLclStart + i;
-                                ref var field = ref _compiler.lvaGetDesc(fieldLclNum);
-                                var value = _compiler.gtNewLclFldNode(field.Type, newLclNum, field.lvFldOffset);
-                                var store = _compiler.gtNewStoreLclVarNode(fieldLclNum, value);
-                                block.InsertBefore(use.User(), value);
-                                block.InsertBefore(use.User(), store);
-                                DISPTREERANGE(block, store);
-                            }
-
-                            assert(use.Def().Oper is GT_LCL_VAR);
-                            block.Remove(use.Def());
-                            block.Remove(use.User());
+                            var value = _compiler.gtNewLclvNode(genActualType(type), temp);
+                            var store = _compiler.gtNewStoreLclVarNode(localNumber, value);
+                            block.InsertAfter(insertAfter, value, store);
+                            insertAfter = store;
+                            DISPTREERANGE(block, store);
                         }
+                    }
+                    else
+                    {
+                        _ = use.ReplaceWithLclVar(_compiler);
                     }
                 }
                 else
@@ -109,8 +107,8 @@ public partial class Compiler
                     JitExceptionHelpers.ThrowInvalidOperationException(FatalJitErrorCode.AsyncCallResultHasNoLocalStore);
                 }
 
-                assert(callStore.Oper.IsLocalStore && callStore.AsLclVarCommon().Data == call);
-                definition.DefinitionNode = callStore.AsLclVarCommon();
+                assert((callStore.Oper.IsLocalStore || (callStore.Oper is GT_STORE_LCL_VARS)) && callStore.Data == call);
+                definition.DefinitionNode = callStore;
                 definition.InsertAfter = callStore;
             }
 

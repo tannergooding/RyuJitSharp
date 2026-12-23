@@ -98,17 +98,7 @@ public sealed partial class CodeGen
         }
 
         ref var varDsc = ref _compiler.lvaGetDesc(lclNode.LclNum);
-        if (lclNode.IsMultiRegStore)
-        {
-            if (Configuration.TARGET_RISCV64)
-            {
-                NYIRAW("NYI_RISCV64: genCodeForStoreLclVar-----unimplemented on RISCV64 yet----");
-            }
-            FatalJitException.ThrowFatalJitException(CORJIT_SKIPPED, FatalJitErrorCode.RISCV64MultiRegisterLocalStoresAreNotPorted);
-            return;
-        }
-
-        var targetReg = lclNode.RegNum;
+                var targetReg = lclNode.RegNum;
         var varNum = lclNode.LclNum;
         var targetType = varDsc.GetRegisterType(lclNode);
 

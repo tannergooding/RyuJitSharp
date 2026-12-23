@@ -107,37 +107,6 @@ internal static unsafe class LinearScanLocalStoreAndReturnTests
         });
     }
 
-    [Test]
-    public static void MultiRegisterLocalStoreRestrictsItsByteField()
-    {
-        Assume.That(Configuration.TARGET_X86);
-
-        WithAllocator((compiler, allocator) => {
-            compiler.lvaEnregMultiRegVars = true;
-            var layout = new ClassLayout(8);
-            SetLocals(compiler, allocator,
-                new LclVarDsc { Type = TYP_STRUCT, Layout = layout, lvPromoted = true,
-                    lvFieldLclStart = 1, lvFieldCnt = 2 },
-                new LclVarDsc { Type = TYP_BYTE, _varIndex = 0, lvTracked = true, lvLRACandidate = true },
-                new LclVarDsc { Type = TYP_INT, _varIndex = 1, lvTracked = true, lvLRACandidate = true });
-            var source = CreateIntDivRem(compiler);
-            ReferenceBuildLocation(allocator) = 2;
-            var firstSourceDefinition = BuildDef(allocator, source, SRBM_NONE, 0);
-            var secondSourceDefinition = BuildDef(allocator, source, SRBM_NONE, 1);
-            var store = new GenTreeLclVar(TYP_STRUCT, 0, source);
-            store.SetMultiRegStore();
-            ReferenceBuildLocation(allocator) = 4;
-
-            Assert.That(BuildStoreLoc(allocator, store), Is.EqualTo(2));
-            var byteRegisters = AvailableIntRegs(allocator) & ~RBM_NON_BYTE_REGS.IntRegSet;
-            Assert.That(firstSourceDefinition.nextRefPosition?.registerAssignment, Is.EqualTo(byteRegisters));
-            Assert.That(allocator.localVarIntervals![0]?.lastRefPosition?.registerAssignment,
-                Is.EqualTo(byteRegisters));
-            Assert.That(secondSourceDefinition.nextRefPosition?.registerAssignment,
-                Is.EqualTo(AvailableIntRegs(allocator)));
-        });
-    }
-
     [TestCase(false)]
     [TestCase(true)]
     public static void CandidateLocalStoreTracksLivenessAndSourcePreference(bool lastUse)
@@ -326,83 +295,6 @@ internal static unsafe class LinearScanLocalStoreAndReturnTests
                 Assert.That(temporary[0].registerAssignment, Is.EqualTo(AvailableFloatRegs(allocator)));
                 Assert.That(temporary[0].nextRefPosition?.refType, Is.EqualTo(RefType.RefTypeUse));
             }
-        });
-    }
-
-    [TestCase(false)]
-    [TestCase(true)]
-    public static void MultiRegisterStoreInterleavesSourceAndDestinationReferences(bool containedSource)
-    {
-        WithAllocator((compiler, allocator) => {
-            compiler.lvaEnregMultiRegVars = true;
-            var layout = new ClassLayout(16);
-            SetLocals(compiler, allocator,
-                new LclVarDsc { Type = TYP_STRUCT, Layout = layout, lvPromoted = true,
-                    lvFieldLclStart = 1, lvFieldCnt = 2 },
-                new LclVarDsc { Type = TYP_INT, _varIndex = 0, lvTracked = true, lvLRACandidate = true },
-                new LclVarDsc { Type = TYP_INT, _varIndex = 1, lvTracked = true, lvLRACandidate = true },
-                new LclVarDsc { Type = TYP_STRUCT, Layout = layout });
-
-            var source = containedSource
-                ? (GenTree)new GenTreeLclVar(TYP_STRUCT, 3) { IsContained = true }
-                : CreateIntDivRem(compiler);
-            RefPosition? firstSourceDefinition = null;
-            RefPosition? secondSourceDefinition = null;
-            if (!containedSource)
-            {
-                ReferenceBuildLocation(allocator) = 2;
-                firstSourceDefinition = BuildDef(allocator, source, SRBM_NONE, 0);
-                secondSourceDefinition = BuildDef(allocator, source, SRBM_NONE, 1);
-            }
-
-            var store = new GenTreeLclVar(TYP_STRUCT, 0, source);
-            store.SetMultiRegStore();
-            ReferenceBuildLocation(allocator) = 4;
-
-            Assert.That(BuildStoreLoc(allocator, store), Is.EqualTo(containedSource ? 0 : 2));
-            var firstDef = allocator.localVarIntervals![0]!.lastRefPosition
-                ?? throw new AssertionException("The first field has no definition.");
-            var secondDef = allocator.localVarIntervals[1]!.lastRefPosition
-                ?? throw new AssertionException("The second field has no definition.");
-            Assert.That(firstDef.nodeLocation, Is.EqualTo(5));
-            Assert.That(secondDef.nodeLocation, Is.EqualTo(containedSource ? 5 : 7));
-            Assert.That(LiveVariables(allocator)[0] & 3, Is.EqualTo((nint)3));
-            if (!containedSource)
-            {
-                var firstUse = firstSourceDefinition?.nextRefPosition;
-                var secondUse = secondSourceDefinition?.nextRefPosition;
-                Assert.That(firstUse?.nodeLocation, Is.EqualTo(4));
-                Assert.That(secondUse?.nodeLocation, Is.EqualTo(6));
-                Assert.That(firstUse?.registerAssignment, Is.EqualTo(AvailableIntRegs(allocator)));
-                Assert.That(secondUse?.registerAssignment, Is.EqualTo(AvailableIntRegs(allocator)));
-                Assert.That(firstUse?.getInterval().relatedInterval, Is.SameAs(allocator.localVarIntervals[0]));
-                Assert.That(secondUse?.getInterval().relatedInterval, Is.SameAs(allocator.localVarIntervals[1]));
-            }
-        });
-    }
-
-    [Test]
-    public static void EnregisterableSourceOfMultiRegisterStoreIsDelayFreedOnlyOnce()
-    {
-        WithAllocator((compiler, allocator) => {
-            compiler.lvaEnregMultiRegVars = true;
-            SetLocals(compiler, allocator,
-                new LclVarDsc { Type = TYP_STRUCT, Layout = new ClassLayout(16),
-                    lvPromoted = true, lvFieldLclStart = 1, lvFieldCnt = 2 },
-                new LclVarDsc { Type = TYP_INT, _varIndex = 0, lvTracked = true, lvLRACandidate = true },
-                new LclVarDsc { Type = TYP_LONG, _varIndex = 1, lvTracked = true, lvLRACandidate = true });
-            var source = new GenTreeVecCon(TYP_SIMD16);
-            source.SimdVal.u32[0] = 1;
-            ReferenceBuildLocation(allocator) = 2;
-            var sourceDefinition = BuildDef(allocator, source, SRBM_NONE, 0);
-            var store = new GenTreeLclVar(TYP_STRUCT, 0, source);
-            store.SetMultiRegStore();
-            ReferenceBuildLocation(allocator) = 4;
-
-            Assert.That(BuildStoreLoc(allocator, store), Is.EqualTo(1));
-            Assert.That(sourceDefinition.nextRefPosition?.delayRegFree, Is.True);
-            Assert.That(allocator.localVarIntervals![0]!.lastRefPosition?.nodeLocation, Is.EqualTo(5));
-            Assert.That(allocator.localVarIntervals[1]!.lastRefPosition?.nodeLocation, Is.EqualTo(5));
         });
     }
 

@@ -685,7 +685,7 @@ internal static unsafe class ArithmeticMorphTests
         }
         yield return new TestCaseData(TYP_INT, -1, false);
         yield return new TestCaseData(TYP_INT, 1, false);
-        yield return new TestCaseData(TYP_INT, -3, !Configuration.TARGET_ARM && !Configuration.TARGET_WASM);
+        yield return new TestCaseData(TYP_INT, -3, true);
         if (Configuration.TARGET_64BIT)
         {
             yield return new TestCaseData(TYP_LONG, -3, true);

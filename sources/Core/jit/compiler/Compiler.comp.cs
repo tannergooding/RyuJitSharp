@@ -45,7 +45,6 @@ public partial class Compiler
     public VARSET_TP compCurLife = [];
 
     /// <summary>node after which compCurLife has been computed</summary>
-    public GenTree? compCurLifeTree;
 
     /// <summary>The result of importing the inlinee method.</summary>
     public InlineResult? compInlineResult;

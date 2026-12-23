@@ -1371,7 +1371,11 @@ internal static unsafe class LoongArchRiscVLocalCodeGenTests
             else
             {
                 var failure = Assert.Throws<FatalJitException>(() => codeGen.genCodeForTreeNode(tree));
-                Assert.That(failure?.Message, Does.Contain(expectedBoundary));
+                Assert.That(failure?.ErrorCode, Is.EqualTo(FatalJitErrorCode.UnimplementedOnLOONGARCH64Yet));
+                if (TestConfiguration.IsDebug)
+                {
+                    Assert.That(failure?.Message, Does.Contain(expectedBoundary));
+                }
             }
         });
     }

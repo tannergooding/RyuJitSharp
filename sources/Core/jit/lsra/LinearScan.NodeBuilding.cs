@@ -59,10 +59,6 @@ public sealed partial class LinearScan
                 case GT_STORE_LCL_FLD:
                 case GT_STORE_LCL_VAR:
                 {
-                    if (tree.IsMultiRegStoreLclVar && isCandidateMultiRegStoreLclVar(tree.AsLclVar()))
-                    {
-                        destinationCount = _compiler.lvaGetDesc(tree.AsLclVar().LclNum).lvFieldCnt;
-                    }
                     sourceCount = buildStoreLoc(tree.AsLclVarCommon());
                     break;
                 }
@@ -726,29 +722,6 @@ public sealed partial class LinearScan
         _internalDefinitionCount = 0;
         _setInternalRegistersDelayFree = false;
         _pendingDelayFree = false;
-    }
-
-    private bool isCandidateMultiRegStoreLclVar(GenTreeLclVar local)
-    {
-        assert(_compiler.lvaEnregMultiRegVars && local.IsMultiRegStore);
-        ref var descriptor = ref _compiler.lvaGetDesc(local.LclNum);
-        assert(descriptor.lvPromoted);
-        var isMultiReg = _compiler.lvaGetPromotionType(in descriptor) is
-            Compiler.lvaPromotionType.PROMOTION_TYPE_INDEPENDENT;
-        if (!isMultiReg)
-        {
-            local.ClearMultiRegStore();
-        }
-
-        if (Configuration.DEBUG)
-        {
-            for (var index = 0; index < descriptor.lvFieldCnt; index++)
-            {
-                ref var field = ref _compiler.lvaGetDesc(descriptor.lvFieldLclStart + index);
-                assert(field.lvLRACandidate == isMultiReg);
-            }
-        }
-        return isMultiReg;
     }
 
     private bool checkContainedOrCandidateLclVar(GenTreeLclVar local)

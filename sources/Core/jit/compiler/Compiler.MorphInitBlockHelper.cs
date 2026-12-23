@@ -31,8 +31,8 @@ public partial class Compiler
             FieldByField,
             OneStoreBlock,
             StructBlock,
+            StoreLclVars,
             SkipMultiRegSrc,
-            SkipSingleRegCallSrc,
             Nop,
         }
 

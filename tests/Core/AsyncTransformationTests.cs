@@ -19,6 +19,34 @@ internal static unsafe class AsyncTransformationTests
     private static bool[] s_gcSlots = [];
     private static readonly bool[] s_expectedGcSlots = [false, true, true, true, false, true, false, true, true, true];
 
+    [Test]
+    public static void ReusedSuspensionsRequireMatchingStoreDestinations()
+    {
+        WithCompiler(compiler =>
+        {
+            var transformationType = typeof(Compiler).GetNestedType("AsyncTransformation", BindingFlags.NonPublic) ??
+                throw new AssertionException("Missing async transformation");
+            var equalDefinitions = transformationType.GetMethod("EqualLocalDefinitions",
+                BindingFlags.Static | BindingFlags.NonPublic) ??
+                throw new AssertionException("Missing async definition comparison");
+            var source = compiler.gtNewIconNode(TYP_INT, 0);
+            var first = compiler.gtNewStoreLclVarsNode(source, [
+                new GenTreeStoreLclVars.Destination { LclNum = 0, Offset = 0 },
+                new GenTreeStoreLclVars.Destination { LclNum = 1, Offset = 4 },
+            ]);
+            var second = compiler.gtNewStoreLclVarsNode(source, [
+                new GenTreeStoreLclVars.Destination { LclNum = 0, Offset = 0 },
+                new GenTreeStoreLclVars.Destination { LclNum = 1, Offset = 4 },
+            ]);
+
+            Assert.That(equalDefinitions.Invoke(null, [first, second]), Is.True);
+            second.GetDestination(1).Offset = 8;
+            Assert.That(equalDefinitions.Invoke(null, [first, second]), Is.False);
+            var scalar = compiler.gtNewStoreLclVarNode(0, source);
+            Assert.That(equalDefinitions.Invoke(null, [first, scalar]), Is.False);
+        });
+    }
+
     private static object NewTransformation(Compiler compiler)
     {
         var type = typeof(Compiler).GetNestedType("AsyncTransformation", BindingFlags.NonPublic) ??

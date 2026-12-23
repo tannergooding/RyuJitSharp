@@ -13,24 +13,17 @@ namespace RyuJitSharp.UnitTests;
 
 internal static unsafe class LinearScanSpillAccountingTests
 {
-    [TestCase(false)]
-    [TestCase(true)]
-    public static void GenericSpillFlagDispatchPreservesIndependentRegisterBits(bool hardware)
+    [Test]
+    public static void GenericSpillFlagDispatchPreservesIndependentRegisterBits()
     {
         WithAllocator((compiler, allocator) => {
-            GenTree tree = hardware
-                ? new GenTreeHWIntrinsic(TYP_STRUCT, NI_X86Base_X64_BigMul, TYP_LONG, 0,
-                    compiler.gtNewIconNode(TYP_LONG, 3), compiler.gtNewIconNode(TYP_LONG, 5))
-                : new GenTreeLclVar(TYP_STRUCT, 0);
+            var tree = new GenTreeHWIntrinsic(TYP_STRUCT, NI_X86Base_X64_BigMul, TYP_LONG, 0,
+                compiler.gtNewIconNode(TYP_LONG, 3), compiler.gtNewIconNode(TYP_LONG, 5));
             tree.SetRegSpillFlagByIdx(GTF_SPILL, 1);
             tree.SetRegSpillFlagByIdx(GTF_SPILLED, 0);
 
-            var first = hardware
-                ? tree.AsHWIntrinsic().GetRegSpillFlagByIdx(0)
-                : tree.AsLclVar().GetRegSpillFlagByIdx(0);
-            var second = hardware
-                ? tree.AsHWIntrinsic().GetRegSpillFlagByIdx(1)
-                : tree.AsLclVar().GetRegSpillFlagByIdx(1);
+            var first = tree.GetRegSpillFlagByIdx(0);
+            var second = tree.GetRegSpillFlagByIdx(1);
             Assert.That(first, Is.EqualTo(GTF_SPILLED));
             Assert.That(second, Is.EqualTo(GTF_SPILL));
         });

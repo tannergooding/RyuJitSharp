@@ -35,7 +35,7 @@ internal static class Arm64CodeGenSwitchTableTests
                 throw new AssertionException("The unported ARM64 block-address dependency did not fail.");
 
             Assert.That(failure.Result, Is.EqualTo(CORJIT_SKIPPED));
-            Assert.That(failure.Message, Is.EqualTo("ARM64 block-relative address recording is not ported."));
+            Assert.That(failure.ErrorCode, Is.EqualTo(FatalJitErrorCode.ARM64BlockRelativeAddressRecordingIsNotPorted));
 
             var descriptors = Arm64CodeGenLocalVariableTests.Descriptors(codeGen.Emitter);
             Assert.That(descriptors, Has.Count.EqualTo(1));

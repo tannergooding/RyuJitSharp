@@ -192,21 +192,6 @@ internal static unsafe class LinearScanNodeBuildingTests
         });
     }
 
-    [Test]
-    public static void MultiRegisterStorePredicateDoesNotClassifyLocalLoads()
-    {
-        WithAllocator((_, _) => {
-            var source = new GenTreeLclVar(TYP_INT, 1);
-            var load = new GenTreeLclVar(TYP_STRUCT, 0);
-            var store = new GenTreeLclVar(TYP_STRUCT, 0, source);
-            store.SetMultiRegStore();
-
-            Assert.That(load.IsMultiRegStoreLclVar, Is.False);
-            Assert.That(store.IsMultiRegStoreLclVar, Is.True);
-            Assert.That(source.IsMultiRegStoreLclVar, Is.False);
-        });
-    }
-
     [TestCase(false)]
     [TestCase(true)]
     public static void BitcastsKeepNativeIntegerRegisterRestrictions(bool integerSource)

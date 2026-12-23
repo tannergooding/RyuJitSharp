@@ -676,11 +676,6 @@ public partial class Compiler
                 jitprintf("R");
             }
 
-            if (varDsc.lvIsMultiRegDest)
-            {
-                jitprintf("M");
-            }
-
             if (Configuration.JIT32_GCENCODER && varDsc.lvPinned)
             {
                 jitprintf("P");
@@ -697,11 +692,6 @@ public partial class Compiler
         if (varDsc.lvIsMultiRegRet)
         {
             jitprintf(" multireg-ret");
-        }
-
-        if (varDsc.lvIsMultiRegDest)
-        {
-            jitprintf(" multireg-dest");
         }
 
         if (varDsc.lvMustInit)

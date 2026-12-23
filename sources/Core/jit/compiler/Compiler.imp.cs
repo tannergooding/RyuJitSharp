@@ -19456,7 +19456,7 @@ public partial class Compiler
         impStoreToTemp(tmpNum, op, CHECK_SPILL_ALL);
 
         ref var varDsc = ref lvaGetDesc(tmpNum);
-        varDsc.IsMultiRegDest = true;
+        varDsc.lvIsMultiRegRet = true;
 
         var ret = gtNewLclvNode(varDsc.Type, tmpNum);
 
@@ -19728,7 +19728,7 @@ public partial class Compiler
 
         if ((storeOper is GT_STORE_LCL_VAR) && dataRef.IsMultiRegNode)
         {
-            lvaGetDesc(store.AsLclVar().LclNum).IsMultiRegDest = true;
+            lvaGetDesc(store.AsLclVar().LclNum).lvIsMultiRegRet = true;
         }
 
         return store;

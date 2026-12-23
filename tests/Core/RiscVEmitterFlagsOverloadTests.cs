@@ -23,8 +23,7 @@ internal static class RiscVEmitterFlagsOverloadTests
             emitter.emitIns_R_R(INS_add, EA_8BYTE, REG_A0, REG_A1, default(insFlags)));
 
         Assert.That(failure?.Result, Is.EqualTo(CORJIT_SKIPPED));
-        Assert.That(
-            failure?.Message,
-            Does.Contain("ARM32 register-register instruction flags are not supported for this target."));
+        Assert.That(failure?.ErrorCode,
+            Is.EqualTo(FatalJitErrorCode.ARM32RegisterRegisterInstructionFlagsAreNotSupportedForThisTarget));
     }
 }

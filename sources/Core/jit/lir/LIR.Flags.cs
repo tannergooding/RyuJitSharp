@@ -35,5 +35,8 @@ public partial class LIR
 
         /// <summary>Set when an address is folded into a WebAssembly memory instruction.</summary>
         FoldedAddr = 0x10,
+
+        /// <summary>Extends the lifetime of a multiply-used local to its consumer.</summary>
+        HasMultiplyUsedLclVar = 0x20,
     }
 }

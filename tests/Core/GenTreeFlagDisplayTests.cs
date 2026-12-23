@@ -44,10 +44,10 @@ internal static class GenTreeFlagDisplayTests
     public static void NodeDebugMaskContainsExactlyTheRetainedNodeProperties()
     {
         var nodeFlags = GTF_DEBUG_NODE_SMALL | GTF_DEBUG_NODE_LARGE | GTF_DEBUG_NODE_CG_PRODUCED |
-            GTF_DEBUG_NODE_CG_CONSUMED | GTF_DEBUG_NODE_LSRA_ADDED;
+            GTF_DEBUG_NODE_CG_CONSUMED | GTF_DEBUG_NODE_LSRA_ADDED | GTF_DEBUG_NODE_CG_LIFE_UPDATED;
 
         Assert.That(GTF_DEBUG_NODE_MASK, Is.EqualTo(nodeFlags));
-        Assert.That((ushort)GTF_DEBUG_NODE_MASK, Is.EqualTo(0x003E));
+        Assert.That((ushort)GTF_DEBUG_NODE_MASK, Is.EqualTo(0x007E));
         Assert.That(GTF_DEBUG_NODE_MASK & GTF_DEBUG_CAST_DONT_FOLD, Is.EqualTo(GTF_DEBUG_NONE));
     }
 }

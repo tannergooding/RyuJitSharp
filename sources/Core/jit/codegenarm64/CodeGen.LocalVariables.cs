@@ -100,29 +100,7 @@ public sealed partial class CodeGen
         }
 
         ref var varDsc = ref _compiler.lvaGetDesc(lclNode.LclNum);
-        if (lclNode.IsMultiRegStore)
-        {
-            assert(varTypeIsSimd(data.Type));
-
-            var operandReg = genConsumeReg(data);
-            var regCount = varDsc.lvFieldCnt;
-            for (byte i = 0; i < regCount; i++)
-            {
-                var varReg = lclNode.GetRegByIndex(i);
-                assert(varReg != REG_ARM64_NA);
-
-                var fieldLclNum = varDsc.lvFieldLclStart + i;
-                ref var fieldVarDsc = ref _compiler.lvaGetDesc(fieldLclNum);
-                assert(fieldVarDsc.Type == TYP_FLOAT);
-
-                Emitter.emitIns_R_R_IArm64(INS_dup, emitTypeSize(TYP_FLOAT), varReg, operandReg, i);
-            }
-
-            genProduceReg(lclNode);
-            return;
-        }
-
-        var targetReg = lclNode.RegNum;
+                var targetReg = lclNode.RegNum;
         var varNum = lclNode.LclNum;
         var targetType = varDsc.GetRegisterType(lclNode);
 

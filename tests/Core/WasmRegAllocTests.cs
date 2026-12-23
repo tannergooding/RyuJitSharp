@@ -80,6 +80,75 @@ internal static unsafe class WasmRegAllocTests
         });
     }
 
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public static void LocalRegistersFollowTheSelectedAllocationPolicy(bool coalesce, bool overlap)
+    {
+        var previousConfig = JitConfig;
+        try
+        {
+            JitConfig = new JitConfigValues();
+            TestConfiguration.SetJitConfigValue(ref JitConfig, "_jitWasmEnableNewRegAlloc", coalesce ? 1 : 0);
+            WithCompiler(compiler =>
+            {
+                compiler.opts.compFlags |= CLFLG_REGVAR;
+                compiler.lvaTable =
+                [
+                    new() { Type = TYP_I_IMPL },
+                    new() { Type = TYP_INT, lvTracked = true, _varIndex = 0 },
+                    new() { Type = TYP_INT, lvTracked = true, _varIndex = 1 },
+                ];
+                compiler.lvaCount = 3;
+                compiler.lvaTrackedCount = 2;
+                compiler.lvaTrackedCountInSizeTUnits = 1;
+                compiler.lvaTrackedToVarNum = [1, 2];
+                for (var index = 0; index < 3; index++)
+                {
+                    compiler.lvaTable[index].setLvRefCnt(2);
+                }
+
+                var block = new BasicBlock(null, null);
+                block.MakeLir(null, null);
+                block.bbLiveIn = VarSetOps.MakeEmpty(compiler);
+                block.bbLiveOut = VarSetOps.MakeEmpty(compiler);
+                compiler.fgFirstBB = block;
+                compiler.fgLastBB = block;
+
+                var firstValue = compiler.gtNewIconNode(TYP_INT, 1);
+                var firstStore = compiler.gtNewStoreLclVarNode(1, firstValue);
+                var firstUse = compiler.gtNewLclvNode(TYP_INT, 1);
+                var secondValue = compiler.gtNewIconNode(TYP_INT, 2);
+                var secondStore = compiler.gtNewStoreLclVarNode(2, secondValue);
+                var secondUse = compiler.gtNewLclvNode(TYP_INT, 2);
+                block.InsertAtEnd(firstValue);
+                block.InsertAtEnd(firstStore);
+                if (!overlap)
+                {
+                    block.InsertAtEnd(firstUse);
+                }
+                block.InsertAtEnd(secondValue);
+                block.InsertAtEnd(secondStore);
+                if (overlap)
+                {
+                    block.InsertAtEnd(firstUse);
+                }
+                block.InsertAtEnd(secondUse);
+
+                var allocator = new WasmRegAlloc(compiler);
+                Assert.That(allocator.DoRegisterAllocation(), Is.EqualTo(PhaseStatus.MODIFIED_EVERYTHING));
+                Assert.That(compiler.lvaTable[1].RegNum == compiler.lvaTable[2].RegNum, Is.EqualTo(coalesce && !overlap));
+                Assert.That(firstStore.RegNum, Is.EqualTo(compiler.lvaTable[1].RegNum));
+                Assert.That(secondStore.RegNum, Is.EqualTo(compiler.lvaTable[2].RegNum));
+            }, minOpts: false);
+        }
+        finally
+        {
+            JitConfig = previousConfig;
+        }
+    }
+
     [Test]
     public static void GCWriteThroughLocalKeepsItsRegisterDefinitionAndPinnedStackHome()
     {
@@ -229,6 +298,7 @@ internal static unsafe class WasmRegAllocTests
         JitTls.Compiler = compiler;
         try
         {
+            compiler.info.compFullName = "WasmRegAllocTests";
             JitFlags flags = default;
             compiler.opts.jitFlags = &flags;
             compiler.lvaRefCountState = RefCountState.RCS_NORMAL;

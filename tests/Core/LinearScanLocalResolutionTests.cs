@@ -240,32 +240,6 @@ internal static class LinearScanLocalResolutionTests
     }
 
     [TestCase(false)]
-    [TestCase(true)]
-    public static void MultiRegisterStoreWithScalarSourceSpillsAfterExtraction(bool singleDefinition)
-    {
-        WithResolution(2, (compiler, allocator, block, _) =>
-        {
-            var tree = new GenTreeLclVar(TYP_STRUCT, 0, compiler.gtNewIconNode(TYP_INT, 3));
-            tree.SetMultiRegStore();
-            var interval = new Interval(TYP_INT, SRBM_RCX)
-            {
-                isLocalVar = true,
-                varNum = 1,
-                isSpilled = true,
-            };
-            var reference = MakeReference(interval, tree, RefType.RefTypeDef, REG_RCX);
-            reference.spillAfter = true;
-            reference.singleDefSpill = singleDefinition;
-
-            Resolve(allocator, block, tree, reference);
-
-            Assert.That((tree.Flags & GTF_SPILL) != 0, Is.True);
-            Assert.That((tree.Flags & GTF_SPILLED) != 0, Is.EqualTo(singleDefinition));
-            Assert.That(compiler.lvaTable[1].lvSpillAtSingleDef, Is.EqualTo(singleDefinition));
-            Assert.That(compiler.lvaTable[1].RegNum, Is.EqualTo(REG_STK));
-            Assert.That(interval.isActive, Is.False);
-        });
-    }
 
     [TestCase(false)]
     [TestCase(true)]

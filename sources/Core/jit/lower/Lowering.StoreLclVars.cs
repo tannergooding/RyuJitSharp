@@ -226,11 +226,6 @@ public sealed partial class Lowering
         }
 
         compiler.lvaSetStruct(temp, layout, unsafeValueClsCheck: false);
-        if (source.IsMultiRegNode)
-        {
-            compiler.lvaGetDesc(temp).IsMultiRegDest = true;
-        }
-
         compiler.lvaSetVarDoNotEnregister(temp, DoNotEnregisterReason.LocalField);
         var spill = compiler.gtNewStoreLclVarNode(temp, source);
         BlockRange().InsertBefore(store, spill);

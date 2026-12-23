@@ -379,7 +379,6 @@ public partial class Compiler
                 lvaSetStruct(shadowLclNum, layout, unsafeValueClsCheck: false);
                 shadow.lvIsMultiRegArg = descriptor.lvIsMultiRegArg;
                 shadow.lvIsMultiRegRet = descriptor.lvIsMultiRegRet;
-                shadow.lvIsMultiRegDest = descriptor.lvIsMultiRegDest;
             }
 
             shadow.lvIsUnsafeBuffer = descriptor.lvIsUnsafeBuffer;

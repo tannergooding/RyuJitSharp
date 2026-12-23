@@ -79,6 +79,7 @@ internal static unsafe class WasmGenStructReturnTests
 
         ICorJitInfo.Vtbl<ICorJitInfo> vtable = default;
         vtable.Base.Base.getClassSize = &GetClassSize;
+        vtable.Base.Base.getClassGClayout = &GetClassGcLayout;
         vtable.Base.Base.getWasmLowering = &GetWasmLowering;
         ICorJitInfo jitInfo = new() { lpVtbl = &vtable };
         using var tls = TestConfiguration.CreateJitTls(&jitInfo);
@@ -101,6 +102,13 @@ internal static unsafe class WasmGenStructReturnTests
     private static int GetClassSize(ICorJitInfo* self, CORINFO_CLASS_STRUCT_* classHandle)
     {
         return sizeof(int);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
+    private static int GetClassGcLayout(ICorJitInfo* self, CORINFO_CLASS_STRUCT_* classHandle, CorInfoGCType* layout)
+    {
+        *layout = CorInfoGCType.TYPE_GC_NONE;
+        return 0;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]

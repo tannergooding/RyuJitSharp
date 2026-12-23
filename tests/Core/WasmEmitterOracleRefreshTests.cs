@@ -211,9 +211,12 @@ internal static unsafe class WasmEmitterOracleRefreshTests
 
             var allocator = new WasmRegAlloc(compiler);
             RequestTemporaryRegisterForMultiplyUsedNode(allocator, local);
-            ConsumeTemporaryRegForOperand(allocator, local, "oracle refresh test");
+            var consumer = compiler.gtNewUnaryNode(GT_NEG, TYP_INT, local);
+            ConsumeTemporaryRegForOperand(allocator, consumer, local, "oracle refresh test");
 
             Assert.That(local._lirFlags & LIR.Flags.MultiplyUsed, Is.EqualTo(LIR.Flags.MultiplyUsed));
+            Assert.That(consumer._lirFlags & LIR.Flags.HasMultiplyUsedLclVar,
+                Is.EqualTo(LIR.Flags.HasMultiplyUsedLclVar));
             Assert.That(local.RegNum, Is.EqualTo(REG_NA));
         });
     }
@@ -394,7 +397,7 @@ internal static unsafe class WasmEmitterOracleRefreshTests
     private static extern void RequestTemporaryRegisterForMultiplyUsedNode(WasmRegAlloc allocator, GenTree node);
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ConsumeTemporaryRegForOperand")]
-    private static extern void ConsumeTemporaryRegForOperand(WasmRegAlloc allocator, GenTree operand, string reason);
+    private static extern void ConsumeTemporaryRegForOperand(WasmRegAlloc allocator, GenTree consumer, GenTree operand, string reason);
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_pLowering")]
     private static extern ref Lowering? CurrentLowering(Compiler compiler);

@@ -288,7 +288,7 @@ public sealed partial class WasmRegAlloc
 
             case GT_CKFINITE:
             {
-                ConsumeTemporaryRegForOperand(node.AsUnOp().Op1, "ckfinite finiteness check");
+                ConsumeTemporaryRegForOperand(node, node.AsUnOp().Op1, "ckfinite finiteness check");
                 break;
             }
 
@@ -310,8 +310,8 @@ public sealed partial class WasmRegAlloc
 
     private void CollectReferencesForDivMod(GenTreeOp divModNode)
     {
-        ConsumeTemporaryRegForOperand(divModNode.Op2, "div-by-zero / overflow check");
-        ConsumeTemporaryRegForOperand(divModNode.Op1, "div-by-zero / overflow check");
+        ConsumeTemporaryRegForOperand(divModNode, divModNode.Op2, "div-by-zero / overflow check");
+        ConsumeTemporaryRegForOperand(divModNode, divModNode.Op1, "div-by-zero / overflow check");
     }
 
     private void CollectReferencesForLclHeap(GenTreeOp lclHeapNode)
@@ -326,8 +326,8 @@ public sealed partial class WasmRegAlloc
 
     private void CollectReferencesForIndexAddr(GenTreeIndexAddr indexAddrNode)
     {
-        ConsumeTemporaryRegForOperand(indexAddrNode.Index, "bounds check");
-        ConsumeTemporaryRegForOperand(indexAddrNode.Arr, "bounds check");
+        ConsumeTemporaryRegForOperand(indexAddrNode, indexAddrNode.Index, "bounds check");
+        ConsumeTemporaryRegForOperand(indexAddrNode, indexAddrNode.Arr, "bounds check");
     }
 
     private void CollectReferencesForCall(GenTreeCall callNode)
@@ -335,7 +335,7 @@ public sealed partial class WasmRegAlloc
         var thisArg = callNode.Args.ThisArg;
         if (thisArg is not null)
         {
-            ConsumeTemporaryRegForOperand(thisArg.Node, "call this argument");
+            ConsumeTemporaryRegForOperand(callNode, thisArg.Node, "call this argument");
         }
 
         if (callNode.IsFastTailCall)
@@ -357,7 +357,7 @@ public sealed partial class WasmRegAlloc
 
     private void CollectReferencesForCast(GenTreeOp castNode)
     {
-        ConsumeTemporaryRegForOperand(castNode.Op1, "cast overflow check");
+        ConsumeTemporaryRegForOperand(castNode, castNode.Op1, "cast overflow check");
     }
 
     private void CollectReferencesForBinop(GenTreeOp binopNode)
@@ -382,8 +382,8 @@ public sealed partial class WasmRegAlloc
             assert(releasedRegister == internalRegister);
         }
 
-        ConsumeTemporaryRegForOperand(binopNode.Op2, "binop overflow check");
-        ConsumeTemporaryRegForOperand(binopNode.Op1, "binop overflow check");
+        ConsumeTemporaryRegForOperand(binopNode, binopNode.Op2, "binop overflow check");
+        ConsumeTemporaryRegForOperand(binopNode, binopNode.Op1, "binop overflow check");
     }
 
     private void CollectReferencesForNullCheck(GenTreeIndir node)
@@ -392,7 +392,7 @@ public sealed partial class WasmRegAlloc
         if ((baseNode is not null) &&
             ((baseNode._lirFlags & LIR.Flags.MultiplyUsed) != LIR.Flags.None))
         {
-            ConsumeTemporaryRegForOperand(baseNode, "Orphaned GT_NULLCHECK with multiply-used flag");
+            ConsumeTemporaryRegForOperand(node, baseNode, "Orphaned GT_NULLCHECK with multiply-used flag");
         }
     }
 
@@ -403,7 +403,7 @@ public sealed partial class WasmRegAlloc
         {
             JitExceptionHelpers.ThrowInvalidOperationException(FatalJitErrorCode.WasmIndirectionsRequireABaseAddress);
         }
-        ConsumeTemporaryRegForOperand(baseNode, "indirection address");
+        ConsumeTemporaryRegForOperand(node, baseNode, "indirection address");
 
         if (node.Oper is GT_STOREIND && node.Type is TYP_SIMD12)
         {
@@ -421,8 +421,8 @@ public sealed partial class WasmRegAlloc
             source = source.AsIndir().Addr;
         }
 
-        ConsumeTemporaryRegForOperand(source, "block store source");
-        ConsumeTemporaryRegForOperand(node.Addr, "block store destination");
+        ConsumeTemporaryRegForOperand(node, source, "block store source");
+        ConsumeTemporaryRegForOperand(node, node.Addr, "block store destination");
     }
 
     private GenTree CollectReferencesForLclVar(GenTreeLclVar local)
@@ -446,7 +446,7 @@ public sealed partial class WasmRegAlloc
     {
         if ((node.HWIntrinsicId is NI_PackedSimd_Swizzle) && node.GetOp(2).IsContained)
         {
-            ConsumeTemporaryRegForOperand(node.GetOp(1), "i8x16.shuffle source reuse");
+            ConsumeTemporaryRegForOperand(node, node.GetOp(1), "i8x16.shuffle source reuse");
             return;
         }
 
@@ -475,13 +475,13 @@ public sealed partial class WasmRegAlloc
             var operandCount = node.Operands.Length;
             for (var index = operandCount; index >= 1; index--)
             {
-                ConsumeTemporaryRegForOperand(node.GetOp(index), "hardware intrinsic fallback");
+                ConsumeTemporaryRegForOperand(node, node.GetOp(index), "hardware intrinsic fallback");
             }
         }
         else if (node.IsMemoryLoad(out var address) || node.IsMemoryStore(out address))
         {
             assert(address is not null);
-            ConsumeTemporaryRegForOperand(address, "hardware intrinsic memory address null check");
+            ConsumeTemporaryRegForOperand(node, address, "hardware intrinsic memory address null check");
         }
     }
 
@@ -641,7 +641,7 @@ public sealed partial class WasmRegAlloc
         CollectReference(node);
     }
 
-    private void ConsumeTemporaryRegForOperand(GenTree operand, string reason)
+    private void ConsumeTemporaryRegForOperand(GenTree consumer, GenTree operand, string reason)
     {
         if ((operand._lirFlags & LIR.Flags.MultiplyUsed) == LIR.Flags.None)
         {
@@ -650,6 +650,7 @@ public sealed partial class WasmRegAlloc
 
         if ((operand.Oper is GT_LCL_VAR) && _compiler.lvaGetDesc(operand.AsLclVar().LclNum).lvIsRegCandidate)
         {
+            consumer._lirFlags |= LIR.Flags.HasMultiplyUsedLclVar;
             return;
         }
 

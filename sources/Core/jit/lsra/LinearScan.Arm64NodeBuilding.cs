@@ -58,11 +58,6 @@ public sealed partial class LinearScan
             case GT_STORE_LCL_VAR:
             case GT_STORE_LCL_FLD:
             {
-                if ((tree.Oper is GT_STORE_LCL_VAR) && tree.IsMultiRegStoreLclVar &&
-                    isCandidateMultiRegStoreLclVar(tree.AsLclVar()))
-                {
-                    destinationCount = _compiler.lvaGetDesc(tree.AsLclVar().LclNum).lvFieldCnt;
-                }
                 sourceCount = buildStoreLoc(tree.AsLclVarCommon());
                 break;
             }

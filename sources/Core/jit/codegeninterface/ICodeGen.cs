@@ -124,8 +124,6 @@ public interface ICodeGen
 
     void genUpdateVarReg(ref LclVarDsc local, GenTree tree);
 
-    void genUpdateVarReg(ref LclVarDsc local, GenTree tree, byte registerIndex);
-
     regMaskTP genGetRegMask(in LclVarDsc local);
 
     regMaskTP genGetRegMask(GenTree tree);

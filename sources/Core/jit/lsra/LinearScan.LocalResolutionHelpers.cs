@@ -42,19 +42,7 @@ public sealed partial class LinearScan
         }
 
         var localTree = tree.AsLclVar();
-        assert((localTree.LclNum == localNumber) == !localTree.IsMultiRegStore);
-        if (localTree.LclNum == localNumber)
-        {
-            localTree.RegNum = register;
-        }
-        else
-        {
-            assert(_compiler.lvaEnregMultiRegVars);
-            ref var parent = ref _compiler.lvaGetDesc(localTree.LclNum);
-            assert(parent.lvPromoted);
-            var registerIndex = checked((int)localNumber - parent.lvFieldLclStart);
-            assert((uint)registerIndex < Configuration.MAX_MULTIREG_COUNT);
-            localTree.SetRegNumByIdx(register, checked((byte)registerIndex));
-        }
+        assert(localTree.LclNum == localNumber);
+        localTree.RegNum = register;
     }
 }

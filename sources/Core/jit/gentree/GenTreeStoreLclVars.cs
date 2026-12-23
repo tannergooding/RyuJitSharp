@@ -86,6 +86,27 @@ public sealed class GenTreeStoreLclVars : GenTreeUnOp
         return ref _destinations[index];
     }
 
+    public static bool AreDestinationsEqual(GenTreeStoreLclVars first, GenTreeStoreLclVars second)
+    {
+        if (first.Count != second.Count)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < first.Count; index++)
+        {
+            ref var firstDestination = ref first.GetDestination(index);
+            ref var secondDestination = ref second.GetDestination(index);
+            if ((firstDestination.LclNum != secondDestination.LclNum) ||
+                (firstDestination.Offset != secondDestination.Offset))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public bool HasAnyDestinationLastUse
     {
         get

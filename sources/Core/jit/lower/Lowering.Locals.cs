@@ -103,23 +103,17 @@ public sealed partial class Lowering
         var src = lclStore.Op1;
         ref var descriptor = ref CompilerInstance.lvaGetDesc(lclStore.LclNum);
         var srcIsMultiReg = src.IsMultiRegNode;
-        if (!srcIsMultiReg && varTypeIsStruct(descriptor.Type))
-        {
-            assert(descriptor.CanBeReplacedWithItsField(CompilerInstance) || descriptor.lvDoNotEnregister || !descriptor.lvPromoted);
-            if (descriptor.CanBeReplacedWithItsField(CompilerInstance))
-            {
-                assert(descriptor.lvFieldCnt == 1);
-                var fieldNumber = descriptor.lvFieldLclStart;
-                ref var field = ref CompilerInstance.lvaGetDesc(fieldNumber);
-                JITDUMP($"Replacing an independently promoted local var V{lclStore.LclNum:D2} with its only field V{fieldNumber:D2} for the store from a call [{lclStore.TreeId:D6}]\n");
-                lclStore.LclNum = fieldNumber;
-                lclStore.Type = field.Type;
-                descriptor = ref field;
-            }
-        }
         if (srcIsMultiReg)
         {
-            _ = CheckMultiRegStoreLclVar(lclStore.AsLclVar(), src.GetMultiRegCount(CompilerInstance));
+            assert(lclStore.Oper is GT_STORE_LCL_VAR);
+            descriptor.lvIsMultiRegRet = true;
+            var canEnregister = varTypeIsSimd(lclStore.Type) &&
+                (!Configuration.TARGET_XARCH || !varTypeIsStruct(src.Type) || (src.Oper is GT_CALL));
+            if ((Configuration.FEATURE_MULTIREG_RET || Configuration.FEATURE_HW_INTRINSICS) &&
+                !canEnregister && !descriptor.lvDoNotEnregister)
+            {
+                CompilerInstance.lvaSetVarDoNotEnregister(lclStore.LclNum, DoNotEnregisterReason.BlockOp);
+            }
         }
         var localRegisterType = descriptor.GetRegisterType(lclStore);
 
@@ -287,67 +281,6 @@ public sealed partial class Lowering
             JITDUMP("============\n");
             node.Type = TYP_SIMD16;
         }
-    }
-
-    private bool CheckMultiRegStoreLclVar(GenTreeLclVar node, int registerCount)
-    {
-        assert(node.Oper is GT_STORE_LCL_VAR);
-
-        var canEnregisterAsMultiReg = false;
-        var canEnregisterAsSingleReg = false;
-        if (Configuration.FEATURE_MULTIREG_RET || Configuration.FEATURE_HW_INTRINSICS)
-        {
-            ref var descriptor = ref CompilerInstance.lvaGetDesc(node.LclNum);
-            if (descriptor.lvDoNotEnregister)
-            {
-                assert(!node.IsMultiRegStore);
-                return false;
-            }
-
-            if (CompilerInstance.lvaEnregMultiRegVars && descriptor.lvPromoted)
-            {
-                if ((CompilerInstance.lvaGetPromotionType(in descriptor) is Compiler.lvaPromotionType.PROMOTION_TYPE_INDEPENDENT) &&
-                    (registerCount == descriptor.lvFieldCnt))
-                {
-                    canEnregisterAsMultiReg = true;
-                    if (Configuration.FEATURE_SIMD)
-                    {
-                        // A Vector3 field can span ABI registers, even when register and field counts match.
-                        for (var i = 0; i < descriptor.lvFieldCnt; i++)
-                        {
-                            if (CompilerInstance.lvaGetDesc(descriptor.lvFieldLclStart + i).Type is TYP_SIMD12)
-                            {
-                                canEnregisterAsMultiReg = false;
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-            else
-            {
-                canEnregisterAsSingleReg = varTypeIsSimd(node.Type);
-                if (Configuration.TARGET_XARCH && varTypeIsStruct(node.Op1.Type) &&
-                    (node.Op1.Oper is not GT_CALL))
-                {
-                    canEnregisterAsSingleReg = false;
-                }
-            }
-
-            if (canEnregisterAsSingleReg || canEnregisterAsMultiReg)
-            {
-                if (canEnregisterAsMultiReg)
-                {
-                    node.SetMultiRegStore();
-                }
-            }
-            else
-            {
-                CompilerInstance.lvaSetVarDoNotEnregister(node.LclNum, DoNotEnregisterReason.BlockOp);
-            }
-        }
-
-        return canEnregisterAsSingleReg || canEnregisterAsMultiReg;
     }
 
     private void VerifyLclFldDoNotEnregister(int localNumber)

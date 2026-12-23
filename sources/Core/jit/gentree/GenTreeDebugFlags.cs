@@ -28,8 +28,11 @@ public enum GenTreeDebugFlags : ushort
     /// <summary>This node was added by LSRA</summary>
     GTF_DEBUG_NODE_LSRA_ADDED = 0x0020,
 
+    /// <summary>genUpdateLife has been called on this node.</summary>
+    GTF_DEBUG_NODE_CG_LIFE_UPDATED = 0x0040,
+
     /// <summary>These flags are all node (rather than operation) properties.</summary>
-    GTF_DEBUG_NODE_MASK = 0x003E,
+    GTF_DEBUG_NODE_MASK = 0x007E,
 
     /// <summary>GT_CAST    -- Try to prevent this cast from being folded</summary>
     GTF_DEBUG_CAST_DONT_FOLD = 0x4000,

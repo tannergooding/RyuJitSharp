@@ -56,8 +56,20 @@ public partial class Compiler
             return null;
         }
 
-        private static bool EqualLocalDefinitions(GenTreeLclVarCommon lhs, GenTreeLclVarCommon rhs)
+        private static bool EqualLocalDefinitions(GenTree first, GenTree second)
         {
+            if (first.Oper != second.Oper)
+            {
+                return false;
+            }
+
+            if (first.Oper is GT_STORE_LCL_VARS)
+            {
+                return GenTreeStoreLclVars.AreDestinationsEqual(first.AsStoreLclVars(), second.AsStoreLclVars());
+            }
+
+            var lhs = first.AsLclVarCommon();
+            var rhs = second.AsLclVarCommon();
             if ((lhs.Oper != rhs.Oper) || (lhs.LclNum != rhs.LclNum) || (lhs.LclOffs != rhs.LclOffs))
             {
                 return false;

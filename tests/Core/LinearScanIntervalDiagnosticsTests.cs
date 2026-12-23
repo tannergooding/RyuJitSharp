@@ -536,32 +536,6 @@ internal static unsafe class LinearScanIntervalDiagnosticsTests
     }
 
     [Test]
-    public static void PostMultiRegisterOperandRepeatsLastUseForEachRegister()
-    {
-        WithAllocator((compiler, allocator) => {
-            var block = CreateBlocks(compiler, 1)[0];
-            compiler.lvaTable = [new LclVarDsc { Type = TYP_STRUCT, lvFieldCnt = 2 }];
-            compiler.lvaCount = 1;
-            var node = new GenTreeLclVar(TYP_STRUCT, 0, compiler.gtNewIconNode(TYP_INT, 0)) { _seqNum = 2 };
-            node.Flags |= GTF_VAR_MULTIREG | GTF_VAR_DEATH;
-            node.SetRegNumByIdx(regNumber.REG_X64_RAX, 0);
-            node.SetRegNumByIdx(regNumber.REG_X64_RDX, 1);
-            block.InsertAtEnd(node);
-            var header = Capture(() => block.dspBlockHeader());
-            var newline = Environment.NewLine;
-
-            var text = Capture(() => TupleStyleDump(allocator, LinearScan.LsraTupleDumpMode.LSRA_DUMP_POST));
-
-            Assert.That(text, Is.EqualTo(
-                $"TUPLE STYLE DUMP WITH REGISTER ASSIGNMENTS{newline}" +
-                $"Incoming Parameters: {newline}" +
-                header + $"====={newline}" +
-                $"* N002. {Destination("rax*,rdx*")}  V00 MEM; STK{newline}" +
-                $"{newline}{newline}{newline}"));
-        });
-    }
-
-    [Test]
     public static void PostStackValueAndAssignedOperandRetainNativeSeparators()
     {
         WithAllocator((compiler, allocator) => {

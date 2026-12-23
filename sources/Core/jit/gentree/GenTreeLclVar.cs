@@ -7,9 +7,6 @@ namespace RyuJitSharp;
 
 public sealed class GenTreeLclVar : GenTreeLclVarCommon
 {
-    private InlineArrayMaxMultiregCountMinusOne<regNumber> _otherReg;
-
-    private MultiRegSpillFlags _spillFlags;
 
     internal GenTreeLclVar(var_types type, int lclNum, IL_OFFSET offs = BAD_IL_OFFSET)
         : base(GT_LCL_VAR, type, lclNum)
@@ -29,8 +26,6 @@ public sealed class GenTreeLclVar : GenTreeLclVarCommon
         Flags = source.Flags;
     }
 
-    public bool IsMultiRegStore => (Flags & GTF_VAR_MULTIREG) != 0;
-
     /// <summary>instr offset of ref (only for JIT dumps)</summary>
     public IL_OFFSET LclIlOffs
     {
@@ -44,46 +39,6 @@ public sealed class GenTreeLclVar : GenTreeLclVarCommon
             SetDebugLocalILOffset(value);
         }
     }
-
-    public void ClearMultiRegStore()
-    {
-        Flags &= ~GTF_VAR_MULTIREG;
-    }
-
-    /// <summary>clear GTF_* flags associated with gtOtherRegs</summary>
-    public void ClearOtherRegFlags()
-    {
-        _spillFlags = 0;
-    }
-
-    public void CopyOtherRegs(GenTreeLclVar tree)
-    {
-        for (byte i = 1; i < Configuration.MAX_MULTIREG_COUNT; i++)
-        {
-            var regNum = tree.GetRegNumByIdx(i);
-            SetRegNumByIdx(regNum, i);
-        }
-        _spillFlags = tree._spillFlags;
-    }
-
-    /// <summary>Return the register count for a multi-reg lclVar.</summary>
-    /// <param name="compiler">the current Compiler instance.</param>
-    /// <returns>Returns the number of registers defined by this node.</returns>
-    /// <remarks>This must be a multireg lclVar.</remarks>
-    public byte GetFieldCount(Compiler compiler)
-    {
-        assert(IsMultiRegStore);
-        ref var varDsc = ref compiler.lvaGetDesc(LclNum);
-        return varDsc.lvFieldCnt;
-    }
-
-    public regNumber GetRegNumByIdx(byte regIndex)
-    {
-        assert(regIndex < Configuration.MAX_MULTIREG_COUNT);
-        return (regIndex == 0) ? RegNum : _otherReg[regIndex - 1];
-    }
-
-    public GenTreeFlags GetRegSpillFlagByIdx(byte idx) => GetMultiRegSpillFlagsByIdx(_spillFlags, idx);
 
     /// <summary>Gets true if the lcl var is never negative; otherwise false.</summary>
     /// <param name="compiler">the compiler instance</param>
@@ -104,30 +59,5 @@ public sealed class GenTreeLclVar : GenTreeLclVarCommon
     private void SetLclILOffs(IL_OFFSET offs)
     {
         SetDebugLocalILOffset(offs);
-    }
-
-    public void SetMultiRegStore()
-    {
-        Flags |= GTF_VAR_MULTIREG;
-        ClearOtherRegFlags();
-    }
-
-    public void SetRegNumByIdx(regNumber reg, byte regIndex)
-    {
-        assert(regIndex < Configuration.MAX_MULTIREG_COUNT);
-
-        if (regIndex == 0)
-        {
-            RegNum = reg;
-        }
-        else
-        {
-            _otherReg[regIndex - 1] = reg;
-        }
-    }
-
-    public void SetRegSpillFlagByIdx(GenTreeFlags flags, byte idx)
-    {
-        _spillFlags = SetMultiRegSpillFlagsByIdx(_spillFlags, flags, idx);
     }
 }

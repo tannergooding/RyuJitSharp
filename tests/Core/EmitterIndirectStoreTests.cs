@@ -105,7 +105,6 @@ internal static unsafe class EmitterIndirectStoreTests
             Assert.That(Displacement(codeGen.Emitter, id), Is.EqualTo((nint)offset));
             Assert.That(InstructionConstant(codeGen.Emitter, id), Is.EqualTo((nint)immediate));
             Assert.That(id.idCodeSize(), Is.EqualTo(offset == 0 ? 7u : 11u));
-            Assert.That(compiler.compCurLifeTree, Is.Null);
         });
     }
 
@@ -127,7 +126,6 @@ internal static unsafe class EmitterIndirectStoreTests
             Assert.That(Used(codeGen.Emitter), Is.GreaterThan(used));
             Assert.That(CurrentSize(codeGen.Emitter), Is.GreaterThan(0));
             Assert.That(diagnostic, Does.Contain("extractps"));
-            Assert.That(compiler.compCurLifeTree, Is.Null);
         });
     }
 
@@ -168,7 +166,6 @@ internal static unsafe class EmitterIndirectStoreTests
                 type == TYP_BYREF ? GCInfo.GCtype.GCT_BYREF : GCInfo.GCtype.GCT_NONE));
             Assert.That(codeGen.GCInfo.gcRegGCrefSetCur, Is.EqualTo(refs));
             Assert.That(codeGen.GCInfo.gcRegByrefSetCur, Is.EqualTo(byrefs));
-            Assert.That(compiler.compCurLifeTree, Is.Null);
             AssertNotConsumed(data);
         });
     }
@@ -196,7 +193,6 @@ internal static unsafe class EmitterIndirectStoreTests
             Assert.That(InstructionConstant(codeGen.Emitter, id), Is.EqualTo((nint)unchecked((int)value)));
             Assert.That(id.idCodeSize(), Is.EqualTo(size));
             Assert.That(data.IconValue, Is.EqualTo(unchecked((nint)value)));
-            Assert.That(compiler.compCurLifeTree, Is.Null);
         });
     }
 
@@ -237,7 +233,6 @@ internal static unsafe class EmitterIndirectStoreTests
                 Assert.That(InstructionConstant(codeGen.Emitter, id), Is.EqualTo((nint)12345));
             }
             Assert.That(address.Offset, Is.EqualTo(offset));
-            Assert.That(compiler.compCurLifeTree, Is.Null);
         });
     }
 
@@ -261,7 +256,6 @@ internal static unsafe class EmitterIndirectStoreTests
             Assert.That(id.idAddr().iiaAddrMode.amScale, Is.EqualTo(3u));
             Assert.That(Displacement(codeGen.Emitter, id), Is.EqualTo((nint)32));
             Assert.That(id.idCodeSize(), Is.EqualTo(8u));
-            Assert.That(compiler.compCurLifeTree, Is.Null);
         });
     }
 
@@ -347,7 +341,6 @@ internal static unsafe class EmitterIndirectStoreTests
             Assert.That(id.idAddr().iiaLclVar.lvaVarNum(), Is.Zero);
             Assert.That(id.idAddr().iiaLclVar.lvaOffset(), Is.Zero);
             Assert.That(id.idGCref(), Is.EqualTo(GCInfo.GCtype.GCT_GCREF));
-            Assert.That(compiler.compCurLifeTree, Is.SameAs(store));
             Assert.That(VarSetOps.IsMember(compiler, compiler.compCurLife, 0), Is.EqualTo(!dying));
             Assert.That(VarSetOps.IsMember(compiler, codeGen.GCInfo.gcVarPtrSetCur, 0), Is.EqualTo(!dying));
         });
@@ -376,7 +369,6 @@ internal static unsafe class EmitterIndirectStoreTests
             Assert.That(id.idInsFmt(), Is.EqualTo(local ? IF_XARCH_SWR_RRD : IF_XARCH_AWR_RRD));
             Assert.That(data.RegNum, Is.EqualTo(REG_X64_NA));
             Assert.That(data.IsContained, Is.True);
-            Assert.That(compiler.compCurLifeTree, local ? Is.SameAs(store) : Is.Null);
         });
     }
 
@@ -401,7 +393,6 @@ internal static unsafe class EmitterIndirectStoreTests
             Assert.That(id.idIns(), Is.EqualTo(INS_mov));
             Assert.That(id.idReg1(), Is.EqualTo(REG_X64_RDX));
             Assert.That(id.idInsFmt(), Is.EqualTo(local ? IF_XARCH_SWR_RRD : IF_XARCH_AWR_RRD));
-            Assert.That(compiler.compCurLifeTree, local ? Is.SameAs(store) : Is.Null);
         });
     }
 
@@ -431,7 +422,6 @@ internal static unsafe class EmitterIndirectStoreTests
             Assert.That(id.idInsFmt(), Is.EqualTo(local ? IF_XARCH_SWR_RRD : IF_XARCH_AWR_RRD));
             Assert.That(id.idGetEvexAaaContext(), Is.EqualTo(narrowing ? 3u : 0u));
             Assert.That(data.RegNum, Is.EqualTo(REG_X64_NA));
-            Assert.That(compiler.compCurLifeTree, local ? Is.SameAs(store) : Is.Null);
         });
     }
 
@@ -458,7 +448,6 @@ internal static unsafe class EmitterIndirectStoreTests
             Assert.That(InstructionConstant(codeGen.Emitter, id), Is.EqualTo((nint)immediate));
             Assert.That(id.idCodeSize(), Is.EqualTo(local ? 7u : 6u));
             Assert.That(icon.IconValue, Is.EqualTo((nint)immediate));
-            Assert.That(compiler.compCurLifeTree, local ? Is.SameAs(store) : Is.Null);
         });
     }
 
@@ -479,7 +468,8 @@ internal static unsafe class EmitterIndirectStoreTests
 
             if (vex)
             {
-                codeGen.Emitter.emitInsStoreInd(INS_movups, EA_16BYTE, store, INS_OPTS_EVEX_em_k7);
+                var maskedStore = new GenTreeStoreInd(TYP_SIMD16, Address(local), Physical(REG_X64_XMM2, TYP_SIMD16));
+                codeGen.Emitter.emitInsStoreInd(INS_movups, EA_16BYTE, maskedStore, INS_OPTS_EVEX_em_k7);
                 var masked = Descriptors(codeGen)[1];
                 Assert.That(masked.idGetEvexAaaContext(), Is.EqualTo(7u));
                 Assert.That(masked.idCodeSize(), Is.EqualTo(local ? 10u : 6u));

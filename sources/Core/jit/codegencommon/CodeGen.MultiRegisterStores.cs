@@ -123,11 +123,7 @@ public sealed partial class CodeGen
 
         var lclNum = lclNode.LclNum;
         ref var varDsc = ref _compiler.lvaGetDesc(lclNum);
-        if (actualOp1.Oper is GT_CALL)
-        {
-            assert(regCount <= Configuration.MAX_RET_REG_COUNT);
-            noway_assert(varDsc.lvIsMultiRegDest);
-        }
+        assert(!varDsc.lvPromoted || varDsc.lvDoNotEnregister);
 
         if (Configuration.FEATURE_SIMD && varDsc.lvIsRegCandidate && (lclNode.RegNum != REG_NA))
         {
@@ -140,14 +136,6 @@ public sealed partial class CodeGen
         // conflicts with copies or spills in this order; consuming all sources first
         // could reload a later field over an earlier field's still-needed value.
         uint offset = 0;
-        var isMultiRegVar = lclNode.IsMultiRegStoreLclVar;
-        var hasRegs = false;
-        if (isMultiRegVar)
-        {
-            assert(_compiler.lvaEnregMultiRegVars);
-            assert(regCount == varDsc.lvFieldCnt);
-        }
-
         ReturnTypeDesc returnDescriptor = default;
         if (Configuration.TARGET_RISCV64 || Configuration.TARGET_LOONGARCH64)
         {
@@ -172,83 +160,37 @@ public sealed partial class CodeGen
             var srcType = actualOp1.GetRegTypeByIndex(i);
             assert(reg != REG_NA);
 
-            if (isMultiRegVar)
+            if (Configuration.TARGET_RISCV64 || Configuration.TARGET_LOONGARCH64)
             {
-                var varReg = lclNode.GetRegByIndex(i);
-                var fieldLclNum = varDsc.lvFieldLclStart + i;
-                ref var fieldVarDsc = ref _compiler.lvaGetDesc(fieldLclNum);
-                var destType = fieldVarDsc.Type;
+                offset = unchecked((uint)returnDescriptor.GetReturnFieldOffset(i));
+            }
 
-                if (varReg != REG_NA)
+            if (!offsets.IsEmpty)
+            {
+                offset = unchecked((uint)offsets[i]);
+            }
+
+            // Unpromoted stack homes are pointer-size rounded, so register-sized
+            // stores may cover padding beyond an individual narrow field.
+            Emitter.emitIns_S_R(ins_Store(srcType), srcType.EmitSize, reg, lclNum, unchecked((int)offset));
+            offset = unchecked(offset + srcType.Size);
+            if (Configuration.DEBUG)
+            {
+                var stackHomeSize = _compiler.lvaLclStackHomeSize(lclNum);
+                if (Configuration.TARGET_64BIT || varTypeIsStruct(varDsc.Type))
                 {
-                    hasRegs = true;
-                    inst_Mov(destType, varReg, reg, canSkip: true);
+                    assert(offset <= stackHomeSize);
                 }
                 else
                 {
-                    varReg = REG_STK;
-                }
-
-                if ((varReg == REG_STK) || fieldVarDsc.IsAlwaysAliveInMemory)
-                {
-                    if (!lclNode.IsLastUse(i))
-                    {
-                        // A narrow field can arrive in a full-width register.
-                        var storeIns = ins_StoreFromSrc(reg, destType);
-                        Emitter.emitIns_S_R(storeIns, destType.EmitSize, reg, fieldLclNum, 0);
-                    }
-                }
-                fieldVarDsc.RegNum = varReg;
-            }
-            else
-            {
-                if (Configuration.TARGET_RISCV64 || Configuration.TARGET_LOONGARCH64)
-                {
-                    offset = unchecked((uint)returnDescriptor.GetReturnFieldOffset(i));
-                }
-
-                if (!offsets.IsEmpty)
-                {
-                    offset = unchecked((uint)offsets[i]);
-                }
-                // Unpromoted stack homes are pointer-size rounded, so register-sized
-                // stores may cover padding beyond an individual narrow field.
-                Emitter.emitIns_S_R(ins_Store(srcType), srcType.EmitSize, reg, lclNum, unchecked((int)offset));
-                offset = unchecked(offset + srcType.Size);
-                if (Configuration.DEBUG)
-                {
-                    var stackHomeSize = _compiler.lvaLclStackHomeSize(lclNum);
-                    if (Configuration.TARGET_64BIT || varTypeIsStruct(varDsc.Type))
-                    {
-                        assert(offset <= stackHomeSize);
-                    }
-                    else
-                    {
-                        assert(varDsc.Type is TYP_LONG);
-                        assert(offset <= TYP_LONG.Size);
-                    }
+                    assert(varDsc.Type is TYP_LONG);
+                    assert(offset <= TYP_LONG.Size);
                 }
             }
         }
-
-        if (isMultiRegVar)
-        {
-            if (hasRegs)
-            {
-                genProduceReg(lclNode);
-            }
-            else
-            {
-                genUpdateLife(lclNode);
-            }
-        }
-        else
-        {
-            genUpdateLife(lclNode);
-            varDsc.RegNum = REG_STK;
-        }
+        genUpdateLife(lclNode);
+        varDsc.RegNum = REG_STK;
     }
-
     public void genMultiRegStoreToSIMDLocal(GenTreeLclVar lclNode)
     {
         if (Configuration.TARGET_ARMARCH && Configuration.FEATURE_SIMD)

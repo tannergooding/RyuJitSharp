@@ -405,18 +405,38 @@ public sealed partial class Lowering
             var user = use.User();
             if (user.Oper is GT_STORE_LCL_VAR)
             {
-                _compiler.lvaGetDesc(user.AsLclVar().LclNum).IsMultiRegDest = true;
+                DecomposeMultiRegStore(user.AsLclVar());
                 return tree.Next;
             }
 
-            var lclNum = use.ReplaceWithLclVar(_compiler);
-            _compiler.lvaGetDesc(lclNum).IsMultiRegDest = true;
+            var lclNum = use.ReplaceWithLclVar(_compiler, out var store);
             if (_compiler.lvaEnregMultiRegVars)
             {
                 TryPromoteLongVar(lclNum);
+                DecomposeMultiRegStore(store.AsLclVar());
             }
 
             return DecomposeLclVar(ref use);
+        }
+
+        private void DecomposeMultiRegStore(GenTreeLclVar store)
+        {
+            assert((store.Oper is GT_STORE_LCL_VAR) && (store.Type is TYP_LONG));
+            ref var descriptor = ref _compiler.lvaGetDesc(store.LclNum);
+            if (_compiler.lvaGetPromotionType(in descriptor) != Compiler.lvaPromotionType.PROMOTION_TYPE_INDEPENDENT)
+            {
+                return;
+            }
+
+            assert(descriptor.lvFieldCnt == 2);
+            var definitions = _compiler.gtNewStoreLclVarsNode(store.Data, 2);
+            definitions.GetDestination(0).LclNum = descriptor.lvFieldLclStart;
+            definitions.GetDestination(0).Offset = 0;
+            definitions.GetDestination(1).LclNum = descriptor.lvFieldLclStart + 1;
+            definitions.GetDestination(1).Offset = genTypeSize(TYP_INT);
+            _compiler.gtUpdateNodeOperSideEffects(definitions);
+            Range().InsertBefore(store, definitions);
+            Range().Remove(store);
         }
 
         private GenTree RepresentOpAsLocalVar(GenTree op, GenTree user, ref GenTree edge)

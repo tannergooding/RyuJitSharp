@@ -388,7 +388,6 @@ public partial class Compiler
         var lifeUpdater = new TreeLifeUpdater(this, forCodeGen: false);
         var madeChanges = false;
 
-        compCurLifeTree = null;
         VarSetOps.Assign(this, ref compCurLife, block.bbLiveIn);
         foreach (var statement in block.Statements)
         {

@@ -38,6 +38,8 @@ public sealed partial class WasmRegAlloc : IRegAlloc
         public int LastVirtualRegRefsCount;
         public VirtualRegReferences? VirtualRegRefs;
         public regNumber[] PhysicalRegAssignments { get; }
+        public HashSet<int> NeedingReg { get; } = [];
+        public Dictionary<int, HashSet<int>> Interference { get; } = [];
     }
 
     private struct VirtualRegStack
@@ -134,7 +136,15 @@ public sealed partial class WasmRegAlloc : IRegAlloc
 
         IdentifyCandidates();
         CollectReferences();
-        ResolveReferences();
+        if (UseNewRegisterAllocation())
+        {
+            BuildInterference();
+            ResolveReferences(coalesce: true);
+        }
+        else
+        {
+            ResolveReferences(coalesce: false);
+        }
         PublishAllocationResults();
 
         return PhaseStatus.MODIFIED_EVERYTHING;

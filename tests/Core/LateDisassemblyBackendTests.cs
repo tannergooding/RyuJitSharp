@@ -63,7 +63,11 @@ internal static unsafe class LateDisassemblyBackendTests
         if (Configuration.TARGET_WASM)
         {
             var failure = Assert.Throws<FatalJitException>(() => GetCoreDisTargetForCurrentTarget());
-            Assert.That(failure?.Message, Is.EqualTo("CoreDisTools does not support this JIT target."));
+            Assert.That(failure?.ErrorCode, Is.EqualTo(FatalJitErrorCode.CoreDisToolsDoesNotSupportThisJITTarget));
+            if (TestConfiguration.IsDebug)
+            {
+                Assert.That(failure?.Message, Is.EqualTo("CoreDisTools does not support this JIT target."));
+            }
             return;
         }
 
@@ -106,8 +110,13 @@ internal static unsafe class LateDisassemblyBackendTests
         var failure = Assert.Throws<FatalJitException>(() =>
             DisasmBuffer(ref disassembler, output, printit: false));
 
-        Assert.That(failure?.Message,
-            Is.EqualTo("Late disassembly requires the native decoder and symbol callbacks."));
+        Assert.That(failure?.ErrorCode,
+            Is.EqualTo(FatalJitErrorCode.LateDisassemblyRequiresTheNativeDecoderAndSymbolCallbacks));
+        if (TestConfiguration.IsDebug)
+        {
+            Assert.That(failure?.Message,
+                Is.EqualTo("Late disassembly requires the native decoder and symbol callbacks."));
+        }
     }
 
     [TestCase(false)]

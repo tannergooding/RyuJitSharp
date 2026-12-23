@@ -88,7 +88,7 @@ internal static class CodeGenLocalLoadTests
 
     [TestCase(true, GTF_EMPTY, false)]
     [TestCase(false, GTF_SPILLED, false)]
-    [TestCase(false, GTF_VAR_MULTIREG, true)]
+    [TestCase(false, GTF_VAR_MOREUSES, true)]
     public static void RegisterCandidatesAndDeferredReloadsAreNotLoadedAgain(bool candidate, GenTreeFlags flags,
         bool emitsLoad)
     {

@@ -35,7 +35,7 @@ public sealed partial class CodeGen
         assert((tree.Flags & GTF_VAR_DEF) == 0);
 
         if (!isRegCandidate &&
-            (Configuration.TARGET_RISCV64 || !tree.IsMultiRegStore) &&
+
             ((tree.Flags & GTF_SPILLED) == 0))
         {
             var targetType = varDsc.GetRegisterType(tree);
@@ -107,31 +107,7 @@ public sealed partial class CodeGen
         }
 
         ref var varDsc = ref _compiler.lvaGetDesc(lclNode.LclNum);
-        if (lclNode.IsMultiRegStore)
-        {
-            if (Configuration.TARGET_LOONGARCH64)
-            {
-                NYIRAW("NYI_LOONGARCH64: genCodeForStoreLclVar : unimplemented on LoongArch64 yet");
-            }
-
-            var operandReg = genConsumeReg(data);
-            var regCount = varDsc.lvFieldCnt;
-            for (byte i = 0; i < regCount; i++)
-            {
-                var varReg = lclNode.GetRegByIndex(i);
-                assert(varReg != REG_LOONGARCH64_NA);
-
-                var fieldLclNum = varDsc.lvFieldLclStart + i;
-                ref var fieldVarDsc = ref _compiler.lvaGetDesc(fieldLclNum);
-                assert(fieldVarDsc.Type is TYP_FLOAT);
-
-                Emitter.emitIns_R_R_I(INS_st_d, TYP_FLOAT.EmitSize, varReg, operandReg, i);
-            }
-            genProduceReg(lclNode);
-            return;
-        }
-
-        var targetReg = lclNode.RegNum;
+                var targetReg = lclNode.RegNum;
         var varNum = lclNode.LclNum;
         var targetType = varDsc.GetRegisterType(lclNode);
 

@@ -74,10 +74,6 @@ public partial class GenTree
         {
             return AsHWIntrinsic().GetRegSpillFlagByIdx(checked((byte)regIndex));
         }
-        if (Oper.IsScalarLocal)
-        {
-            return AsLclVar().GetRegSpillFlagByIdx(checked((byte)regIndex));
-        }
 
         FatalJitException.ThrowFatalJitException(CORJIT_INTERNALERROR, FatalJitErrorCode.InvalidNodeTypeForGetRegSpillFlagByIdx);
         return default!;
@@ -103,11 +99,6 @@ public partial class GenTree
         if (Configuration.FEATURE_HW_INTRINSICS && Oper.IsHWIntrinsic)
         {
             AsHWIntrinsic().SetRegSpillFlagByIdx(flags, checked((byte)regIndex));
-            return;
-        }
-        if (Oper.IsScalarLocal)
-        {
-            AsLclVar().SetRegSpillFlagByIdx(flags, checked((byte)regIndex));
             return;
         }
 

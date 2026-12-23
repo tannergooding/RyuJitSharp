@@ -180,13 +180,6 @@ public partial class Liveness<TLiveness>
                     return true;
                 }
             }
-            else if (varTypeIsPromotable(descriptor.Type))
-            {
-                if (_compiler.lvaGetPromotionType(in descriptor) != Compiler.PROMOTION_TYPE_INDEPENDENT)
-                {
-                    return true;
-                }
-            }
             else
             {
                 return true;

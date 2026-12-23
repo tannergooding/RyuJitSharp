@@ -127,36 +127,6 @@ public sealed partial class LinearScan
                     localVarIntervals[local._varIndex] = null;
                 }
 
-                // A collectively referenced multi-register struct needs either every
-                // promoted field or no promoted fields to be register candidates.
-                if (local.lvIsStructField)
-                {
-                    ref var parent = ref _compiler.lvaGetDesc(local.lvParentLcl);
-                    if (parent.lvIsMultiRegDest && !parent.lvDoNotEnregister)
-                    {
-                        JITDUMP($"Setting multi-reg-dest struct V{local.lvParentLcl:D2} as not enregisterable:");
-                        _compiler.lvaSetVarDoNotEnregister(local.lvParentLcl, DoNotEnregisterReason.BlockOp);
-                        for (var fieldIndex = 0; fieldIndex < parent.lvFieldCnt; fieldIndex++)
-                        {
-                            var fieldNumber = parent.lvFieldLclStart + fieldIndex;
-                            ref var field = ref _compiler.lvaGetDesc(fieldNumber);
-                            JITDUMP($" V{fieldNumber:D2}");
-                            if (field.lvTracked)
-                            {
-                                field.lvLRACandidate = false;
-                                assert(localVarIntervals is not null);
-                                localVarIntervals[field._varIndex] = null;
-                                VarSetOps.RemoveElemD(_compiler, _registerCandidateVars, field._varIndex);
-                                VarSetOps.RemoveElemD(_compiler, _largeVectorVars, field._varIndex);
-                                JITDUMP("*");
-                            }
-
-                            // Native approximates the parent's count so it gets a stack home.
-                            parent.setLvRefCnt(unchecked((ushort)(parent.lvRefCnt() + field.lvRefCnt())));
-                        }
-                        JITDUMP("\n");
-                    }
-                }
                 continue;
             }
 

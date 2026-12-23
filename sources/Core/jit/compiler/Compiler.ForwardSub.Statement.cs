@@ -233,9 +233,9 @@ public partial class Compiler
             JITDUMP(" use is a struct arg; fwd sub node is not BLK/LCL_VAR/LCL_FLD\n");
             return false;
         }
-        if (fwdSubNode.Oper.IsCall && descriptor.CanBeReplacedWithItsField(this))
+        if (fwdSubNode.Oper.IsCall && descriptor.lvPromoted && !descriptor.lvDoNotEnregister)
         {
-            JITDUMP(" fwd sub local is 'CanBeReplacedWithItsField'\n");
+            JITDUMP(" call result is independently promoted\n");
             return false;
         }
         if (varTypeIsStruct(fwdSubNode.Type) && fwdSubNode.IsMultiRegNode)
@@ -247,7 +247,7 @@ public partial class Compiler
             }
             var destination = visitor.ParentNode.AsLclVarCommon().LclNum;
             JITDUMP($" [marking V{destination:D2} as multi-reg-dest]");
-            lvaGetDesc(destination).IsMultiRegDest = true;
+            lvaGetDesc(destination).lvIsMultiRegRet = true;
         }
         if ((fwdSubNode.Oper is GT_LCL_VAR) && varTypeIsSimd(fwdSubNode.Type))
         {

@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace RyuJitSharp;
 
@@ -17,7 +18,7 @@ public sealed partial class WasmRegAlloc
         genIsValidReg(virtualRegister) &&
         (regNumberExtensions.WasmRegToType(virtualRegister) == regNumberExtensions.WasmRegToType(abiRegister));
 
-    private void ResolveReferences()
+    private void ResolveReferences(bool coalesce)
     {
         var trackedIndexByLocalNumber = new int[_compiler.lvaCount];
         Array.Fill(trackedIndexByLocalNumber, -1);
@@ -77,197 +78,204 @@ public sealed partial class WasmRegAlloc
             var stackPointerVirtualReg = data.StackPointerReg;
             var framePointerVirtualReg = data.FramePointerReg;
 
-            switch (funcInfo.funKind)
+            if (coalesce)
             {
-                case FuncKind.FUNC_ROOT:
-                {
-                    for (var argLocalNumber = 0; argLocalNumber < _compiler.info.compArgsCount; argLocalNumber++)
-                    {
-                        var abiInfo = _compiler.lvaGetParameterAbiInfo(argLocalNumber);
-                        foreach (var segment in abiInfo.Segments)
-                        {
-                            if (!segment.IsPassedInRegister)
-                            {
-                                continue;
-                            }
-
-                            var argRegister = segment.Register;
-                            var argIndex = regNumberExtensions.UnpackWasmReg(argRegister, out var argType);
-                            indexBase = uint.Max(indexBase, unchecked(argIndex + 1));
-
-                            ref var argLocal = ref _compiler.lvaGetDesc(argLocalNumber);
-                            if (canReuseAbiReg(argLocal.RegNum, argRegister) ||
-                                (argLocalNumber == _compiler.lvaWasmSpArg))
-                            {
-                                assert(abiInfo.HasExactlyOneRegisterSegment);
-                                ref var regBank = ref virtualToPhysicalRegMap[(int)argType];
-                                regBank.DeclaredCount = unchecked(regBank.DeclaredCount - 1);
-                            }
-
-                            var mapping = _compiler.FindParameterRegisterLocalMappingByRegister(argRegister);
-                            if ((mapping is ParameterRegisterLocalMapping registerMapping) &&
-                                canReuseAbiReg(_compiler.lvaGetDesc(registerMapping.LclNum).RegNum, argRegister))
-                            {
-                                ref var regBank = ref virtualToPhysicalRegMap[(int)argType];
-                                regBank.DeclaredCount = unchecked(regBank.DeclaredCount - 1);
-                            }
-                        }
-                    }
-
-                    break;
-                }
-
-                case FuncKind.FUNC_HANDLER:
-                case FuncKind.FUNC_FILTER:
-                {
-                    var argType = regNumberExtensions.TypeToWasmValueType(TYP_I_IMPL);
-
-                    if (stackPointerVirtualReg != REG_NA)
-                    {
-                        ref var regBank = ref virtualToPhysicalRegMap[(int)argType];
-                        regBank.DeclaredCount = unchecked(regBank.DeclaredCount - 1);
-                    }
-
-                    if ((framePointerVirtualReg != REG_NA) && (framePointerVirtualReg != stackPointerVirtualReg))
-                    {
-                        ref var regBank = ref virtualToPhysicalRegMap[(int)argType];
-                        regBank.DeclaredCount = unchecked(regBank.DeclaredCount - 1);
-                    }
-
-                    ref var ehDescriptor = ref funcInfo.GetEHDesc(_compiler);
-                    indexBase = ehDescriptor.HasCatchHandler ? 3u : 2u;
-                    break;
-                }
-
-                default:
-                {
-                    unreached();
-                    break;
-                }
+                indexBase = AllocateCoalescedRegisters(in funcInfo, data, virtualToPhysicalRegMap, temporaryRegMap);
             }
-
-            for (var type = WasmValueType.First; type < WasmValueType.Count; type = (WasmValueType)((uint)type + 1))
+            else
             {
-                ref var registers = ref virtualToPhysicalRegMap[(int)type];
-                registers.IndexBase = indexBase;
-                registers.Index = indexBase;
-                indexBase = unchecked(indexBase + registers.DeclaredCount);
-            }
-
-            regNumber AllocatePhysicalRegister(regNumber virtualRegister, int? localNumber)
-            {
-                var physicalRegister = REG_NA;
-
-                if (!inFunclet)
+                switch (funcInfo.funKind)
                 {
-                    if (localNumber is int rootLocalNumber)
+                    case FuncKind.FUNC_ROOT:
                     {
-                        ref var local = ref _compiler.lvaGetDesc(rootLocalNumber);
-                        if (local.lvIsRegArg && !local.lvIsStructField)
+                        for (var argLocalNumber = 0; argLocalNumber < _compiler.info.compArgsCount; argLocalNumber++)
                         {
-                            var abiInfo = _compiler.lvaGetParameterAbiInfo(rootLocalNumber);
-                            assert(abiInfo.HasExactlyOneRegisterSegment);
-                            var abiRegister = abiInfo.Segments[0].Register;
-                            if (canReuseAbiReg(virtualRegister, abiRegister))
+                            var abiInfo = _compiler.lvaGetParameterAbiInfo(argLocalNumber);
+                            foreach (var segment in abiInfo.Segments)
                             {
-                                physicalRegister = abiRegister;
+                                if (!segment.IsPassedInRegister)
+                                {
+                                    continue;
+                                }
+
+                                var argRegister = segment.Register;
+                                var argIndex = regNumberExtensions.UnpackWasmReg(argRegister, out var argType);
+                                indexBase = uint.Max(indexBase, unchecked(argIndex + 1));
+
+                                ref var argLocal = ref _compiler.lvaGetDesc(argLocalNumber);
+                                if (canReuseAbiReg(argLocal.RegNum, argRegister) ||
+                                    (argLocalNumber == _compiler.lvaWasmSpArg))
+                                {
+                                    assert(abiInfo.HasExactlyOneRegisterSegment);
+                                    ref var regBank = ref virtualToPhysicalRegMap[(int)argType];
+                                    regBank.DeclaredCount = unchecked(regBank.DeclaredCount - 1);
+                                }
+
+                                var mapping = _compiler.FindParameterRegisterLocalMappingByRegister(argRegister);
+                                if ((mapping is ParameterRegisterLocalMapping registerMapping) &&
+                                    canReuseAbiReg(_compiler.lvaGetDesc(registerMapping.LclNum).RegNum, argRegister))
+                                {
+                                    ref var regBank = ref virtualToPhysicalRegMap[(int)argType];
+                                    regBank.DeclaredCount = unchecked(regBank.DeclaredCount - 1);
+                                }
                             }
                         }
-                        else if (local.lvIsParamRegTarget)
+
+                        break;
+                    }
+
+                    case FuncKind.FUNC_HANDLER:
+                    case FuncKind.FUNC_FILTER:
+                    {
+                        var argType = regNumberExtensions.TypeToWasmValueType(TYP_I_IMPL);
+
+                        if (stackPointerVirtualReg != REG_NA)
                         {
-                            var parameterMapping = FindParameterRegisterLocalMapping(rootLocalNumber, 0);
-                            if (parameterMapping is null)
-                            {
-                                JitExceptionHelpers.ThrowInvalidOperationException(FatalJitErrorCode.WasmParameterRegisterTargetHasNoRegisterMapping);
-                            }
-                            var mapping = parameterMapping.Value;
-                            var abiRegister = mapping.RegisterSegment.Register;
-                            if (canReuseAbiReg(virtualRegister, abiRegister))
-                            {
-                                physicalRegister = abiRegister;
-                            }
+                            ref var regBank = ref virtualToPhysicalRegMap[(int)argType];
+                            regBank.DeclaredCount = unchecked(regBank.DeclaredCount - 1);
                         }
+
+                        if ((framePointerVirtualReg != REG_NA) && (framePointerVirtualReg != stackPointerVirtualReg))
+                        {
+                            ref var regBank = ref virtualToPhysicalRegMap[(int)argType];
+                            regBank.DeclaredCount = unchecked(regBank.DeclaredCount - 1);
+                        }
+
+                        ref var ehDescriptor = ref funcInfo.GetEHDesc(_compiler);
+                        indexBase = ehDescriptor.HasCatchHandler ? 3u : 2u;
+                        break;
+                    }
+
+                    default:
+                    {
+                        unreached();
+                        break;
                     }
                 }
-                else if (virtualRegister == stackPointerVirtualReg)
-                {
-                    physicalRegister = regNumberExtensions.MakeWasmReg(
-                        0,
-                        regNumberExtensions.TypeToWasmValueType(TYP_I_IMPL));
-                }
-                else if (virtualRegister == framePointerVirtualReg)
-                {
-                    physicalRegister = regNumberExtensions.MakeWasmReg(
-                        1,
-                        regNumberExtensions.TypeToWasmValueType(TYP_I_IMPL));
-                }
 
-                if (physicalRegister == REG_NA)
+                for (var type = WasmValueType.First; type < WasmValueType.Count; type = (WasmValueType)((uint)type + 1))
                 {
-                    var type = regNumberExtensions.WasmRegToType(virtualRegister);
                     ref var registers = ref virtualToPhysicalRegMap[(int)type];
-                    physicalRegister = regNumberExtensions.MakeWasmReg(registers.Index++, type);
+                    registers.IndexBase = indexBase;
+                    registers.Index = indexBase;
+                    indexBase = unchecked(indexBase + registers.DeclaredCount);
                 }
 
-                assert(genIsValidReg(physicalRegister));
-                if (localNumber is int assignedLocalNumber)
+                regNumber AllocatePhysicalRegister(regNumber virtualRegister, int? localNumber)
                 {
-                    ref var local = ref _compiler.lvaGetDesc(assignedLocalNumber);
+                    var physicalRegister = REG_NA;
+
+                    if (!inFunclet)
+                    {
+                        if (localNumber is int rootLocalNumber)
+                        {
+                            ref var local = ref _compiler.lvaGetDesc(rootLocalNumber);
+                            if (local.lvIsRegArg && !local.lvIsStructField)
+                            {
+                                var abiInfo = _compiler.lvaGetParameterAbiInfo(rootLocalNumber);
+                                assert(abiInfo.HasExactlyOneRegisterSegment);
+                                var abiRegister = abiInfo.Segments[0].Register;
+                                if (canReuseAbiReg(virtualRegister, abiRegister))
+                                {
+                                    physicalRegister = abiRegister;
+                                }
+                            }
+                            else if (local.lvIsParamRegTarget)
+                            {
+                                var parameterMapping = FindParameterRegisterLocalMapping(rootLocalNumber, 0);
+                                if (parameterMapping is null)
+                                {
+                                    JitExceptionHelpers.ThrowInvalidOperationException(FatalJitErrorCode.WasmParameterRegisterTargetHasNoRegisterMapping);
+                                }
+                                var mapping = parameterMapping.Value;
+                                var abiRegister = mapping.RegisterSegment.Register;
+                                if (canReuseAbiReg(virtualRegister, abiRegister))
+                                {
+                                    physicalRegister = abiRegister;
+                                }
+                            }
+                        }
+                    }
+                    else if (virtualRegister == stackPointerVirtualReg)
+                    {
+                        physicalRegister = regNumberExtensions.MakeWasmReg(
+                            0,
+                            regNumberExtensions.TypeToWasmValueType(TYP_I_IMPL));
+                    }
+                    else if (virtualRegister == framePointerVirtualReg)
+                    {
+                        physicalRegister = regNumberExtensions.MakeWasmReg(
+                            1,
+                            regNumberExtensions.TypeToWasmValueType(TYP_I_IMPL));
+                    }
+
+                    if (physicalRegister == REG_NA)
+                    {
+                        var type = regNumberExtensions.WasmRegToType(virtualRegister);
+                        ref var registers = ref virtualToPhysicalRegMap[(int)type];
+                        physicalRegister = regNumberExtensions.MakeWasmReg(registers.Index++, type);
+                    }
+
+                    assert(genIsValidReg(physicalRegister));
+                    if (localNumber is int assignedLocalNumber)
+                    {
+                        ref var local = ref _compiler.lvaGetDesc(assignedLocalNumber);
+                        if (local.lvIsRegCandidate)
+                        {
+                            data.PhysicalRegAssignments[GetTrackedIndex(assignedLocalNumber)] = physicalRegister;
+                        }
+                    }
+
+                    return physicalRegister;
+                }
+
+                if (stackPointerVirtualReg != REG_NA)
+                {
+                    data.StackPointerReg = AllocatePhysicalRegister(
+                        stackPointerVirtualReg,
+                        _compiler.lvaWasmSpArg);
+                }
+
+                if (framePointerVirtualReg != REG_NA)
+                {
+                    data.FramePointerReg = (stackPointerVirtualReg == framePointerVirtualReg)
+                        ? data.StackPointerReg
+                        : AllocatePhysicalRegister(framePointerVirtualReg, null);
+                }
+
+                for (var varIndex = 0; varIndex < _compiler.lvaTrackedCount; varIndex++)
+                {
+                    var localNumber = _compiler.lvaTrackedIndexToLclNum(varIndex);
+                    ref var local = ref _compiler.lvaGetDesc(localNumber);
+
+                    if (localNumber == _compiler.lvaWasmSpArg)
+                    {
+                        continue;
+                    }
+
                     if (local.lvIsRegCandidate)
                     {
-                        data.PhysicalRegAssignments[GetTrackedIndex(assignedLocalNumber)] = physicalRegister;
+                        _ = AllocatePhysicalRegister(local.RegNum, localNumber);
                     }
                 }
 
-                return physicalRegister;
-            }
-
-            if (stackPointerVirtualReg != REG_NA)
-            {
-                data.StackPointerReg = AllocatePhysicalRegister(
-                    stackPointerVirtualReg,
-                    _compiler.lvaWasmSpArg);
-            }
-
-            if (framePointerVirtualReg != REG_NA)
-            {
-                data.FramePointerReg = (stackPointerVirtualReg == framePointerVirtualReg)
-                    ? data.StackPointerReg
-                    : AllocatePhysicalRegister(framePointerVirtualReg, null);
-            }
-
-            for (var varIndex = 0; varIndex < _compiler.lvaTrackedCount; varIndex++)
-            {
-                var localNumber = _compiler.lvaTrackedIndexToLclNum(varIndex);
-                ref var local = ref _compiler.lvaGetDesc(localNumber);
-
-                if (localNumber == _compiler.lvaWasmSpArg)
+                for (var type = WasmValueType.First; type < WasmValueType.Count; type = (WasmValueType)((uint)type + 1))
                 {
-                    continue;
-                }
+                    ref var registers = ref temporaryRegMap[(int)type];
+                    if (registers.Count == 0)
+                    {
+                        continue;
+                    }
 
-                if (local.lvIsRegCandidate)
-                {
-                    _ = AllocatePhysicalRegister(local.RegNum, localNumber);
-                }
-            }
-
-            for (var type = WasmValueType.First; type < WasmValueType.Count; type = (WasmValueType)((uint)type + 1))
-            {
-                ref var registers = ref temporaryRegMap[(int)type];
-                if (registers.Count == 0)
-                {
-                    continue;
-                }
-
-                var registerValues = registers.Registers;
-                if (registerValues is null)
-                {
-                    JitExceptionHelpers.ThrowInvalidOperationException(FatalJitErrorCode.WasmTemporaryRegisterBankIsNotInitialized);
-                }
-                for (var index = 0; index < registers.Count; index++)
-                {
-                    registerValues[index] = AllocatePhysicalRegister(registerValues[index], null);
+                    var registerValues = registers.Registers;
+                    if (registerValues is null)
+                    {
+                        JitExceptionHelpers.ThrowInvalidOperationException(FatalJitErrorCode.WasmTemporaryRegisterBankIsNotInitialized);
+                    }
+                    for (var index = 0; index < registers.Count; index++)
+                    {
+                        registerValues[index] = AllocatePhysicalRegister(registerValues[index], null);
+                    }
                 }
             }
 
@@ -335,7 +343,6 @@ public sealed partial class WasmRegAlloc
 
                 referencesCount = ReferenceChunkSize;
             }
-
             assert(funcInfo.funWasmLocalDecls is null);
             var localDeclarations = new List<FuncInfoDsc.WasmLocalsDecl>();
             funcInfo.funWasmLocalDecls = localDeclarations;
@@ -368,6 +375,20 @@ public sealed partial class WasmRegAlloc
         }
 
         var mainFunctionAssignments = GetFuncletData(ROOT_FUNC_IDX).PhysicalRegAssignments;
+        if (coalesce)
+        {
+            for (var index = 1; index < _perFuncletData.Length; index++)
+            {
+                var assignments = GetFuncletData(index).PhysicalRegAssignments;
+                for (var localIndex = 0; localIndex < assignments.Length; localIndex++)
+                {
+                    if ((mainFunctionAssignments[localIndex] == REG_STK) && (assignments[localIndex] != REG_STK))
+                    {
+                        mainFunctionAssignments[localIndex] = assignments[localIndex];
+                    }
+                }
+            }
+        }
         for (var varIndex = 0; varIndex < _compiler.lvaTrackedCount; varIndex++)
         {
             var localNumber = _compiler.lvaTrackedIndexToLclNum(varIndex);

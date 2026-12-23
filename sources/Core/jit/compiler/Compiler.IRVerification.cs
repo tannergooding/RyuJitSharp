@@ -135,6 +135,13 @@ public partial class Compiler
     {
         fgDebugCheckType(tree);
 
+        if (fgGlobalMorphDone && tree.Oper.IsAnyLocal)
+        {
+            ref var descriptor = ref lvaGetDesc(tree.AsLclVarCommon().LclNum);
+            assert(!descriptor.lvPromoted || descriptor.lvDoNotEnregister ||
+                (descriptor.IsImplicitByRef && (descriptor.lvFieldCnt == 0)));
+        }
+
         var actualFlags = tree.Flags & GTF_ALL_EFFECT;
         var expectedFlags = GTF_EMPTY;
 

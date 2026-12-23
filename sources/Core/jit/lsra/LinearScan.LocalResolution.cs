@@ -69,10 +69,7 @@ public sealed partial class LinearScan
                     FatalJitException.ThrowFatalJitException(CORJIT_INTERNALERROR, FatalJitErrorCode.ContainedLocalUseRequiresItsTreeNode);
                     return;
                 }
-                if (!treeNode.IsMultiRegStoreLclVar)
-                {
-                    treeNode.IsContained = true;
-                }
+                treeNode.IsContained = true;
             }
             return;
         }
@@ -126,10 +123,7 @@ public sealed partial class LinearScan
             if (treeNode is not null)
             {
                 addLocalRefFlags(treeNode, currentRefPosition.getMultiRegIdx(), GTF_SPILLED);
-                if (treeNode.IsMultiRegStoreLclVar)
-                {
-                    treeNode.SetRegSpillFlagByIdx(GTF_SPILLED, currentRefPosition.multiRegIdx);
-                }
+
                 if (spillAfter)
                 {
                     if (currentRefPosition.RegOptional())
@@ -138,15 +132,12 @@ public sealed partial class LinearScan
                         writeLocalReg(treeNode, interval.varNum, REG_NA, currentRefPosition.getMultiRegIdx());
                         removeLocalRefFlags(treeNode, currentRefPosition.getMultiRegIdx(), GTF_SPILLED);
                         treeNode.IsContained = true;
-                        assert(!treeNode.IsMultiRegStoreLclVar);
+
                     }
                     else
                     {
                         addLocalRefFlags(treeNode, currentRefPosition.getMultiRegIdx(), GTF_SPILL);
-                        if (treeNode.IsMultiRegStoreLclVar)
-                        {
-                            treeNode.SetRegSpillFlagByIdx(GTF_SPILL, currentRefPosition.multiRegIdx);
-                        }
+
                     }
                 }
             }
@@ -156,8 +147,7 @@ public sealed partial class LinearScan
             }
         }
         else if (spillAfter && !RefTypeIsUse(currentRefPosition.refType) &&
-            (treeNode is not null) &&
-            (!treeNode.IsMultiRegStoreLclVar || treeNode.Data.IsMultiRegNode))
+            (treeNode is not null))
         {
             // A pure definition can write directly to its stack home; a multi-reg
             // store with a scalar source still needs its extraction register.
@@ -235,10 +225,7 @@ public sealed partial class LinearScan
                 if (treeNode is not null)
                 {
                     addLocalRefFlags(treeNode, currentRefPosition.getMultiRegIdx(), GTF_SPILL);
-                    if (treeNode.IsMultiRegStoreLclVar)
-                    {
-                        treeNode.SetRegSpillFlagByIdx(GTF_SPILL, currentRefPosition.multiRegIdx);
-                    }
+
                 }
                 assert(interval.isSpilled);
                 interval.physReg = REG_NA;
@@ -253,10 +240,6 @@ public sealed partial class LinearScan
                 if (!currentRefPosition.lastUse)
                 {
                     addLocalRefFlags(treeNode, currentRefPosition.getMultiRegIdx(), GTF_SPILLED);
-                    if (treeNode.IsMultiRegStoreLclVar)
-                    {
-                        treeNode.SetRegSpillFlagByIdx(GTF_SPILLED, currentRefPosition.multiRegIdx);
-                    }
                 }
             }
 
@@ -265,10 +248,6 @@ public sealed partial class LinearScan
                 // Write the stack copy at the sole definition while keeping
                 // the value live in its register.
                 addLocalRefFlags(treeNode, currentRefPosition.getMultiRegIdx(), GTF_SPILL | GTF_SPILLED);
-                if (treeNode.IsMultiRegStoreLclVar)
-                {
-                    treeNode.SetRegSpillFlagByIdx(GTF_SPILLED, currentRefPosition.multiRegIdx);
-                }
                 local.lvSpillAtSingleDef = true;
             }
         }

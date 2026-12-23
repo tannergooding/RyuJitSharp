@@ -164,11 +164,7 @@ public partial class GenTree
             assert(Debugger.IsAttached || IsLirOp);
             var result = true;
 
-            if (IsMultiRegStoreLclVar)
-            {
-                result = false;
-            }
-            else if (HasReg(compiler: null))
+            if (HasReg(compiler: null))
             {
                 result = false;
             }
@@ -705,11 +701,6 @@ public partial class GenTree
             return HWIntrinsicInfo.GetMultiRegCount(AsHWIntrinsic().HWIntrinsicId);
         }
 
-        if (IsMultiRegStoreLclVar)
-        {
-            return AsLclVar().GetFieldCount(compiler);
-        }
-
         assert(!IsMultiRegNode);
         return IsValue ? 1 : 0;
     }
@@ -746,12 +737,9 @@ public partial class GenTree
                 return HWIntrinsicInfo.IsMultiReg(AsHWIntrinsic().HWIntrinsicId);
             }
 
-            return IsMultiRegStoreLclVar;
+            return false;
         }
     }
-
-    /// <summary>whether a local var node defines multiple registers</summary>
-    public bool IsMultiRegStoreLclVar => _oper is GT_STORE_LCL_VAR && AsLclVar().IsMultiRegStore;
 
     public bool IsNothingNode => _oper is GT_NOP;
 
@@ -2121,12 +2109,6 @@ public partial class GenTree
             return HWIntrinsicInfo.GetMultiRegCount(AsHWIntrinsic().HWIntrinsicId);
         }
 
-        if (IsMultiRegStoreLclVar)
-        {
-            assert(comp is not null);
-            return AsLclVar().GetFieldCount(comp);
-        }
-
         NO_WAY("GetMultiRegCount called with non-multireg node");
         return 1;
     }
@@ -2165,11 +2147,6 @@ public partial class GenTree
         if (Configuration.FEATURE_HW_INTRINSICS && _oper.IsHWIntrinsic)
         {
             return AsHWIntrinsic().GetRegNumByIdx(regIndex);
-        }
-
-        if (_oper.IsScalarLocal)
-        {
-            return AsLclVar().GetRegNumByIdx(regIndex);
         }
 
         NO_WAY("Invalid regIndex for GetRegFromMultiRegNode");
@@ -2462,24 +2439,6 @@ public partial class GenTree
             for (byte i = 0; i < regCount; i++)
             {
                 result = (copyOrReload.GetRegNumByIdx(i) != REG_NA);
-
-                if (result)
-                {
-                    break;
-                }
-            }
-        }
-        else if (IsMultiRegStoreLclVar)
-        {
-            assert(compiler is not null);
-
-            var lclNode = AsLclVar();
-            var regCount = lclNode.GetFieldCount(compiler);
-
-            // A Multi-reg local vars is said to have regs, if it has valid regs in any of the positions.
-            for (byte i = 0; i < regCount; i++)
-            {
-                result = (lclNode.GetRegNumByIdx(i) != REG_NA);
 
                 if (result)
                 {

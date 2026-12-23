@@ -51,7 +51,6 @@ public partial class Compiler
                 fgAddHandlerLiveVars(block, ehLive, ref memoryLive);
             }
 
-            compCurLifeTree = null;
             VarSetOps.Assign(this, ref compCurLife, block.bbLiveIn);
             foreach (var tree in block)
             {

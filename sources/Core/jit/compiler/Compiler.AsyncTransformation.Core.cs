@@ -16,7 +16,6 @@ public partial class Compiler
         private int _returnedContinuationVar = BAD_VAR_NUM;
         private int _newContinuationVar = BAD_VAR_NUM;
         private int _reuseContinuationVar = BAD_VAR_NUM;
-        private int _resultBaseVar = BAD_VAR_NUM;
         private int _exceptionVar = BAD_VAR_NUM;
         private BasicBlock? _lastSuspensionBB;
         private BasicBlock? _lastResumptionBB;
@@ -38,7 +37,7 @@ public partial class Compiler
 
         private sealed class AsyncCallDefinitionInfo
         {
-            public GenTreeLclVarCommon? DefinitionNode { get; set; }
+            public GenTree? DefinitionNode { get; set; }
             public GenTree? InsertAfter { get; set; }
         }
 
@@ -128,17 +127,6 @@ public partial class Compiler
             }
 
             return _newContinuationVar;
-        }
-
-        private int GetResultBaseVar()
-        {
-            if ((_resultBaseVar == BAD_VAR_NUM) || !_compiler.lvaHaveManyLocals())
-            {
-                _resultBaseVar = _compiler.lvaGrabTemp(false, "object for resuming result base");
-                _compiler.lvaGetDesc(_resultBaseVar).Type = TYP_REF;
-            }
-
-            return _resultBaseVar;
         }
 
         private int GetExceptionVar()

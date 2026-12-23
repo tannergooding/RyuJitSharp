@@ -74,67 +74,10 @@ public sealed partial class LinearScan
         }
     }
 
-    private int buildMultiRegStoreLoc(GenTreeLclVar store)
-    {
-        var source = store.Op1;
-        var destinationCount = store.GetFieldCount(_compiler);
-        var sourceCount = (int)destinationCount;
-        ref var local = ref _compiler.lvaGetDesc(store.LclNum);
-
-        assert(_compiler.lvaEnregMultiRegVars);
-        assert(store.Oper is GT_STORE_LCL_VAR);
-        var multiRegSource = source.IsMultiRegNode;
-        if (multiRegSource)
-        {
-            assert(source.GetMultiRegCount(_compiler) == sourceCount);
-        }
-        else if (varTypeIsEnregisterable(source.Type))
-        {
-            var use = buildUse(source);
-            setDelayFree(use);
-            sourceCount = 1;
-        }
-        else
-        {
-            assert((source.Oper is GT_LCL_VAR) && source.IsContained && (source.Type is TYP_STRUCT));
-            sourceCount = 0;
-        }
-
-        for (var index = 0; index < destinationCount; index++)
-        {
-            ref var field = ref _compiler.lvaGetDesc(local.lvFieldLclStart + index);
-            RefPosition? singleUse = null;
-            if (multiRegSource)
-            {
-                var sourceCandidates = SRBM_NONE;
-                if (Configuration.TARGET_X86 && varTypeIsByte(field.Type))
-                {
-                    sourceCandidates = _availableIntRegs & ~RBM_NON_BYTE_REGS.IntRegSet;
-                }
-                singleUse = buildUse(source, sourceCandidates, index);
-            }
-
-            assert(field.lvLRACandidate);
-            buildStoreLocDef(store, source, ref field, singleUse, index);
-
-            if (multiRegSource && (index < destinationCount - 1))
-            {
-                _referenceBuildLocation += 2;
-            }
-        }
-
-        return sourceCount;
-    }
-
     private int buildStoreLoc(GenTreeLclVarCommon store)
     {
         var source = store.Op1;
         ref var local = ref _compiler.lvaGetDesc(store.LclNum);
-        if (store.IsMultiRegStoreLclVar)
-        {
-            return buildMultiRegStoreLoc(store.AsLclVar());
-        }
-
         if (Configuration.FEATURE_SIMD &&
             varTypeIsSimd(store.Type) && !source.IsVectorZero && (store.Type is TYP_SIMD12))
         {

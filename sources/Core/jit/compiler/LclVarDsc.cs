@@ -122,21 +122,6 @@ public partial struct LclVarDsc
     /// <summary>true if this is a multireg LclVar struct used in an argument context or if this is a multireg LclVar struct assigned from a multireg call</summary>
     public readonly bool lvIsMultiRegArgOrRet => lvIsMultiRegArg || lvIsMultiRegRet;
 
-    public bool IsMultiRegDest
-    {
-        readonly get
-        {
-            return lvIsMultiRegDest;
-        }
-
-        set
-        {
-            lvIsMultiRegDest = true;
-            // TODO-Quirk: Set the old lvIsMultiRegRet, which is used for heuristics
-            lvIsMultiRegRet = true;
-        }
-    }
-
     /// <summary>is this a parameter?</summary>
     public bool lvIsParam
     {
@@ -575,20 +560,6 @@ public partial struct LclVarDsc
         set
         {
             _flags = (_flags & ~Flags.IsMultiRegRet) | (value ? Flags.IsMultiRegRet : Flags.None);
-        }
-    }
-
-    /// <summary>true if this is a multireg LclVar struct that is stored from a multireg node</summary>
-    public bool lvIsMultiRegDest
-    {
-        readonly get
-        {
-            return (_flags & Flags.IsMultiRegDest) != 0;
-        }
-
-        set
-        {
-            _flags = (_flags & ~Flags.IsMultiRegDest) | (value ? Flags.IsMultiRegDest : Flags.None);
         }
     }
 
@@ -1500,44 +1471,6 @@ public partial struct LclVarDsc
     /// <remarks>This is possible if this is an EH-var, we decided to spill after single-def, or it is a Wasm GC write-through local.</remarks>
     public readonly bool IsAlwaysAliveInMemory =>
         (Configuration.TARGET_WASM && lvWasmGCWriteThru) || IsLiveInOutOfHandler || lvSpillAtSingleDef;
-
-    /// <summary>check if a whole struct reference could be replaced by a field.</summary>
-    /// <param name="compiler">the compiler instance</param>
-    /// <returns>true if that can be replaced, false otherwise.</returns>
-    /// <remarks>The replacement can be made only for independently promoted structs with 1 field without holes.</remarks>
-    public readonly bool CanBeReplacedWithItsField(Compiler compiler)
-    {
-        if (!lvPromoted)
-        {
-            return false;
-        }
-        else if (compiler.lvaGetPromotionType(this) != Compiler.PROMOTION_TYPE_INDEPENDENT)
-        {
-            return false;
-        }
-        else if (lvFieldCnt != 1)
-        {
-            return false;
-        }
-        else if (lvContainsHoles)
-        {
-            return false;
-        }
-
-        // If we return `struct A { simd16 a; }` we split the struct into several fields.
-        // In order to do that we have to have its field `a` in memory. Right now lowering cannot
-        // handle RETURN struct(multiple registers)->simd16(one register), but it can be improved.
-        if (Configuration.FEATURE_SIMD)
-        {
-            ref var fieldDsc = ref compiler.lvaGetDesc(lvFieldLclStart);
-            if (varTypeIsSimd(fieldDsc.Type))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
 
     [Conditional("DEBUG")]
     public readonly void PrintVarReg()

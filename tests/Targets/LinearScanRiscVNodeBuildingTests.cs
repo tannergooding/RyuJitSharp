@@ -276,8 +276,10 @@ internal static unsafe class LinearScanRiscVNodeBuildingTests
                 source,
                 genSingleTypeRegMask(source.GetRegByIndex(1)),
                 1);
-            var store = new GenTreeLclVar(TYP_STRUCT, 0, source);
-            store.SetMultiRegStore();
+            var store = compiler.gtNewStoreLclVarsNode(source, 2);
+            store.GetDestination(0).LclNum = 1;
+            store.GetDestination(1).LclNum = 2;
+            store.GetDestination(1).Offset = 8;
             ReferenceBuildLocation(allocator) = 4;
 
             Assert.That(BuildNode(allocator, store), Is.EqualTo(2));

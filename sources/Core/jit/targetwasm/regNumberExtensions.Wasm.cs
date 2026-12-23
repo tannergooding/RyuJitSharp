@@ -7,21 +7,24 @@ namespace RyuJitSharp;
 
 public static partial class regNumberExtensions
 {
-    public static regNumber MakeWasmReg(uint index, var_types type)
+    private const int WASM_REG_REL_SHIFT = WASM_REG_TYPE_SHIFT - 1;
+    private const uint WASM_REG_REL_MASK = 1u << WASM_REG_REL_SHIFT;
+
+    public static regNumber MakeWasmReg(uint index, var_types type, bool relative = false)
     {
-        return MakeWasmReg(index, TypeToWasmValueType(type));
+        return MakeWasmReg(index, TypeToWasmValueType(type), relative);
     }
 
-    public static regNumber MakeWasmReg(uint index, WasmValueType type)
+    public static regNumber MakeWasmReg(uint index, WasmValueType type, bool relative = false)
     {
         EnsureWasmTarget();
         assert((WasmValueType.Invalid < type) && (type < WasmValueType.Count));
-        if ((index & WASM_REG_TYPE_MASK) != 0)
+        if ((index & (WASM_REG_TYPE_MASK | WASM_REG_REL_MASK)) != 0)
         {
             IMPL_LIMITATION("Too many locals");
         }
 
-        var value = index | ((uint)type << WASM_REG_TYPE_SHIFT);
+        var value = index | (relative ? WASM_REG_REL_MASK : 0) | ((uint)type << WASM_REG_TYPE_SHIFT);
         return (regNumber)value;
     }
 
@@ -58,7 +61,16 @@ public static partial class regNumberExtensions
         EnsureWasmTarget();
         var value = (uint)reg;
         type = (WasmValueType)(value >> WASM_REG_TYPE_SHIFT);
-        return value & ~WASM_REG_TYPE_MASK;
+        return value & ~(WASM_REG_TYPE_MASK | WASM_REG_REL_MASK);
+    }
+
+    public static bool IsRelativeWasmReg(regNumber reg) => ((uint)reg & WASM_REG_REL_MASK) != 0;
+
+    public static regNumber ResolveWasmRegOffset(regNumber reg, uint offset)
+    {
+        assert(IsRelativeWasmReg(reg));
+        var index = UnpackWasmReg(reg, out var type);
+        return MakeWasmReg(unchecked(index + offset), type);
     }
 
     public static uint WasmRegToIndex(regNumber reg)

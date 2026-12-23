@@ -9,15 +9,8 @@ public sealed partial class CodeGen
 {
     public void genUpdateVarReg(ref LclVarDsc local, GenTree tree)
     {
-        assert((tree.Oper.IsScalarLocal && !tree.IsMultiRegStoreLclVar) || (tree.Oper is GT_COPY));
+        assert(tree.Oper.IsScalarLocal || (tree.Oper is GT_COPY));
         local.RegNum = tree.RegNum;
-    }
-
-    public void genUpdateVarReg(ref LclVarDsc local, GenTree tree, byte registerIndex)
-    {
-        assert(_compiler.lvaEnregMultiRegVars);
-        assert(tree.IsMultiRegStoreLclVar);
-        local.RegNum = tree.GetRegByIndex(registerIndex);
     }
 
     public regMaskTP genGetRegMask(in LclVarDsc local)

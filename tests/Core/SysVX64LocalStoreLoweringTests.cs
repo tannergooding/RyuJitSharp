@@ -54,7 +54,7 @@ internal static unsafe class SysVX64LocalStoreLoweringTests
     }
 
     [Test]
-    public static void IndependentlyPromotedSingleFieldStoreUsesFieldLocal()
+    public static void IndependentlyPromotedSingleFieldStoreRetainsTheParentLocal()
     {
         WithLowering((compiler, lowering, block) => {
             compiler.lvaTable[0].Type = TYP_STRUCT;
@@ -69,8 +69,8 @@ internal static unsafe class SysVX64LocalStoreLoweringTests
             Append(block, value, store);
 
             Assert.That(LowerStoreLocCommon(lowering, store), Is.Null);
-            Assert.That(store.LclNum, Is.EqualTo(1));
-            Assert.That(store.Type, Is.EqualTo(TYP_INT));
+            Assert.That(store.LclNum, Is.Zero);
+            Assert.That(store.Type, Is.EqualTo(TYP_STRUCT));
         });
     }
 

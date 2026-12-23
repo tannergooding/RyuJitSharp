@@ -101,7 +101,7 @@ public sealed partial class Lowering
                 }
                 if (descriptor.lvPromoted)
                 {
-                    assert(descriptor.lvDoNotEnregister || ((node.Oper is GT_STORE_LCL_VAR) && descriptor.lvIsMultiRegDest));
+                    assert(descriptor.lvDoNotEnregister);
                 }
                 break;
             }

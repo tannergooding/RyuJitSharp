@@ -189,7 +189,8 @@ public sealed partial class CodeGen
         return GetArm64IntrinsicRegisterList(operand, out firstReg, REG_NA);
     }
 
-    private static uint GetArm64IntrinsicRegisterList(GenTree operand, out regNumber firstReg, regNumber excludedReg)
+    private static uint GetArm64IntrinsicRegisterList(
+        GenTree operand, out regNumber firstReg, regNumber excludedReg, GenTree? copiedValue = null)
     {
         var fieldList = operand.AsFieldList();
         var firstField = fieldList.Uses.Head;
@@ -205,7 +206,8 @@ public sealed partial class CodeGen
                 assert(argReg == use.Node.RegNum);
                 if (excludedReg != REG_NA)
                 {
-                    assert(excludedReg != argReg);
+                    assert(excludedReg != argReg ||
+                        (copiedValue is not null && GenTree.Compare(copiedValue.SkipCopyOrReload, use.Node.SkipCopyOrReload)));
                 }
                 argReg = getNextSIMDRegWithWraparound(argReg);
             }

@@ -266,7 +266,8 @@ internal static class LoongArchEmitterClassifierTests
         var failure = Assert.Throws<FatalJitException>(() => Emitter.emitInsToJumpKindLoongArch64(INS_beq));
 
         Assert.That(failure?.Result, Is.EqualTo(CORJIT_SKIPPED));
-        Assert.That(failure?.Message, Is.EqualTo("emitInsToJumpKind-----unimplemented on LOONGARCH64 yet----"));
+        Assert.That(failure?.ErrorCode,
+            Is.EqualTo(FatalJitErrorCode.EmitInsToJumpKindUnimplementedOnLOONGARCH64Yet));
     }
 
     private static IEnumerable<TestCaseData> ExecutionCostCases()

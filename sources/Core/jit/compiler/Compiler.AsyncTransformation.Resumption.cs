@@ -199,73 +199,58 @@ public partial class Compiler
                 JitExceptionHelpers.ThrowInvalidOperationException(FatalJitErrorCode.AsyncResultRequiresALocalDefinition);
             }
 
-            ref var destination = ref _compiler.lvaGetDesc(target.LclNum);
             var flags = GTF_IND_NONFAULTING |
                 (resultInfo.HeapAlignment < resultInfo.Alignment ? GTF_IND_UNALIGNED : GTF_EMPTY);
 
+            if (target.Oper is GT_STORE_LCL_VARS)
+            {
+                assert(call._returnType is TYP_STRUCT);
+                var resultStore = target.AsStoreLclVars();
+                for (var index = 0; index < resultStore.Count; index++)
+                {
+                    ref var dest = ref resultStore.GetDestination(index);
+                    var type = _compiler.lvaGetDesc(dest.LclNum).Type;
+                    var value = LoadFromOffset(_compiler.gtCloneExpr(resultBase),
+                        checked(offset + (int)dest.Offset), type, flags);
+                    var store = _compiler.gtNewStoreLclVarNode(dest.LclNum, value);
+                    block.InsertAtEnd(LIR.SeqTree(_compiler, store));
+                }
+
+                return;
+            }
+
+            var local = target.AsLclVarCommon();
+            ref var destination = ref _compiler.lvaGetDesc(local.LclNum);
             if (call._returnType is TYP_STRUCT)
             {
-                if (_compiler.lvaGetPromotionType(in destination) is not PROMOTION_TYPE_INDEPENDENT)
+                var structLayout = resultInfo.Type.ReturnLayout;
+                if (structLayout is null)
                 {
-                    var structLayout = resultInfo.Type.ReturnLayout;
-                    if (structLayout is null)
-                    {
-                        JitExceptionHelpers.ThrowInvalidOperationException(FatalJitErrorCode.StructReturnHasNoLayout);
-                    }
+                    JitExceptionHelpers.ThrowInvalidOperationException(FatalJitErrorCode.StructReturnHasNoLayout);
+                }
 
-                    var offsetNode = _compiler.gtNewIconNode(TYP_I_IMPL, offset);
-                    var address = _compiler.gtNewBinaryNode(GT_ADD, TYP_BYREF, resultBase, offsetNode);
-                    var value = _compiler.gtNewLoadValueNode(address, structLayout, flags);
-                    GenTree store;
-                    if ((target.LclOffs == 0) &&
-                        ClassLayout.AreCompatible(destination.Layout, structLayout))
-                    {
-                        store = _compiler.gtNewStoreLclVarNode(target.LclNum, value);
-                    }
-                    else
-                    {
-                        store = _compiler.gtNewStoreLclFldNode(TYP_STRUCT,
-                            target.LclNum, target.LclOffs, value, structLayout);
-                    }
-
-                    block.InsertAtEnd(LIR.SeqTree(_compiler, store));
+                var offsetNode = _compiler.gtNewIconNode(TYP_I_IMPL, offset);
+                var address = _compiler.gtNewBinaryNode(GT_ADD, TYP_BYREF, resultBase, offsetNode);
+                var value = _compiler.gtNewLoadValueNode(address, structLayout, flags);
+                GenTree store;
+                if ((local.LclOffs == 0) && ClassLayout.AreCompatible(destination.Layout, structLayout))
+                {
+                    store = _compiler.gtNewStoreLclVarNode(local.LclNum, value);
                 }
                 else
                 {
-                    assert(call.Args.RetBufferArg is null);
-                    if ((destination.lvFieldCnt > 1) && !resultBase.Oper.IsAnyLocal)
-                    {
-                        var resultLocal = GetResultBaseVar();
-                        var storeBase = _compiler.gtNewStoreLclVarNode(resultLocal, resultBase);
-                        block.InsertAtEnd(LIR.SeqTree(_compiler, storeBase));
-                        resultBase = _compiler.gtNewLclvNode(TYP_REF, resultLocal);
-                    }
-
-                    assert(target.Oper is GT_STORE_LCL_VAR);
-                    ref var resultDescriptor = ref _compiler.lvaGetDesc(target.LclNum);
-                    var count = resultDescriptor.lvFieldCnt;
-                    var firstField = resultDescriptor.lvFieldLclStart;
-                    for (var i = 0; i < count; i++)
-                    {
-                        ref var field = ref _compiler.lvaGetDesc(firstField + i);
-                        var value = LoadFromOffset(resultBase, offset + field.lvFldOffset,
-                            field.Type, flags);
-                        var store = _compiler.gtNewStoreLclVarNode(firstField + i, value);
-                        block.InsertAtEnd(LIR.SeqTree(_compiler, store));
-
-                        if (i + 1 != count)
-                        {
-                            resultBase = _compiler.gtCloneExpr(resultBase);
-                        }
-                    }
+                    store = _compiler.gtNewStoreLclFldNode(TYP_STRUCT,
+                        local.LclNum, local.LclOffs, value, structLayout);
                 }
+
+                block.InsertAtEnd(LIR.SeqTree(_compiler, store));
             }
             else
             {
                 var value = LoadFromOffset(resultBase, offset, call._returnType, flags);
-                GenTree store = target.Oper is GT_STORE_LCL_VAR
-                    ? _compiler.gtNewStoreLclVarNode(target.LclNum, value)
-                    : _compiler.gtNewStoreLclFldNode(target.Type, target.LclNum, target.LclOffs, value);
+                GenTree store = local.Oper is GT_STORE_LCL_VAR
+                    ? _compiler.gtNewStoreLclVarNode(local.LclNum, value)
+                    : _compiler.gtNewStoreLclFldNode(local.Type, local.LclNum, local.LclOffs, value);
                 block.InsertAtEnd(LIR.SeqTree(_compiler, store));
             }
         }

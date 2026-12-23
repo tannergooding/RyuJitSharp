@@ -76,7 +76,7 @@ internal static class Arm64HardwareIntrinsicImmediateTests
 
             var failure = Assert.Throws<FatalJitException>(() => codeGen.genHWIntrinsic(node)) ??
                 throw new AssertionException("Missing address-recorder dependency failure.");
-            Assert.That(failure.Message, Is.EqualTo("ARM64 emitIns_R_L recording is not ported."));
+            Assert.That(failure.ErrorCode, Is.EqualTo(FatalJitErrorCode.ARM64EmitInsRLRecordingIsNotPorted));
             Assert.That(Descriptors(codeGen), Is.Empty);
         });
     }
@@ -156,7 +156,7 @@ internal static class Arm64HardwareIntrinsicImmediateTests
 
             var failure = Assert.Throws<FatalJitException>(() => codeGen.genHWIntrinsic(node)) ??
                 throw new AssertionException("Missing address-recorder dependency failure.");
-            Assert.That(failure.Message, Is.EqualTo("ARM64 emitIns_R_L recording is not ported."));
+            Assert.That(failure.ErrorCode, Is.EqualTo(FatalJitErrorCode.ARM64EmitInsRLRecordingIsNotPorted));
             var descriptors = Descriptors(codeGen);
             Assert.That(descriptors, Has.Count.EqualTo(3));
             Assert.That(descriptors[0].idIns(), Is.EqualTo(INS_sub));
@@ -185,7 +185,7 @@ internal static class Arm64HardwareIntrinsicImmediateTests
 
             var failure = Assert.Throws<FatalJitException>(() => codeGen.genHWIntrinsic(node)) ??
                 throw new AssertionException("Missing address-recorder dependency failure.");
-            Assert.That(failure.Message, Is.EqualTo("ARM64 emitIns_R_L recording is not ported."));
+            Assert.That(failure.ErrorCode, Is.EqualTo(FatalJitErrorCode.ARM64EmitInsRLRecordingIsNotPorted));
             var descriptors = Descriptors(codeGen);
             Assert.That(descriptors, Has.Count.EqualTo(2));
             Assert.That(descriptors[0].idReg1(), Is.EqualTo(REG_ARM64_R14));

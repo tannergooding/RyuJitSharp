@@ -153,7 +153,10 @@ public sealed partial class CodeGen
             genUnspillRegIfNeeded(tree);
         }
 
-        genUpdateLife(tree);
+        if (genIsRegCandidateLocal(tree))
+        {
+            genUpdateLife(tree);
+        }
 
         if (Configuration.HAS_FIXED_REGISTER_SET)
         {

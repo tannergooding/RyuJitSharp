@@ -261,6 +261,8 @@ public partial class Compiler
             internal int _jitUseScalableVectorT;
             internal int _jitDispIns;
             internal unsafe byte* _jitR2RUnsupportedRange;
+            internal unsafe byte* _jitWasmDisableNewRegAllocRange;
+            internal unsafe byte* _jitWasmNewRegAllocRange;
             internal JitConfigValuesData Clone() => (JitConfigValuesData)MemberwiseClone();
         }
     }
@@ -420,6 +422,7 @@ public partial struct JitConfigValues
     {
         internal int _jitWasmFunclets;
         internal MethodSet _wasmPerformanceInstrumentation;
+        internal int _jitWasmEnableNewRegAlloc;
     }
 
     internal sealed class TargetXarchData
@@ -3795,6 +3798,33 @@ public partial struct JitConfigValues
     }
     public int JitWasmFunclets => _configurationData is { } configurationData ? Configuration.TARGET_WASM && configurationData._targetWasmData is { } sidecarData0 ? sidecarData0._jitWasmFunclets : default : default;
     public MethodSet WasmPerformanceInstrumentation => _configurationData is { } configurationData ? Configuration.TARGET_WASM && configurationData._targetWasmData is { } sidecarData0 ? sidecarData0._wasmPerformanceInstrumentation : default : default;
+    public int JitWasmEnableNewRegAlloc => _configurationData is { } configurationData ? Configuration.TARGET_WASM && configurationData._targetWasmData is { } sidecarData0 ? sidecarData0._jitWasmEnableNewRegAlloc : default : default;
+    public unsafe byte* JitWasmDisableNewRegAllocRange
+    {
+        get
+        {
+            if (Configuration.DEBUG)
+            {
+                var debugData = _configurationData?._debugData;
+                return debugData is null ? default! : debugData._jitWasmDisableNewRegAllocRange;
+            }
+            JitExceptionHelpers.ThrowInvalidOperationException(FatalJitErrorCode.JitConfigValueIsOnlyAvailableInDebugBuilds, Configuration.DETAILED_FATAL_ERROR_MESSAGES ? "JitWasmDisableNewRegAllocRange" : default);
+            return default!;
+        }
+    }
+    public unsafe byte* JitWasmNewRegAllocRange
+    {
+        get
+        {
+            if (Configuration.DEBUG)
+            {
+                var debugData = _configurationData?._debugData;
+                return debugData is null ? default! : debugData._jitWasmNewRegAllocRange;
+            }
+            JitExceptionHelpers.ThrowInvalidOperationException(FatalJitErrorCode.JitConfigValueIsOnlyAvailableInDebugBuilds, Configuration.DETAILED_FATAL_ERROR_MESSAGES ? "JitWasmNewRegAllocRange" : default);
+            return default!;
+        }
+    }
     public int JitEnregStructLocals => _jitEnregStructLocals;
 
     internal Compiler.DebugData.JitConfigValuesData getDebugDataForWrite()
@@ -4352,6 +4382,12 @@ public partial struct JitConfigValues
             }
             // _configurationData!._targetWasmData!._jitWasmFunclets = unchecked((int)(0xCDCDCDCD));
             _configurationData!._targetWasmData!._wasmPerformanceInstrumentation.destroy(jitHost);
+            // _configurationData!._targetWasmData!._jitWasmEnableNewRegAlloc = unchecked((int)(0xCDCDCDCD));
+            if (Configuration.DEBUG)
+            {
+                jitHost->freeStringConfigValue(_configurationData!._debugData!._jitWasmDisableNewRegAllocRange);
+                jitHost->freeStringConfigValue(_configurationData!._debugData!._jitWasmNewRegAllocRange);
+            }
         }
         // _jitEnregStructLocals = unchecked((int)(0xCDCDCDCD));
         _isInitialized = false;
@@ -4951,6 +4987,12 @@ public partial struct JitConfigValues
             _configurationData!._targetWasmData!._jitWasmFunclets = jitHost->getIntConfigValue((byte*)(Unsafe.AsPointer(in MemoryMarshal.GetReference("JitWasmFunclets"u8))), 1);
             var wasmPerformanceInstrumentationValue = jitHost->getStringConfigValue((byte*)(Unsafe.AsPointer(in MemoryMarshal.GetReference("WasmPerformanceInstrumentation"u8))));
             _configurationData!._targetWasmData!._wasmPerformanceInstrumentation = new MethodSet(wasmPerformanceInstrumentationValue, jitHost);
+            _configurationData!._targetWasmData!._jitWasmEnableNewRegAlloc = jitHost->getIntConfigValue((byte*)(Unsafe.AsPointer(in MemoryMarshal.GetReference("JitWasmEnableNewRegAlloc"u8))), 1);
+            if (Configuration.DEBUG)
+            {
+                _configurationData!._debugData!._jitWasmDisableNewRegAllocRange = jitHost->getStringConfigValue((byte*)(Unsafe.AsPointer(in MemoryMarshal.GetReference("JitWasmDisableNewRegAllocRange"u8))));
+                _configurationData!._debugData!._jitWasmNewRegAllocRange = jitHost->getStringConfigValue((byte*)(Unsafe.AsPointer(in MemoryMarshal.GetReference("JitWasmNewRegAllocRange"u8))));
+            }
         }
         _jitEnregStructLocals = jitHost->getIntConfigValue((byte*)(Unsafe.AsPointer(in MemoryMarshal.GetReference("JitEnregStructLocals"u8))), 1);
         _isInitialized = true;

@@ -29,7 +29,6 @@ public sealed class TreeLifeUpdater
     public void UpdateLifeScalar(GenTree tree, int localNumber, ref GenTreeFlags flags, regNumber register)
     {
         ref var descriptor = ref _compiler.lvaGetDesc(localNumber);
-        _compiler.compCurLifeTree = tree;
         if (!descriptor.lvTracked)
         {
             return;
@@ -92,7 +91,6 @@ public sealed class TreeLifeUpdater
         assert(lclVarTree.Oper.IsNonPhiLocal || (lclVarTree.Oper == GT_LCL_ADDR));
         var lclNum = lclVarTree.LclNum;
         ref var varDsc = ref _compiler.lvaGetDesc(lclNum);
-        _compiler.compCurLifeTree = tree;
 
         // Codegen can retype a promoted struct, so its fields are selected by the descriptor.
         if (!varDsc.lvTracked && !varDsc.lvPromoted)
@@ -105,19 +103,11 @@ public sealed class TreeLifeUpdater
 
         if (varDsc.lvTracked)
         {
-            assert(!varDsc.lvPromoted && !lclVarTree.IsMultiRegStoreLclVar);
+            assert(!varDsc.lvPromoted);
             UpdateLifeScalar(tree, lclNum, ref lclVarTree.FlagsRef, _forCodeGen ? tree.RegNum : REG_NA);
         }
         else if (varDsc.lvPromoted)
         {
-            var isMultiRegLocal = lclVarTree.IsMultiRegStoreLclVar;
-
-            if (Configuration.DEBUG && isMultiRegLocal)
-            {
-                assert(lclVarTree == tree);
-                assert((lclVarTree.Flags & GTF_VAR_USEASG) == 0);
-            }
-
             var isAnyFieldDying = lclVarTree.HasLastUse;
 
             if (isBorn || isAnyFieldDying)
@@ -132,7 +122,6 @@ public sealed class TreeLifeUpdater
 
                     if (!fldVarDsc.lvTracked)
                     {
-                        assert(!isMultiRegLocal);
                         continue;
                     }
 
@@ -147,30 +136,8 @@ public sealed class TreeLifeUpdater
                     }
 
                     assert(_compiler.codeGen is not null);
-                    assert(isMultiRegLocal || !fldVarDsc.lvIsInReg);
-                    var isInReg = fldVarDsc.lvIsInReg && (lclVarTree.AsLclVar().GetRegNumByIdx(i) != REG_NA);
-                    var isInMemory = !isInReg || fldVarDsc.IsAlwaysAliveInMemory;
-
-                    if (isInReg)
-                    {
-                        if (isBorn)
-                        {
-                            _compiler.codeGen.genUpdateVarReg(ref fldVarDsc, tree, i);
-                        }
-
-                        _compiler.codeGen.genUpdateRegLife(in fldVarDsc, isBorn, isDying, tree);
-
-                        if (Configuration.DEBUG)
-                        {
-                            // genProduceReg must have spilled a field marked for spill before this point.
-                            var fieldNeedsSpill = ((lclVarTree.Flags & GTF_SPILL) != 0) &&
-                                ((lclVarTree.AsLclVar().GetRegSpillFlagByIdx(i) & GTF_SPILL) != 0);
-                            assert(!fieldNeedsSpill);
-                        }
-                    }
-
-                    if (isInMemory &&
-                        VarSetOps.IsMember(_compiler, _compiler.codeGen.GCInfo.gcTrkStkPtrLcls, fldVarDsc._varIndex))
+                    assert(!fldVarDsc.lvIsInReg);
+                    if (VarSetOps.IsMember(_compiler, _compiler.codeGen.GCInfo.gcTrkStkPtrLcls, fldVarDsc._varIndex))
                     {
                         UpdateLifeBit(_compiler.codeGen.GCInfo.gcVarPtrSetCur, in fldVarDsc, isBorn, isDying);
                     }
@@ -194,14 +161,14 @@ public sealed class TreeLifeUpdater
             assert(_compiler.CurLVEpoch == GetDebugData().Epoch);
         }
 
-        if (tree == _compiler.compCurLifeTree)
+        if (Configuration.DEBUG && _forCodeGen)
         {
-            return;
+            assert((tree._debugFlags & GTF_DEBUG_NODE_CG_LIFE_UPDATED) == 0);
+            tree._debugFlags |= GTF_DEBUG_NODE_CG_LIFE_UPDATED;
         }
 
         if (tree.Oper == GT_STORE_LCL_VARS)
         {
-            assert(!_forCodeGen);
             var store = tree.AsStoreLclVars();
             for (var index = 0; index < store.Count; index++)
             {
