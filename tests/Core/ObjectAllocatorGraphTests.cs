@@ -4,9 +4,11 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using NUnit.Framework;
 using static RyuJitSharp.Globals;
 using static RyuJitSharp.GenTreeCallFlags;
+using static RyuJitSharp.ICorJitInfo;
 using static RyuJitSharp.var_types;
 using BitVecOps = RyuJitSharp.BitSetOps<RyuJitSharp.BitVecTraits, RyuJitSharp.BitVecTraits>;
 
@@ -238,6 +240,63 @@ internal static unsafe class ObjectAllocatorGraphTests
         });
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public static void UnboxedCallReceiverUsesTheEeEscapeContract(bool canEscape)
+    {
+        WithAllocator([TYP_REF], false, false, false, (compiler, allocator) => {
+            Call(allocator, "PrepareAnalysis");
+            InitializeGraph(allocator);
+
+            var state = new UnboxedReceiverEscapeState { CanEscape = canEscape };
+            ICorJitInfo.Vtbl<ICorJitInfo> vtable = default;
+            vtable.Base.Base.canValueClassInstancePointerEscape = &CanValueClassInstancePointerEscape;
+            state.Interface = new ICorJitInfo { lpVtbl = &vtable };
+            compiler.info.compCompHnd = &state.Interface;
+
+            var receiver = compiler.gtNewLclvNode(TYP_REF, 0);
+            var call = new GenTreeCall(TYP_VOID)
+            {
+                _callMoreFlags = GTF_CALL_M_UNBOXED,
+                _callMethHnd = (CORINFO_METHOD_STRUCT_*)0x1234,
+            };
+            _ = call.Args.PushBack(NewCallArg.CreateForPrimitive(receiver)
+                .WithWellKnownArg(WellKnownArg.ThisPointer));
+
+            var parentStack = new Stack<GenTree>();
+            parentStack.Push(call);
+            parentStack.Push(receiver);
+            Call(allocator, "AnalyzeParentStack", parentStack, 0, new BasicBlock(null, null));
+
+            Assert.That(state.Calls, Is.EqualTo(1));
+            Assert.That(state.Method, Is.EqualTo((nint)0x1234));
+            Assert.That(Call<bool>(allocator, "CanLclVarEscape", 0), Is.EqualTo(canEscape));
+        });
+    }
+
+    [Test]
+    public static void UnboxedImplicitTailCallIsClearedWhenRetypingItsReceiver()
+    {
+        Assume.That(Configuration.FEATURE_TAILCALL_OPT);
+
+        WithAllocator([TYP_REF], false, false, false, (compiler, allocator) => {
+            var receiver = compiler.gtNewLclvNode(TYP_REF, 0);
+            var call = new GenTreeCall(TYP_VOID)
+            {
+                _callMoreFlags = GTF_CALL_M_UNBOXED | GTF_CALL_M_IMPLICIT_TAILCALL,
+            };
+            _ = call.Args.PushBack(NewCallArg.CreateForPrimitive(receiver)
+                .WithWellKnownArg(WellKnownArg.ThisPointer));
+
+            var ancestors = new Stack<GenTree>();
+            ancestors.Push(call);
+            ancestors.Push(receiver);
+            Call(allocator, "UpdateAncestorTypes", receiver, ancestors, TYP_BYREF, null!, false);
+
+            Assert.That(call.IsImplicitTailCall, Is.False);
+        });
+    }
+
     private static void InitializeGraph(ObjectAllocator allocator)
     {
         var traits = Get<BitVecTraits>(allocator, "_bitVecTraits");
@@ -295,6 +354,24 @@ internal static unsafe class ObjectAllocatorGraphTests
             JitTls.Compiler = previousCompiler;
             JitConfig = previousConfig;
         }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
+    private static byte CanValueClassInstancePointerEscape(
+        ICorJitInfo* self, CORINFO_METHOD_STRUCT_* method)
+    {
+        var state = (UnboxedReceiverEscapeState*)self;
+        state->Calls++;
+        state->Method = (nint)method;
+        return state->CanEscape ? (byte)1 : (byte)0;
+    }
+
+    private struct UnboxedReceiverEscapeState
+    {
+        public ICorJitInfo Interface;
+        public bool CanEscape;
+        public int Calls;
+        public nint Method;
     }
 
     private static void SetConfig(ref object config, string name, int value)

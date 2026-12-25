@@ -86,11 +86,12 @@ internal static class InlineContextDebugStateTests
     public static void InlineCallDiagnosticStateIsDebugOnly()
     {
         var call = (GenTreeCall)RuntimeHelpers.GetUninitializedObject(typeof(GenTreeCall));
+        call._callMoreFlags = GenTreeCallFlags.GTF_CALL_M_UNBOXED;
+        Assert.That(call.IsUnboxed, Is.True);
 
         if (TestConfiguration.IsDebug)
         {
-            var expectedFlags = GenTreeCallDebugFlags.GTF_CALL_MD_DEVIRTUALIZED
-                | GenTreeCallDebugFlags.GTF_CALL_MD_UNBOXED;
+            var expectedFlags = GenTreeCallDebugFlags.GTF_CALL_MD_DEVIRTUALIZED;
             call._callDebugFlags = expectedFlags;
             call._inlineObservation = InlineObservation.CALLSITE_IS_CALL_TO_HELPER;
             call._rawILOffset = 42;
@@ -127,7 +128,6 @@ internal static class InlineContextDebugStateTests
             _ = Assert.Throws<InvalidOperationException>(() => _ = call._rawILOffset);
             _ = Assert.Throws<InvalidOperationException>(() => call._rawILOffset = 42);
             _ = Assert.Throws<InvalidOperationException>(() => _ = call.IsDevirtualized);
-            _ = Assert.Throws<InvalidOperationException>(() => _ = call.IsUnboxed);
             _ = Assert.Throws<InvalidOperationException>(() => _ = call.IsGuarded);
             _ = Assert.Throws<InvalidOperationException>(() => call.IsGuarded = true);
             Assert.That(call.IsStressTailCall, Is.False);

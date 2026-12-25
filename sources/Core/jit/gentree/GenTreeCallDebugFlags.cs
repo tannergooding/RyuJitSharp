@@ -19,9 +19,6 @@ public enum GenTreeCallDebugFlags
     /// <summary>this call was devirtualized</summary>
     GTF_CALL_MD_DEVIRTUALIZED = 1 << 1,
 
-    /// <summary>this call was optimized to use the unboxed entry point</summary>
-    GTF_CALL_MD_UNBOXED = 1 << 2,
-
     /// <summary>this call was transformed by guarded devirtualization</summary>
     GTF_CALL_MD_GUARDED = 1 << 3,
 

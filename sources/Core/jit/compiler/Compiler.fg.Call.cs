@@ -117,7 +117,7 @@ public partial class Compiler
                     }
                     else if (descriptor.IsStackAllocatedObject)
                     {
-                        // Stack objects cannot currently be passed to callees.
+                        // Stack-allocated objects cannot be live across a tail call.
                     }
                     else if (Configuration.FEATURE_FIXED_OUT_ARGS &&
                              (localNumber == lvaOutgoingArgSpaceVar))

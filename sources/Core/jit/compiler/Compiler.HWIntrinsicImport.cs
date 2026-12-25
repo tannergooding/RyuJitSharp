@@ -542,6 +542,22 @@ public partial class Compiler
                                 break;
                             }
 
+                            case NI_Sve_CompareEqual:
+                            case NI_Sve_CompareGreaterThan:
+                            case NI_Sve_CompareGreaterThanOrEqual:
+                            case NI_Sve_CompareLessThan:
+                            case NI_Sve_CompareLessThanOrEqual:
+                            case NI_Sve_CompareNotEqualTo:
+                            {
+                                var op2BaseType = getBaseTypeOfSimdType(sigReader.op2ClsHnd);
+                                if (genTypeSize(op2BaseType) != genTypeSize(simdBaseType))
+                                {
+                                    assert(varTypeIsLong(op2BaseType));
+                                    retNode.AsHWIntrinsic().AuxiliaryType = op2BaseType;
+                                }
+                                break;
+                            }
+
                             case NI_Sve_ShiftLeftLogical:
                             case NI_Sve_ShiftRightArithmetic:
                             case NI_Sve_ShiftRightLogical:

@@ -337,9 +337,9 @@ public static partial class Globals
                     {
                         jitprintf("[CALL_MD_GUARDED]");
                     }
-                    if ((call._callDebugFlags & GTF_CALL_MD_UNBOXED) is not 0)
+                    if (call.IsUnboxed)
                     {
-                        jitprintf("[CALL_MD_UNBOXED]");
+                        jitprintf("[CALL_UNBOXED]");
                     }
                     break;
                 }

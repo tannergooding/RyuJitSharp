@@ -1565,68 +1565,71 @@ public partial class Emitter
         }
         assert(fmt != IF_NONE);
 
-        // Use preferred comparison aliases, exchanging source operands before recording.
-        switch (ins)
+        // Wide compares have distinct encodings and cannot swap operands.
+        if (sopt != INS_SCALABLE_OPTS_WIDE)
         {
-            case INS_sve_cmple:
+            switch (ins)
             {
-                (reg3, reg4) = (reg4, reg3);
-                ins = INS_sve_cmpge;
-                break;
-            }
+                case INS_sve_cmple:
+                {
+                    (reg3, reg4) = (reg4, reg3);
+                    ins = INS_sve_cmpge;
+                    break;
+                }
 
-            case INS_sve_cmplo:
-            {
-                (reg3, reg4) = (reg4, reg3);
-                ins = INS_sve_cmphi;
-                break;
-            }
+                case INS_sve_cmplo:
+                {
+                    (reg3, reg4) = (reg4, reg3);
+                    ins = INS_sve_cmphi;
+                    break;
+                }
 
-            case INS_sve_cmpls:
-            {
-                (reg3, reg4) = (reg4, reg3);
-                ins = INS_sve_cmphs;
-                break;
-            }
+                case INS_sve_cmpls:
+                {
+                    (reg3, reg4) = (reg4, reg3);
+                    ins = INS_sve_cmphs;
+                    break;
+                }
 
-            case INS_sve_cmplt:
-            {
-                (reg3, reg4) = (reg4, reg3);
-                ins = INS_sve_cmpgt;
-                break;
-            }
+                case INS_sve_cmplt:
+                {
+                    (reg3, reg4) = (reg4, reg3);
+                    ins = INS_sve_cmpgt;
+                    break;
+                }
 
-            case INS_sve_facle:
-            {
-                (reg3, reg4) = (reg4, reg3);
-                ins = INS_sve_facge;
-                break;
-            }
+                case INS_sve_facle:
+                {
+                    (reg3, reg4) = (reg4, reg3);
+                    ins = INS_sve_facge;
+                    break;
+                }
 
-            case INS_sve_faclt:
-            {
-                (reg3, reg4) = (reg4, reg3);
-                ins = INS_sve_facgt;
-                break;
-            }
+                case INS_sve_faclt:
+                {
+                    (reg3, reg4) = (reg4, reg3);
+                    ins = INS_sve_facgt;
+                    break;
+                }
 
-            case INS_sve_fcmle:
-            {
-                (reg3, reg4) = (reg4, reg3);
-                ins = INS_sve_fcmge;
-                break;
-            }
+                case INS_sve_fcmle:
+                {
+                    (reg3, reg4) = (reg4, reg3);
+                    ins = INS_sve_fcmge;
+                    break;
+                }
 
-            case INS_sve_fcmlt:
-            {
-                (reg3, reg4) = (reg4, reg3);
-                ins = INS_sve_fcmgt;
-                break;
-            }
+                case INS_sve_fcmlt:
+                {
+                    (reg3, reg4) = (reg4, reg3);
+                    ins = INS_sve_fcmgt;
+                    break;
+                }
 
-            default:
-            {
-                break;
+                default:
+                {
+                    break;
+                }
             }
         }
 

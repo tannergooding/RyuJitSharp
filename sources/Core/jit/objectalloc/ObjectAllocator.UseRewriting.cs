@@ -290,6 +290,14 @@ public sealed partial class ObjectAllocator
 
                 case GT_CALL:
                 {
+                    var call = parent.AsCall();
+                    if (call.IsUnboxed && call.IsImplicitTailCall)
+                    {
+                        var thisArg = call.Args.ThisArg;
+                        assert(thisArg is not null);
+                        assert(tree == thisArg.Node);
+                        call._callMoreFlags &= ~GTF_CALL_M_IMPLICIT_TAILCALL;
+                    }
                     break;
                 }
 

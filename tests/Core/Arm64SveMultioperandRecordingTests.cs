@@ -78,6 +78,21 @@ internal static unsafe class Arm64SveMultioperandRecordingTests
         });
     }
 
+    [Test]
+    public static void WideComparisonRetainsItsNonAliasOpcodeAndOperandOrder()
+    {
+        WithEmitter(emitter =>
+        {
+            var id = Record(emitter, () => emitter.emitIns_R_R_R_R(
+                INS_sve_cmple, EA_SCALABLE, REG_ARM64_P15, REG_ARM64_P7, REG_ARM64_V0, REG_ARM64_V31,
+                INS_OPTS_SCALABLE_B, INS_SCALABLE_OPTS_WIDE));
+
+            AssertDescriptor(id, INS_sve_cmple, IF_ARM64_SVE_CX_4A_A, INS_OPTS_SCALABLE_B,
+                REG_ARM64_P15, REG_ARM64_P7, REG_ARM64_V0, REG_ARM64_V31);
+            Assert.That(id.idIsSmallDsc(), Is.False);
+        });
+    }
+
     [TestCase(INS_sve_cmpeq, INS_OPTS_SCALABLE_B, INS_SCALABLE_OPTS_WIDE, IF_ARM64_SVE_CX_4A_A)]
     [TestCase(INS_sve_cmpne, INS_OPTS_SCALABLE_D, INS_SCALABLE_OPTS_NONE, IF_ARM64_SVE_CX_4A)]
     [TestCase(INS_sve_fcmeq, INS_OPTS_SCALABLE_H, INS_SCALABLE_OPTS_NONE, IF_ARM64_SVE_HT_4A)]

@@ -2129,9 +2129,12 @@ public sealed partial class CodeGen
         //  at a time. Right now we're single-threaded, so regular stores and memory.fill suffice.
         assert(!WasmThreadSupport);
 
-        // FIXME-WASM: We're missing a null check here.
-
         genConsumeOperands(blkOp);
+        if ((blkOp.Flags & GTF_IND_NONFAULTING) == 0)
+        {
+            var dstAddr = blkOp.Addr;
+            genEmitNullCheck(GetMultiUseOperandReg(dstAddr), dstAddr.Type);
+        }
         genWasmZeroInit(blkOp.Size);
     }
 

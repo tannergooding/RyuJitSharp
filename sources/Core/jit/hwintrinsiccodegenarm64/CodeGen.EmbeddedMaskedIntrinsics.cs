@@ -231,6 +231,19 @@ public sealed partial class CodeGen
                     }
                     break;
                 }
+                case NI_Sve_CompareEqual:
+                case NI_Sve_CompareGreaterThan:
+                case NI_Sve_CompareGreaterThanOrEqual:
+                case NI_Sve_CompareLessThan:
+                case NI_Sve_CompareLessThanOrEqual:
+                case NI_Sve_CompareNotEqualTo:
+                {
+                    if (embMaskOp.AsHWIntrinsic().AuxiliaryType != TYP_UNKNOWN)
+                    {
+                        sopt = INS_SCALABLE_OPTS_WIDE;
+                    }
+                    break;
+                }
                 default:
                 {
                     break;
@@ -255,7 +268,7 @@ public sealed partial class CodeGen
                     }
                 }
                 Emitter.emitIns_R_R_R_R(insEmbMask, emitSize, targetReg, maskReg, embMaskOp1Reg,
-                    embMaskOp2Reg, embOpt);
+                    embMaskOp2Reg, embOpt, sopt);
                 return;
             }
             else if (isOptionalEmbMask)

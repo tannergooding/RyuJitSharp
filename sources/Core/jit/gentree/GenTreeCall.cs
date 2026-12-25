@@ -684,15 +684,7 @@ public sealed class GenTreeCall : GenTree
     /// <remarks>Note that the distinction of whether tail prefixed or an implicit tail call is maintained on a call node till fgMorphCall() after which it will be either a tail call (i.e. IsTailCall() is true) or a non-tail call.</remarks>
     public bool IsTailPrefixedCall => (_callMoreFlags & GTF_CALL_M_EXPLICIT_TAILCALL) != 0;
 
-    public bool IsUnboxed
-    {
-        get
-        {
-            var debugData = GetCallDebugData("Unboxed-call diagnostic state is only available in Debug builds.");
-            return (debugData is not null) &&
-                ((debugData.CallDebugFlags & GTF_CALL_MD_UNBOXED) != 0);
-        }
-    }
+    public bool IsUnboxed => (_callMoreFlags & GTF_CALL_M_UNBOXED) != 0;
 
     public bool IsUnmanaged => (Flags & GTF_CALL_UNMANAGED) != 0;
 

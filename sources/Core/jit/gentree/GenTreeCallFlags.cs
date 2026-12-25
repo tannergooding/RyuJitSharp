@@ -60,6 +60,9 @@ public enum GenTreeCallFlags
     /// <summary>call does not return</summary>
     GTF_CALL_M_DOES_NOT_RETURN = 1 << 13,
 
+    /// <summary>this call was optimized to use the unboxed entry point</summary>
+    GTF_CALL_M_UNBOXED = 1 << 14,
+
     /// <summary>NativeAOT managed calli needs transformation, that checks special bit in calli address. If it is set, then it is necessary to restore real function address and load hidden argument as the first argument for calli.</summary>
     /// <remarks>It is NativeAOT replacement for instantiating stubs, because executable code cannot be generated at runtime.</remarks>
     GTF_CALL_M_FAT_POINTER_CHECK = 1 << 15,

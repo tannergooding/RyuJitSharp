@@ -20286,10 +20286,7 @@ public partial class Compiler
 
                         call._callMethHnd = unboxedEntryMethod;
 
-                        if (Configuration.DEBUG)
-                        {
-                            call._callDebugFlags |= GTF_CALL_MD_UNBOXED;
-                        }
+                        call._callMoreFlags |= GTF_CALL_M_UNBOXED;
 
                         if (unboxedEntrySig.hasTypeArg())
                         {

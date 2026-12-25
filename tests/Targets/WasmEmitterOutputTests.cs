@@ -842,6 +842,66 @@ internal static unsafe class WasmEmitterOutputTests
         });
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public static void BlockInitializationLoopChecksTheDestinationBeforeZeroing(bool nonFaulting)
+    {
+        WithCodeGen((compiler, codeGen) =>
+        {
+            ICorJitInfo.Vtbl<ICorJitInfo> vtable = default;
+            vtable.Base.getHelperFtn = &GetRelocatableHelper;
+            vtable.Base.Base.getWasmWellKnownGlobals = &GetWasmWellKnownGlobals;
+            vtable.Base.getWasmTypeSymbol = &GetWasmTypeSymbol;
+            var jitInfo = new ICorJitInfo { lpVtbl = &vtable };
+            compiler.info.compCompHnd = &jitInfo;
+            compiler.info.compMatchedVM = true;
+            ConfigureAddressModel(compiler, nativeAot: false);
+            compiler.opts.compDbgCode = true;
+            compiler.compFuncInfos = [new FuncInfoDsc
+            {
+                funKind = FuncKind.FUNC_ROOT,
+                funStackPointerReg = regNumberExtensions.MakeWasmReg(0, WasmValueTypes.NativeInt),
+                funFramePointerReg = regNumberExtensions.MakeWasmReg(1, WasmValueTypes.NativeInt),
+            }];
+            compiler.compFuncInfoCount = 1;
+            compiler.compCurrFuncIdx = 0;
+            compiler.fgFuncletsCreated = true;
+            var addressReg = regNumberExtensions.MakeWasmReg(1, WasmValueTypes.NativeInt);
+            var address = new GenTreePhysReg(addressReg, TYP_BYREF) { RegNum = addressReg };
+            var initialization = new GenTreeIntCon(TYP_INT, 0) { IsContained = true };
+            var block = new GenTreeBlk(TYP_STRUCT, address, initialization, new ClassLayout(3))
+            {
+                _kind = GenTreeBlk.BlkOpKindLoop,
+            };
+            if (nonFaulting)
+            {
+                block.Flags |= GTF_IND_NONFAULTING;
+            }
+
+            GenCodeForInitBlkLoopWasm(codeGen, block);
+
+            var descriptors = CurrentDescriptors(codeGen.Emitter)
+                ?? throw new AssertionException("Missing Wasm emitter instruction buffer.");
+            var nullCheck = -1;
+            var zeroing = -1;
+            for (var index = 0; index < descriptors.Count; index++)
+            {
+                var instruction = descriptors[index].idIns();
+                if (instruction is INS_i32_le_u or INS_i64_le_u)
+                {
+                    nullCheck = index;
+                }
+                else if (instruction is INS_memory_fill)
+                {
+                    zeroing = index;
+                }
+            }
+
+            Assert.That(nullCheck >= 0, Is.EqualTo(!nonFaulting));
+            Assert.That(zeroing, Is.GreaterThan(nullCheck));
+        });
+    }
+
     [Test]
     public static void SixteenByteZeroInitializationUsesSimdWhenAvailable()
     {
@@ -1555,6 +1615,9 @@ internal static unsafe class WasmEmitterOutputTests
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "SetThrowHelperBlocks")]
     private static extern void SetThrowHelperBlocks(StackLevelSetter phase, GenTree node, BasicBlock block);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "genCodeForInitBlkLoopWasm")]
+    private static extern void GenCodeForInitBlkLoopWasm(CodeGen codeGen, GenTreeBlk blkOp);
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "genEmitWasmEmitterTestSkipBlock")]
     private static extern void EmitWasmEmitterTestSkipBlock(CodeGen codeGen);

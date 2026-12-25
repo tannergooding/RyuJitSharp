@@ -289,6 +289,11 @@ public sealed partial class ObjectAllocator
                             }
                         }
                     }
+                    else if (call.IsUnboxed && !isAddress && (call.Args.ThisArg?.Node == tree))
+                    {
+                        assert(!call.IsTailPrefixedCall);
+                        canEscape = compiler.info.compCompHnd->canValueClassInstancePointerEscape(call._callMethHnd);
+                    }
                     else if (call.IsDelegateInvoke)
                     {
                         var thisArg = call.Args.ThisArg;

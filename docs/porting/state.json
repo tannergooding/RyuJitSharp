@@ -3,9 +3,9 @@
   "upstream": {
     "repository": "https://github.com/dotnet/runtime",
     "sourceCommit": "65b74673d27d0f35325d9b2e078d9d863fbd1f91",
-    "targetCommit": "9ab2f025191d4acbd4be4b390ee2054933a535a0",
-    "targetObservedAt": "2026-12-23T10:05:25.8986415Z",
-    "reconciledCommit": "9ab2f025191d4acbd4be4b390ee2054933a535a0"
+    "targetCommit": "ba7e71b3cf9c1489c4fe0d96563e12be3312be7e",
+    "targetObservedAt": "2026-12-25T19:16:57Z",
+    "reconciledCommit": "ba7e71b3cf9c1489c4fe0d96563e12be3312be7e"
   },
   "checkpoint": {
     "csharpBaselineCommit": "a305a61e3d6e9b1eabc4abcd4273b1b655979285",
@@ -13,31 +13,31 @@
     "nextAction": "Obtain a matched native capture with a stable TLS index and reproducible EE allocation sequence, then reconcile input-dependent differences. Preserve D015/B322 and the B209 deferral. The refreshed source and target tests do not establish runtime parity.",
     "activeBatch": null,
     "lastOracleRefresh": {
-      "observedAt": "2026-12-23T10:05:25.8986415Z",
-      "from": "0b981f3d0cc7e3a4a1a000487836a091120b8755",
-      "to": "9ab2f025191d4acbd4be4b390ee2054933a535a0",
-      "nativePathCount": 42,
-      "hunkCount": 335,
-      "patchSha256": "2a104149ad0adafbfb161ce8feb31201aa8e231aac5359dc54ab8ab124737346",
+      "observedAt": "2026-12-25T19:16:57Z",
+      "from": "9ab2f025191d4acbd4be4b390ee2054933a535a0",
+      "to": "ba7e71b3cf9c1489c4fe0d96563e12be3312be7e",
+      "nativePathCount": 10,
+      "hunkCount": 15,
+      "patchSha256": "9543dbd4d04e087310601c9e03de2ec2b3029334de524da9b22945069d24f2ad",
       "dispositions": [
         {
-          "area": "async and promoted stores",
-          "result": "Canonicalize explicit destination lists, compare ordered destinations, and load each resumption field. Morph, lowering and 32-bit long decomposition retain the scalar destination contracts. genAsyncResumeInfo remains deferred pending B209 table and emitter closure."
+          "area": "Wasm initblk null checks",
+          "result": "Emit the destination null check before zeroing unless the block is marked nonfaulting."
         },
         {
-          "area": "registers and liveness",
-          "result": "Remove indexed local register state and obsolete promotion checks. Update target code generation, LSRA, copy propagation, importer, GS shadows and life updates. Preserve interleaved source consumption and write-through stores."
+          "area": "SVE wide comparisons",
+          "result": "Preserve wide compare opcode and operand order; carry wider RHS lane metadata through importer and embedded-mask emission."
         },
         {
-          "area": "Wasm register allocation",
-          "result": "Port interference analysis, greedy coloring, ABI and temporary homes, relative register encoding and the selectable previous allocator. Regenerate configuration metadata from the updated input in isolation."
+          "area": "unboxed calls and stack objects",
+          "result": "Move unboxed state to runtime call flags, consult the EE escape contract for receiver analysis, and clear an invalid implicit tail call after receiver retyping."
         },
         {
-          "area": "diagnostics and declarations",
-          "result": "Add the post-morph invariant and Debug single-update check. Preserve ARM64 table-register checks and remove obsolete declarations. Native GetMultiRegCount compiler-argument changes leave the existing managed count semantics intact. No CoreCLR include files changed."
+          "area": "diagnostics and DAC interface",
+          "result": "Update the unboxed debug-tree label and clarify the stack-object tail-call comment. The dacdbi.idl register type is DAC-only; this managed JIT has no matching DAC interface or generated consumer."
         }
       ],
-      "validation": "Full-analysis Debug Core passed 17504 tests with 223 skipped. Debug and Release target suites passed for win-x64, linux-x64, win-x86, win-arm64, osx-arm64, linux-arm64, linux-loongarch64, linux-riscv64, browser-wasm and browser-wasm64. Release fixture failures reproduced on the unchanged baseline and were corrected to use stable error codes. The Wasm signed-division fixture follows the pinned native transform. Source reconciliation does not establish runtime parity."
+      "validation": "Full-analysis Debug and Release Core passed (17507/223 skipped and 15999/380 skipped). Debug and Release ARM64 target fixtures passed (156 and 148); Wasm initblk null-check/nonfaulting fixtures passed 2 in each configuration. No generated Wasm execution or full runtime parity is claimed."
     },
     "unresolvedConditionalCleanup": [],
     "unresolvedQueryCacheBoundaries": [
@@ -297,6 +297,22 @@
       ],
       "disposition": "Managed genTreeOps and the base VNFunc prefix are unconditional unions of GTNODE rows. The only conflicting row, MUL_LONG, differs by node type on ARM64 and 32-bit targets; metadata selects that type through Configuration while target predicates preserve inactive-node behavior.",
       "sourceCommit": "e23d559ac0db234786d68bd5135fed6ad9621750"
+    },
+    {
+      "area": "sve-wide-compare-emission",
+      "native": [
+        "src\\coreclr\\jit\\hwintrinsic.cpp",
+        "src\\coreclr\\jit\\hwintrinsiccodegenarm64.cpp",
+        "src\\coreclr\\jit\\emitarm64sve.cpp"
+      ],
+      "csharp": [
+        "sources\\Core\\jit\\compiler\\Compiler.HWIntrinsicImport.cs",
+        "sources\\Core\\jit\\hwintrinsiccodegenarm64\\CodeGen.EmbeddedMaskedIntrinsics.cs",
+        "sources\\Core\\jit\\emitarm64\\Emitter.SveMultioperandRecording.cs",
+        "tests\\Core\\Arm64SveMultioperandRecordingTests.cs"
+      ],
+      "disposition": "SVE compare RHS lane width is retained in AuxiliaryType and passed as INS_SCALABLE_OPTS_WIDE for embedded masks. Wide compare encodings preserve their original opcode and operand order; standard compare aliases remain unchanged.",
+      "sourceCommit": "ba7e71b3cf9c1489c4fe0d96563e12be3312be7e"
     },
     {
       "area": "universal-hardware-intrinsic-identities",
@@ -1656,7 +1672,7 @@
       "opcode.def": "src\\coreclr\\inc\\opcode.def"
     },
     "targetInputCommit": "c2e4466c30252873ebb828f1d95803d79ac8f03d",
-    "reconciledCommit": "9ab2f025191d4acbd4be4b390ee2054933a535a0",
+    "reconciledCommit": "ba7e71b3cf9c1489c4fe0d96563e12be3312be7e",
     "managedInputExceptions": {
       "gtlist.h": "The five interlocked nodes use GenTreeIndir as their managed base; the current generator produces the checked-in generated definitions.",
       "compphases.h": "PHASE_CLR_API is unconditional in the managed generator input so the always-compiled phase metadata supports runtime JitEECallTimingInfo gating; native MEASURE_CLRAPI_CALLS remains a build-time condition.",
