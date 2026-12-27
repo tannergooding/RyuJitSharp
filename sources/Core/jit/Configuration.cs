@@ -27,8 +27,6 @@ internal static class Configuration
 
     internal static bool TARGET_XARCH => GetFeatureSwitch(nameof(TARGET_XARCH));
 
-    internal static bool TARGET_ARMV6 => GetFeatureSwitch(nameof(TARGET_ARMV6));
-
     internal static bool TARGET_ARM64 => GetFeatureSwitch(nameof(TARGET_ARM64));
 
     internal static bool TARGET_LOONGARCH64 => GetFeatureSwitch(nameof(TARGET_LOONGARCH64));
@@ -71,7 +69,7 @@ internal static class Configuration
     internal static bool TARGET_WINDOWS => GetFeatureSwitch(nameof(TARGET_WINDOWS));
 
     // Fixed target and ABI substitutions
-    internal static bool UNIX_ARM_ABI => TARGET_ARM && !TARGET_ARMV6 && TARGET_UNIX;
+    internal static bool UNIX_ARM_ABI => TARGET_ARM && TARGET_UNIX;
 
     internal static bool OSX_ARM64_ABI => TARGET_ARM64 && TARGET_APPLE;
 
@@ -150,9 +148,9 @@ internal static class Configuration
 
     internal static bool JIT32_GCENCODER => TARGET_X86;
 
-    internal static bool LOWER_DECOMPOSE_LONGS => (TARGET_ARM && !TARGET_ARMV6) || TARGET_X86;
+    internal static bool LOWER_DECOMPOSE_LONGS => TARGET_ARM || TARGET_X86;
 
-    internal static bool USE_HELPERS_FOR_INT_DIV => TARGET_ARM && !TARGET_ARMV6;
+    internal static bool USE_HELPERS_FOR_INT_DIV => TARGET_ARM;
 
     internal static bool MULTIREG_HAS_SECOND_GC_RET =>
         TARGET_ARM64 || TARGET_LOONGARCH64 || TARGET_RISCV64 || (TARGET_AMD64 && TARGET_UNIX);

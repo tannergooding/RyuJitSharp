@@ -3,9 +3,9 @@
   "upstream": {
     "repository": "https://github.com/dotnet/runtime",
     "sourceCommit": "65b74673d27d0f35325d9b2e078d9d863fbd1f91",
-    "targetCommit": "ba7e71b3cf9c1489c4fe0d96563e12be3312be7e",
-    "targetObservedAt": "2026-12-25T19:16:57Z",
-    "reconciledCommit": "ba7e71b3cf9c1489c4fe0d96563e12be3312be7e"
+    "targetCommit": "83d6db9706cf44e29cf650e0c08e571d9fe7a773",
+    "targetObservedAt": "2026-12-27T19:30:14Z",
+    "reconciledCommit": "83d6db9706cf44e29cf650e0c08e571d9fe7a773"
   },
   "checkpoint": {
     "csharpBaselineCommit": "a305a61e3d6e9b1eabc4abcd4273b1b655979285",
@@ -13,31 +13,23 @@
     "nextAction": "Obtain a matched native capture with a stable TLS index and reproducible EE allocation sequence, then reconcile input-dependent differences. Preserve D015/B322 and the B209 deferral. The refreshed source and target tests do not establish runtime parity.",
     "activeBatch": null,
     "lastOracleRefresh": {
-      "observedAt": "2026-12-25T19:16:57Z",
-      "from": "9ab2f025191d4acbd4be4b390ee2054933a535a0",
-      "to": "ba7e71b3cf9c1489c4fe0d96563e12be3312be7e",
-      "nativePathCount": 10,
-      "hunkCount": 15,
-      "patchSha256": "9543dbd4d04e087310601c9e03de2ec2b3029334de524da9b22945069d24f2ad",
+      "observedAt": "2026-12-27T19:30:14Z",
+      "from": "ba7e71b3cf9c1489c4fe0d96563e12be3312be7e",
+      "to": "83d6db9706cf44e29cf650e0c08e571d9fe7a773",
+      "nativePathCount": 2,
+      "hunkCount": 8,
+      "patchSha256": "a2fb56d28b2d8fcaee3f2a7e5903f2b7cb71031534b7a7bc8f6e91d4400f44b4",
       "dispositions": [
         {
-          "area": "Wasm initblk null checks",
-          "result": "Emit the destination null check before zeroing unless the block is marked nonfaulting."
+          "area": "ARMv6 JIT host and target removal",
+          "result": "Remove ARMv6 host/target RID feature substitutions and reject ARMv6 in Core and target-test builds before compilation. Keep supported ARM32 target predicates and configuration tests."
         },
         {
-          "area": "SVE wide comparisons",
-          "result": "Preserve wide compare opcode and operand order; carry wider RHS lane metadata through importer and embedded-mask emission."
-        },
-        {
-          "area": "unboxed calls and stack objects",
-          "result": "Move unboxed state to runtime call flags, consult the EE escape contract for receiver analysis, and clear an invalid implicit tail call after receiver retyping."
-        },
-        {
-          "area": "diagnostics and DAC interface",
-          "result": "Update the unboxed debug-tree label and clarify the stack-object tail-call comment. The dacdbi.idl register type is DAC-only; this managed JIT has no matching DAC interface or generated consumer."
+          "area": "ARMv6 volatile barrier removal",
+          "result": "No managed barrier counterpart is used for this native header hunk. ARMv6 hosts are rejected and the HOST_ARMV6 substitution is removed, so the native-only barrier cannot be reached by a supported managed host."
         }
       ],
-      "validation": "Full-analysis Debug and Release Core passed (17507/223 skipped and 15999/380 skipped). Debug and Release ARM64 target fixtures passed (156 and 148); Wasm initblk null-check/nonfaulting fixtures passed 2 in each configuration. No generated Wasm execution or full runtime parity is claimed."
+      "validation": "Full-analysis Core Debug and Release passed (17507/223 skipped; 15999/380 skipped). ARMv6 Core host/target and independent target-test guards rejected the unsupported RID with explicit errors. Focused ARM32 FeatureConfigurationTests passed in Debug and Release (47 passed, 1 skipped each). Full ARM32 target fixtures reported Debug 2505 passed/279 skipped/1 failed and Release 2375 passed/284 skipped/1 failed. The failure in both is NegatedSignedDivisionPreservesMinimumDivisors (expected GenTreeOp identity, got GenTreeUnOp); reverse-applying this batch and rerunning that Release case reproduced it on the pre-change files. No ARM runtime execution or runtime parity is claimed."
     },
     "unresolvedConditionalCleanup": [],
     "unresolvedQueryCacheBoundaries": [
@@ -1672,7 +1664,7 @@
       "opcode.def": "src\\coreclr\\inc\\opcode.def"
     },
     "targetInputCommit": "c2e4466c30252873ebb828f1d95803d79ac8f03d",
-    "reconciledCommit": "ba7e71b3cf9c1489c4fe0d96563e12be3312be7e",
+    "reconciledCommit": "83d6db9706cf44e29cf650e0c08e571d9fe7a773",
     "managedInputExceptions": {
       "gtlist.h": "The five interlocked nodes use GenTreeIndir as their managed base; the current generator produces the checked-in generated definitions.",
       "compphases.h": "PHASE_CLR_API is unconditional in the managed generator input so the always-compiled phase metadata supports runtime JitEECallTimingInfo gating; native MEASURE_CLRAPI_CALLS remains a build-time condition.",

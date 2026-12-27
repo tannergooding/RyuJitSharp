@@ -103,7 +103,7 @@ internal static class FeatureConfigurationTests
             Is.EqualTo(Configuration.TARGET_ARM64 ||
                 (Configuration.TARGET_AMD64 && !Configuration.TARGET_UNIX)));
         Assert.That(Configuration.LOWER_DECOMPOSE_LONGS,
-            Is.EqualTo((Configuration.TARGET_ARM && !Configuration.TARGET_ARMV6) || Configuration.TARGET_X86));
+            Is.EqualTo(Configuration.TARGET_ARM || Configuration.TARGET_X86));
         Assert.That(Configuration.MULTIREG_HAS_SECOND_GC_RET,
             Is.EqualTo(Configuration.TARGET_ARM64 || Configuration.TARGET_LOONGARCH64 ||
                 Configuration.TARGET_RISCV64 || (Configuration.TARGET_AMD64 && Configuration.TARGET_UNIX)));
@@ -116,11 +116,10 @@ internal static class FeatureConfigurationTests
             Is.EqualTo(Configuration.TARGET_WINDOWS ||
                 (Configuration.TARGET_OS_RUNTIMEDETERMINED && !Configuration.TARGET_UNIX_OS_RUNTIMEDETERMINED)));
         Assert.That(Configuration.UNIX_ARM_ABI,
-            Is.EqualTo(Configuration.TARGET_ARM && !Configuration.TARGET_ARMV6 && Configuration.TARGET_UNIX));
+            Is.EqualTo(Configuration.TARGET_ARM && Configuration.TARGET_UNIX));
         Assert.That(Configuration.OSX_ARM64_ABI,
             Is.EqualTo(Configuration.TARGET_ARM64 && Configuration.TARGET_APPLE));
-        Assert.That(Configuration.USE_HELPERS_FOR_INT_DIV,
-            Is.EqualTo(Configuration.TARGET_ARM && !Configuration.TARGET_ARMV6));
+        Assert.That(Configuration.USE_HELPERS_FOR_INT_DIV, Is.EqualTo(Configuration.TARGET_ARM));
         Assert.That(Configuration.USER_ARGS_COME_LAST, Is.EqualTo(!Configuration.TARGET_X86));
         Assert.That(Configuration.USE_PER_FRAME_PINVOKE_INIT, Is.EqualTo(Configuration.TARGET_64BIT));
     }

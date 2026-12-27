@@ -69,11 +69,15 @@
     <Error Text="Unix x86 is no longer a supported RyuJitSharp target." />
   </Target>
 
+  <Target Name="RejectUnsupportedArmV6HostOrTarget" BeforeTargets="GenerateRyuJitSubstitutions"
+          Condition="$(RyuJitHostRuntimeIdentifier.EndsWith('-armv6')) or $(RyuJitHostRuntimeIdentifier.Contains('-armv6-')) or $(RyuJitTargetRuntimeIdentifier.EndsWith('-armv6')) or $(RyuJitTargetRuntimeIdentifier.Contains('-armv6-'))">
+    <Error Text="ARMv6 is no longer a supported RyuJitSharp host or target architecture." />
+  </Target>
+
   <!-- Extract the OS and architecture from the host runtime identifier -->
 
   <PropertyGroup>
     <RyuJitHostArchitecture Condition="$(RyuJitHostRuntimeIdentifier.EndsWith('-arm')) or $(RyuJitHostRuntimeIdentifier.Contains('-arm-'))">arm</RyuJitHostArchitecture>
-    <RyuJitHostArchitecture Condition="$(RyuJitHostRuntimeIdentifier.EndsWith('-armv6')) or $(RyuJitHostRuntimeIdentifier.Contains('-armv6-'))">armv6</RyuJitHostArchitecture>
     <RyuJitHostArchitecture Condition="$(RyuJitHostRuntimeIdentifier.EndsWith('-arm64')) or $(RyuJitHostRuntimeIdentifier.Contains('-arm64-'))">arm64</RyuJitHostArchitecture>
     <RyuJitHostArchitecture Condition="$(RyuJitHostRuntimeIdentifier.EndsWith('-loongarch64')) or $(RyuJitHostRuntimeIdentifier.Contains('-loongarch64-'))">loongarch64</RyuJitHostArchitecture>
     <RyuJitHostArchitecture Condition="$(RyuJitHostRuntimeIdentifier.EndsWith('-mips64')) or $(RyuJitHostRuntimeIdentifier.Contains('-mips64-'))">mips64</RyuJitHostArchitecture>
@@ -103,7 +107,6 @@
     <RyuJitHostOS Condition="$(RyuJitHostRuntimeIdentifier.StartsWith('win'))">win</RyuJitHostOS>
 
     <RyuJitHostIs32Bit Condition="'$(RyuJitHostArchitecture)' == 'arm'">true</RyuJitHostIs32Bit>
-    <RyuJitHostIs32Bit Condition="'$(RyuJitHostArchitecture)' == 'armv6'">true</RyuJitHostIs32Bit>
     <RyuJitHostIs32Bit Condition="'$(RyuJitHostArchitecture)' == 'wasm'">true</RyuJitHostIs32Bit>
     <RyuJitHostIs32Bit Condition="'$(RyuJitHostArchitecture)' == 'x86'">true</RyuJitHostIs32Bit>
 
@@ -115,7 +118,6 @@
     <RyuJitHostIsApple Condition="'$(RyuJitHostOS)' == 'tvos'">true</RyuJitHostIsApple>
 
     <RyuJitHostIsArm Condition="'$(RyuJitHostArchitecture)' == 'arm'">true</RyuJitHostIsArm>
-    <RyuJitHostIsArm Condition="'$(RyuJitHostArchitecture)' == 'armv6'">true</RyuJitHostIsArm>
 
     <RyuJitHostIsArmarch Condition="'$(RyuJitHostIsArm)' == 'true'">true</RyuJitHostIsArmarch>
     <RyuJitHostIsArmarch Condition="'$(RyuJitHostArchitecture)' == 'arm64'">true</RyuJitHostIsArmarch>
@@ -130,7 +132,6 @@
 
   <PropertyGroup>
     <RyuJitTargetArchitecture Condition="$(RyuJitTargetRuntimeIdentifier.EndsWith('-arm')) or $(RyuJitTargetRuntimeIdentifier.Contains('-arm-'))">arm</RyuJitTargetArchitecture>
-    <RyuJitTargetArchitecture Condition="$(RyuJitTargetRuntimeIdentifier.EndsWith('-armv6')) or $(RyuJitTargetRuntimeIdentifier.Contains('-armv6-'))">armv6</RyuJitTargetArchitecture>
     <RyuJitTargetArchitecture Condition="$(RyuJitTargetRuntimeIdentifier.EndsWith('-arm64')) or $(RyuJitTargetRuntimeIdentifier.Contains('-arm64-'))">arm64</RyuJitTargetArchitecture>
     <RyuJitTargetArchitecture Condition="$(RyuJitTargetRuntimeIdentifier.EndsWith('-loongarch64')) or $(RyuJitTargetRuntimeIdentifier.Contains('-loongarch64-'))">loongarch64</RyuJitTargetArchitecture>
     <RyuJitTargetArchitecture Condition="$(RyuJitTargetRuntimeIdentifier.EndsWith('-mips64')) or $(RyuJitTargetRuntimeIdentifier.Contains('-mips64-'))">mips64</RyuJitTargetArchitecture>
@@ -161,7 +162,6 @@
     <RyuJitTargetOS Condition="$(RyuJitTargetRuntimeIdentifier.StartsWith('win'))">win</RyuJitTargetOS>
 
     <RyuJitTargetIs32Bit Condition="'$(RyuJitTargetArchitecture)' == 'arm'">true</RyuJitTargetIs32Bit>
-    <RyuJitTargetIs32Bit Condition="'$(RyuJitTargetArchitecture)' == 'armv6'">true</RyuJitTargetIs32Bit>
     <RyuJitTargetIs32Bit Condition="'$(RyuJitTargetArchitecture)' == 'wasm' and !$(RyuJitTargetRuntimeIdentifier.EndsWith('-wasm64')) and !$(RyuJitTargetRuntimeIdentifier.Contains('-wasm64-'))">true</RyuJitTargetIs32Bit>
     <RyuJitTargetIs32Bit Condition="'$(RyuJitTargetArchitecture)' == 'x86'">true</RyuJitTargetIs32Bit>
 
@@ -173,7 +173,6 @@
     <RyuJitTargetIsApple Condition="'$(RyuJitTargetOS)' == 'tvos'">true</RyuJitTargetIsApple>
 
     <RyuJitTargetIsArm Condition="'$(RyuJitTargetArchitecture)' == 'arm'">true</RyuJitTargetIsArm>
-    <RyuJitTargetIsArm Condition="'$(RyuJitTargetArchitecture)' == 'armv6'">true</RyuJitTargetIsArm>
 
     <RyuJitTargetIsArmarch Condition="'$(RyuJitTargetIsArm)' == 'true'">true</RyuJitTargetIsArmarch>
     <RyuJitTargetIsArmarch Condition="'$(RyuJitTargetArchitecture)' == 'arm64'">true</RyuJitTargetIsArmarch>
@@ -247,7 +246,7 @@
     <RyuJitConfigEmitJumpKindCount>16</RyuJitConfigEmitJumpKindCount>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(RyuJitTargetArchitecture)' == 'arm' or '$(RyuJitTargetArchitecture)' == 'armv6'">
+  <PropertyGroup Condition="'$(RyuJitTargetArchitecture)' == 'arm'">
     <RyuJitConfigTargetValuesSupported>true</RyuJitConfigTargetValuesSupported>
     <RyuJitConfigTargetPointerSize>4</RyuJitConfigTargetPointerSize>
     <RyuJitConfigRegSizeBytes>4</RyuJitConfigRegSizeBytes>
@@ -338,7 +337,6 @@
     <RyuJitSubstitutionEnabled Include="HOST_ARMARCH" Condition="'$(RyuJitHostIsArmarch)' == 'true'" />
     <RyuJitSubstitutionEnabled Include="HOST_XARCH" Condition="'$(RyuJitHostIsXarch)' == 'true'" />
 
-    <RyuJitSubstitutionEnabled Include="HOST_ARMV6" Condition="'$(RyuJitHostArchitecture)' == 'armv6'" />
     <RyuJitSubstitutionEnabled Include="HOST_ARM64" Condition="'$(RyuJitHostArchitecture)' == 'arm64'" />
     <RyuJitSubstitutionEnabled Include="HOST_LOONGARCH64" Condition="'$(RyuJitHostArchitecture)' == 'loongarch64'" />
     <RyuJitSubstitutionEnabled Include="HOST_MIPS64" Condition="'$(RyuJitHostArchitecture)' == 'mips64'" />
@@ -383,7 +381,6 @@
     <RyuJitSubstitutionEnabled Include="TARGET_ARMARCH" Condition="'$(RyuJitTargetIsArmarch)' == 'true'" />
     <RyuJitSubstitutionEnabled Include="TARGET_XARCH" Condition="'$(RyuJitTargetIsXarch)' == 'true'" />
 
-    <RyuJitSubstitutionEnabled Include="TARGET_ARMV6" Condition="'$(RyuJitTargetArchitecture)' == 'armv6'" />
     <RyuJitSubstitutionEnabled Include="TARGET_ARM64" Condition="'$(RyuJitTargetArchitecture)' == 'arm64'" />
     <RyuJitSubstitutionEnabled Include="TARGET_LOONGARCH64" Condition="'$(RyuJitTargetArchitecture)' == 'loongarch64'" />
     <RyuJitSubstitutionEnabled Include="TARGET_MIPS64" Condition="'$(RyuJitTargetArchitecture)' == 'mips64'" />
@@ -784,7 +781,6 @@
     <RyuJitSubstitution Include="HOST_ARM" HasConfigurationGetter="false" />
     <RyuJitSubstitution Include="HOST_ARMARCH" HasConfigurationGetter="false" />
     <RyuJitSubstitution Include="HOST_XARCH" HasConfigurationGetter="false" />
-    <RyuJitSubstitution Include="HOST_ARMV6" HasConfigurationGetter="false" />
     <RyuJitSubstitution Include="HOST_ARM64" HasConfigurationGetter="false" />
     <RyuJitSubstitution Include="HOST_LOONGARCH64" HasConfigurationGetter="false" />
     <RyuJitSubstitution Include="HOST_MIPS64" HasConfigurationGetter="false" />
@@ -819,7 +815,6 @@
     <RyuJitSubstitution Include="TARGET_MASKS_SHIFTS" />
     <RyuJitSubstitution Include="TARGET_ARMARCH" />
     <RyuJitSubstitution Include="TARGET_XARCH" />
-    <RyuJitSubstitution Include="TARGET_ARMV6" />
     <RyuJitSubstitution Include="TARGET_ARM64" />
     <RyuJitSubstitution Include="TARGET_LOONGARCH64" />
     <RyuJitSubstitution Include="TARGET_MIPS64" HasConfigurationGetter="false" />
